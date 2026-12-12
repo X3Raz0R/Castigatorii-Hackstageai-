@@ -8,5 +8,5 @@
     <!-- @capacitor-community/background-geolocation: the foreground-service notification. -->
     <string name="capacitor_background_geolocation_notification_channel_name">Location sharing</string>
     <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_nibi</string>
-    <string name="capacitor_background_geolocation_notification_color">#FF5A2A</string>
+    <string name="capacitor_background_geolocation_notification_color">#FFA0D1</string>
 </resources>

@@ -1,8 +1,11 @@
 # Nibi — instructions for any Claude working in this repo
 
-Start here, in this order:
+**Current product: `docs/BRIEF-V2.md` (v2). It overrides the older docs.** v2 code: `shared/v2.ts`,
+`app/`, `portal/`. Mockups: `docs/ui/`.
 
-1. `docs/HANDOFF-STATE.md` — what works, what is unproven, what is next.
+Then, in this order:
+
+1. `docs/HANDOFF-STATE.md` — history of v1; useful only for the map and the Android build.
 2. `docs/ARCHITECTURE.md` — product decisions, file ownership, design system, rules.
 3. `shared/contracts.ts` — every shared type and the `Backend` interface.
 4. `docs/SETUP-NEW-LAPTOP.md` — if this machine has not run the project before.
@@ -35,7 +38,8 @@ Start here, in this order:
 
 ## Skills and commands shipped with the repo
 
-`.claude/skills/`: `ui-ux-pro-max`, `interface-design` (UI work), `stud-ui-clean-roblox`
+`.claude/skills/`: `frontend-design`, `ui-ux-pro-max`, `interface-design` (UI work),
+`remotion-best-practices` (pitch video), `stud-ui-clean-roblox`
 (unrelated to Nibi, kept at the human's request). `.claude/commands/`: `design-deslop`,
 `design-review`. Use the design ones whenever you build or review UI.
 

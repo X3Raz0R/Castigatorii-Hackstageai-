@@ -25,8 +25,7 @@ export interface SessionState {
 type Persisted = Pick<SessionState, 'me' | 'ticket' | 'lang' | 'invisible' | 'demoCrowd'>;
 
 function defaultLang(): Lang {
-  const language = typeof navigator !== 'undefined' ? navigator.language : '';
-  return typeof language === 'string' && language.toLowerCase().startsWith('ro') ? 'ro' : 'en';
+  return 'ro';
 }
 
 /**

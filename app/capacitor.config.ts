@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const BACKGROUND = '#050507';
+const BACKGROUND = '#0E0B0C';
 
 const config: CapacitorConfig = {
   appId: 'ro.nibi.app',
@@ -8,8 +8,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: BACKGROUND,
   server: {
-    // https://localhost: a secure context, so getUserMedia, geolocation and the Battery API work.
-    androidScheme: 'https',
+    // http://localhost is still a secure context (camera, motion, GPS work), and unlike
+    // https it may talk to the relay on the portal laptop over plain http / ws.
+    androidScheme: 'http',
+    cleartext: true,
   },
   android: {
     backgroundColor: BACKGROUND,
@@ -28,7 +30,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_nibi',
-      iconColor: '#FF5A2A',
+      iconColor: '#FFA0D1',
     },
   },
 };

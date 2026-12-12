@@ -22,10 +22,10 @@
             android:strokeLineJoin="round" />
         <path
             android:pathData="M41,17a5,5 0,1 0,10 0a5,5 0,1 0,-10 0"
-            android:fillColor="#FF5A2A" />
+            android:fillColor="#FFA0D1" />
         <path
             android:pathData="M37,17a9,9 0,1 0,18 0a9,9 0,1 0,-18 0"
-            android:strokeColor="#FF5A2A"
+            android:strokeColor="#FFA0D1"
             android:strokeWidth="1.6"
             android:strokeAlpha="0.45" />
     </group>

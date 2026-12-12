@@ -1,105 +1,58 @@
-/**
- * nibi:// links opened from outside the app (the system camera scanning a
- * friend's, a gate's or a ticket's QR). AndroidManifest declares the intent
- * filter; this turns the URL into the same action an in-app scan would take.
- */
+/** nibi:// payloads, from the in-app scanner or from the system camera opening the app. */
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { create } from 'zustand';
-import { getStrings } from '@/lib/i18n';
-import type { Dict } from '@/lib/i18n';
-import { parseQr } from '@/lib/qr/parse';
-import { useFriends } from '@/state/friends';
-import { useSession } from '@/state/session';
+import { QR_GROUP_PREFIX, QR_PORTAL_PREFIX } from '@shared/v2';
+import { normaliseRelayUrl, onRelay, useRelay } from '@/lib/relay';
+import { useCrew } from '@/state/crew';
 import { useUi } from '@/state/ui';
 
-interface DeepLinkState {
-  /** A ticket code from a link opened while signed out; the onboarding ticket step takes it. */
-  ticket: string | null;
-  takeTicket(): string | null;
+export type NibiLink = { kind: 'portal'; gateId: string; relay: string | null } | { kind: 'group'; code: string; relay: string | null };
+
+export function parseLink(payload: string): NibiLink | null {
+  const text = payload.trim();
+  const prefix = [QR_PORTAL_PREFIX, QR_GROUP_PREFIX].find((p) => text.toLowerCase().startsWith(p));
+  if (!prefix) return null;
+  const [id, query = ''] = text.slice(prefix.length).split('?');
+  if (!id) return null;
+  const r = new URLSearchParams(query).get('r');
+  const relay = r ? normaliseRelayUrl(r) : null;
+  return prefix === QR_PORTAL_PREFIX
+    ? { kind: 'portal', gateId: decodeURIComponent(id), relay }
+    : { kind: 'group', code: decodeURIComponent(id).toUpperCase(), relay };
 }
 
-export const useDeepLink = create<DeepLinkState>()((set, get) => ({
-  ticket: null,
-  takeTicket() {
-    const code = get().ticket;
-    if (code) set({ ticket: null });
-    return code;
-  },
-}));
-
-const strings: Dict<{ requestSent: string; accepted: string; failed: string; signInFirst: string }> = {
-  en: {
-    requestSent: 'Friend request sent',
-    accepted: 'You are now friends',
-    failed: 'Could not add that friend. Try again from Add friend.',
-    signInFirst: 'Sign in first, then scan again',
-  },
-  ro: {
-    requestSent: 'Cerere de prietenie trimisă',
-    accepted: 'Acum sunteți prieteni',
-    failed: 'Nu am putut adăuga prietenul. Încearcă din Adaugă prieten.',
-    signInFirst: 'Intră în cont, apoi scanează din nou',
-  },
-};
-
-async function addFriend(id: string): Promise<void> {
-  const t = getStrings(strings);
-  const store = useFriends.getState();
-  const existing = store.byId(id);
-  try {
-    if (existing?.status === 'pending_in') {
-      await store.respond(id, true);
-      useUi.getState().toast(t.accepted, 'ok');
-    } else if (existing?.status !== 'accepted') {
-      await store.request(id, 'qr');
-      useUi.getState().toast(t.requestSent, 'ok');
-    }
-    // Opened only once they are in my list, so the sheet has someone to show.
-    useUi.getState().open({ kind: 'friend', userId: id });
-  } catch {
-    useUi.getState().toast(t.failed, 'warn');
+/** Pairs with the relay when the link carries one, then acts. Returns false for a foreign QR. */
+export function openLink(payload: string): boolean {
+  const link = parseLink(payload);
+  if (!link) return false;
+  const changed = link.relay !== null && link.relay !== useRelay.getState().url;
+  if (changed) useRelay.getState().setUrl(link.relay);
+  if (link.kind === 'portal') {
+    useUi.getState().toast('Portal conectat', 'ok');
+    return true;
   }
-}
-
-/** Acts on one nibi:// URL. Exported for tests and for the web build. */
-export function handleDeepLink(url: string): void {
-  const parsed = parseQr(url);
-  if (!parsed) return;
-  const me = useSession.getState().me?.id ?? null;
-  const ui = useUi.getState();
-
-  if (parsed.kind === 'ticket') {
-    // Signed in, a ticket link has nothing to do: the ticket tab already shows mine.
-    if (!me) useDeepLink.setState({ ticket: parsed.value });
-    else ui.setTab('ticket');
-    return;
+  const { code } = link;
+  if (changed || !useCrew.getState().joinGroup(code)) {
+    const off = onRelay((msg) => {
+      if (msg.t !== 'welcome') return;
+      off();
+      useCrew.getState().joinGroup(code);
+    });
   }
-  if (!me) {
-    ui.toast(getStrings(strings).signInFirst, 'info');
-    return;
-  }
-  if (parsed.kind === 'gate') {
-    ui.setTab('map');
-    ui.open({ kind: 'gate', gateId: parsed.value });
-    return;
-  }
-  if (parsed.value === me) return;
-  ui.setTab('crew');
-  void addFriend(parsed.value);
+  return true;
 }
 
 let wired = false;
 
-/** Called once by the shell. */
 export function wireDeepLinks(): void {
-  if (wired || !Capacitor.isNativePlatform()) return;
+  if (wired) return;
   wired = true;
-  CapApp.addListener('appUrlOpen', ({ url }) => handleDeepLink(url)).catch(() => {});
-  // Cold start from a link: the event fired before anyone listened.
-  CapApp.getLaunchUrl()
-    .then((launch) => {
-      if (launch?.url) handleDeepLink(launch.url);
-    })
-    .catch(() => {});
+  onRelay((msg) => {
+    if (msg.t === 'group.notFound') useUi.getState().toast('Grupul nu a fost găsit. Cere un cod nou.', 'warn');
+  });
+  if (!Capacitor.isNativePlatform()) return;
+  void CapApp.addListener('appUrlOpen', ({ url }) => openLink(url));
+  void CapApp.getLaunchUrl().then((r) => {
+    if (r?.url) openLink(r.url);
+  });
 }

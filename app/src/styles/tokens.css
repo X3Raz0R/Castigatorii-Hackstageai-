@@ -1,37 +1,41 @@
 /*
- * Nibi design tokens — "Apple-slick, festival night".
+ * Nibi v2 design tokens (docs/BRIEF-V2.md section 3, docs/ui mockups).
  * Everything visual reads from here; features never hard-code colours or radii.
  */
 :root {
   color-scheme: dark;
 
   /* ── surfaces ── */
-  --bg: #050507;
-  --surface-1: #111114;
-  --surface-2: #1a1a1f;
-  --surface-3: #25252b;
-  --glass: rgba(22, 22, 26, 0.72);
-  --glass-strong: rgba(22, 22, 26, 0.86);
-  --glass-blur: blur(28px) saturate(180%);
-  --hairline: rgba(255, 255, 255, 0.08);
-  --hairline-strong: rgba(255, 255, 255, 0.14);
-  --fill-1: rgba(120, 120, 128, 0.36);
-  --fill-2: rgba(120, 120, 128, 0.24);
-  --fill-3: rgba(120, 120, 128, 0.16);
+  --bg: #0e0b0c;
+  --surface-1: #1b1618;
+  --surface-2: #2a2225;
+  --surface-3: #372d31;
+  --glass: rgba(27, 22, 24, 0.72);
+  --glass-strong: rgba(27, 22, 24, 0.88);
+  --glass-blur: blur(21px) saturate(150%);
+  --hairline: rgba(247, 240, 242, 0.1);
+  --hairline-strong: rgba(247, 240, 242, 0.18);
+  --fill-1: rgba(179, 166, 170, 0.28);
+  --fill-2: rgba(179, 166, 170, 0.18);
+  --fill-3: rgba(179, 166, 170, 0.11);
   --scrim: rgba(0, 0, 0, 0.52);
 
   /* ── text ── */
-  --text: #f5f5f7;
-  --text-2: rgba(235, 235, 245, 0.62);
-  --text-3: rgba(235, 235, 245, 0.38);
-  --text-on-accent: #fff;
+  --text: #f7f0f2;
+  --text-2: #b3a6aa;
+  --text-3: #8b7f83;
+  --text-on-accent: #2b0a1b;
 
   /* ── colour ── */
-  --ember: #ff5a2a;
-  --ember-press: #e84a1c;
-  --ember-soft: rgba(255, 90, 42, 0.16);
-  --me: #0a84ff;
-  --me-soft: rgba(10, 132, 255, 0.18);
+  --pink: #ffa0d1;
+  --pink-press: #ff8ac6;
+  --pink-soft: rgba(255, 160, 209, 0.16);
+  /* old name, same colour: the kept primitives still read it */
+  --ember: var(--pink);
+  --ember-press: var(--pink-press);
+  --ember-soft: var(--pink-soft);
+  --me: var(--pink);
+  --me-soft: var(--pink-soft);
   --live: #ff3b30;
   --live-soft: rgba(255, 59, 48, 0.18);
   --ok: #30d158;
@@ -58,8 +62,22 @@
   --s-8: 32px;
   --s-10: 40px;
   --s-12: 48px;
-  --margin: 16px;
+  --margin: 21px;
   --tap: 44px;
+
+  /* ── v2 size scale (brief §3) ── */
+  --f-8: 8px;
+  --f-13: 13px;
+  --f-21: 21px;
+  --f-34: 34px;
+  --f-55: 55px;
+  --f-89: 89px;
+  --tile: var(--f-55);
+  --shutter: var(--f-89);
+  /* radius of the corner slice on both faces */
+  --corner: 109px;
+  /* the one ring every circle shares: corner slice, shutter, inset, portal */
+  --ring: 2px solid rgba(247, 240, 242, 0.92);
 
   /* ── type ── */
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

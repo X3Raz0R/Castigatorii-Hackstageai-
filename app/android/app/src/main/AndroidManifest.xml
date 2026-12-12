@@ -65,7 +65,7 @@
 
     <!--
       allowBackup off: a reinstall must start clean (no restored session from Google backup).
-      Cleartext off: everything the app talks to is https / wss.
+      Cleartext on: the relay on the portal laptop is plain http on the local hotspot.
     -->
     <application
         android:allowBackup="false"
@@ -76,7 +76,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="true"
         tools:ignore="DataExtractionRules">
 
         <!-- Portrait only; adjustResize so the keyboard shrinks the page (Capacitor pads for the IME). -->

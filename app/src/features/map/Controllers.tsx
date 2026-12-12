@@ -183,7 +183,7 @@ function useMeAccuracy(map: maplibregl.Map, epoch: number): void {
 function useRouteController(map: maplibregl.Map, epoch: number, styleVenue: string | null, venueId: string): void {
   const t = useStrings(strings);
   const route = useMap((s) => s.route);
-  const tab = useUi((s) => s.tab);
+  const tab = useUi((s) => s.face);
   const revision = useVenuesRevision();
   const myFix = useFriends((s) => s.myFix);
   const friendFix = useFriends((s) => (route?.target.kind === 'friend' ? (s.fixes[route.target.id] ?? null) : null));
