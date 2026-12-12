@@ -1,103 +1,62 @@
-import { CUSTOM_GATE_ID, rooms } from '@shared/contracts';
-import type { Gate, GateKind, GateRole, Pov } from '@shared/contracts';
+/**
+ * The portals: standing rings that each show another place. Four real cities,
+ * and three imagined planets next to the Planets Museum. Every portal stands on
+ * a node of the walkway graph (walkways.ts).
+ */
+import type { Gate, GateRole } from '@shared/contracts';
+import { DEMO_GATE_ID } from '@shared/v2';
 import { metresToLngLat } from '@/lib/geo';
-import { HACKSTAGE_ID, NIBIRU_ID, activeVenueId, registerRebuilder, venueOrigin } from './venues';
+import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
 
-interface GateSpec {
-  id: string;
-  venueId: string;
-  kind: GateKind;
+export type PortalWorld = 'city' | 'planet';
+
+export interface PortalGate extends Gate {
+  world: PortalWorld;
+  /** One sentence about what is on the other side. */
+  story: string;
+  /** IANA zone of a real city, for "acolo e ora …". */
+  timeZone?: string;
+  /** The light its picture throws on the ground around it. */
+  light: string;
+  /** Compass bearing the ring faces. */
+  facing: number;
+  /** Games this portal can run. */
+  game?: 'golf';
+}
+
+interface Spec extends Pick<PortalGate, 'id' | 'world' | 'name' | 'subtitle' | 'story' | 'timeZone' | 'light' | 'facing' | 'game'> {
   role: GateRole;
-  name: string;
-  subtitle: string;
-  color: string;
-  /** Metres from the venue centre. */
   east: number;
   north: number;
 }
 
-// Sponsor names are invented on purpose (no real brands).
-// The custom gate exists once per venue under the same id: look it up with
-// `gateById(CUSTOM_GATE_ID)` (prefers the venue on screen) or `customGate(venueId)`.
-// Every Nibiru gate sits on a node of the walkway graph (data/walkways.ts).
-const specs: GateSpec[] = [
-  // Nibiru — entrances at the two real access gates.
-  { id: 'gate-tokyo', venueId: NIBIRU_ID, kind: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Main entrance · North-west', color: '#F2A133', east: -145, north: 183 },
-  { id: 'gate-rio', venueId: NIBIRU_ID, kind: 'city', role: 'entrance', name: 'Rio', subtitle: 'South entrance · Costinești', color: '#30D158', east: 77, north: -207 },
-  // Nibiru — meeting points inside.
-  { id: 'gate-berlin', venueId: NIBIRU_ID, kind: 'city', role: 'meeting', name: 'Berlin', subtitle: 'Meeting point · Central plaza', color: '#64D2FF', east: 26, north: 16 },
-  { id: 'gate-lagos', venueId: NIBIRU_ID, kind: 'city', role: 'meeting', name: 'Lagos', subtitle: 'Meeting point · Ferris wheel', color: '#FF9F0A', east: -132, north: 100 },
-  { id: 'gate-atlanta', venueId: NIBIRU_ID, kind: 'city', role: 'meeting', name: 'Atlanta', subtitle: 'Meeting point · Food row', color: '#7D7AFF', east: 25, north: 100 },
-  { id: 'gate-seoul', venueId: NIBIRU_ID, kind: 'city', role: 'meeting', name: 'Seoul', subtitle: 'Meeting point · Beach walk', color: '#FF6FB5', east: 150, north: -100 },
-  { id: 'gate-lumo', venueId: NIBIRU_ID, kind: 'sponsor', role: 'meeting', name: 'Lumo', subtitle: 'Meeting point · By The Essence', color: '#BF5AF2', east: 128, north: 48 },
-  { id: 'gate-vantor', venueId: NIBIRU_ID, kind: 'sponsor', role: 'meeting', name: 'Vantor', subtitle: 'Meeting point · Arena entrance', color: '#FFD60A', east: -89, north: -52 },
-  { id: 'gate-orbita', venueId: NIBIRU_ID, kind: 'sponsor', role: 'meeting', name: 'Orbita', subtitle: 'Meeting point · Beer Garden', color: '#34C8A0', east: -156, north: 140 },
-  { id: CUSTOM_GATE_ID, venueId: NIBIRU_ID, kind: 'custom', role: 'meeting', name: 'Your Gate', subtitle: 'Call it from your phone · Central lawn', color: '#FF5A2A', east: -12, north: -22 },
-  // Hackstage — 20–60 m around the event hall.
-  { id: CUSTOM_GATE_ID, venueId: HACKSTAGE_ID, kind: 'custom', role: 'meeting', name: 'Your Gate', subtitle: 'Call it from your phone · Demo booth', color: '#FF5A2A', east: 8, north: -22 },
-  { id: 'hs-gate-tokyo', venueId: HACKSTAGE_ID, kind: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Main entrance', color: '#F2A133', east: 52, north: -18 },
-  { id: 'hs-gate-lumo', venueId: HACKSTAGE_ID, kind: 'sponsor', role: 'meeting', name: 'Lumo', subtitle: 'Meeting point · Coffee corner', color: '#BF5AF2', east: -34, north: -42 },
+const specs: Spec[] = [
+  { id: DEMO_GATE_ID, world: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Intrarea de nord-vest', story: 'O străduță cu firme luminoase, după ploaie.', timeZone: 'Asia/Tokyo', light: '#ff9a6b', facing: 84, east: -145, north: 183, game: 'golf' },
+  { id: 'gate-rio', world: 'city', role: 'entrance', name: 'Rio', subtitle: 'Intrarea de sud, spre Costinești', story: 'Plaja și dealurile, la apus.', timeZone: 'America/Sao_Paulo', light: '#ffb060', facing: 46, east: 77, north: -207 },
+  { id: 'gate-berlin', world: 'city', role: 'meeting', name: 'Berlin', subtitle: 'În piața centrală', story: 'Malul râului, cu luminile orașului în apă.', timeZone: 'Europe/Berlin', light: '#ffd09a', facing: 66, east: 26, north: 16 },
+  { id: 'gate-seoul', world: 'city', role: 'meeting', name: 'Seul', subtitle: 'Pe drumul spre plajă', story: 'Acoperișuri vechi și felinare, sub deal.', timeZone: 'Asia/Seoul', light: '#ff9f7a', facing: 58, east: 150, north: -100 },
+  { id: 'gate-vantor', world: 'planet', role: 'meeting', name: 'Vantor', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: dune portocalii și doi sori.', light: '#ff9248', facing: 74, east: -182, north: -12 },
+  { id: 'gate-lumo', world: 'planet', role: 'meeting', name: 'Lumo', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: gheață și o noapte care nu se termină.', light: '#a9d8cf', facing: 62, east: -150, north: 42 },
+  { id: 'gate-orbita', world: 'planet', role: 'meeting', name: 'Orbita', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: o lună de pe care se văd inelele.', light: '#ffd9a0', facing: 60, east: -214, north: -64 },
 ];
 
-function povsFor(spec: GateSpec): [Pov, Pov] {
-  if (spec.kind === 'custom') {
-    return [
-      // The Portal kiosk (portal/) publishes its filtered, moderated canvas here.
-      { id: 'portal', label: 'Portal', kind: 'live', room: rooms.portal(CUSTOM_GATE_ID) },
-      // No far-side footage is bundled; GateSheet draws the generated FarSideVisual scene.
-      { id: 'far', label: 'Far side', kind: 'recording' },
-    ];
-  }
-  // Ordinary gates have no cameras in the hackathon build: both points of view are
-  // recordings without a file, and GateSheet draws the generated scene for each.
-  return [
-    { id: 'here', label: 'This side', kind: 'recording' },
-    { id: 'far', label: spec.kind === 'city' ? spec.name : 'Far side', kind: 'recording' },
-  ];
+export const gates: PortalGate[] = specs.map(({ east, north, ...s }) => ({
+  ...s,
+  venueId: NIBIRU_ID,
+  kind: s.world === 'city' ? 'city' : 'sponsor',
+  color: s.light,
+  position: metresToLngLat(NIBIRU_CENTER, east, north),
+  povs: [
+    { id: 'here', label: 'Aici', kind: 'recording' },
+    { id: 'far', label: s.name, kind: 'recording' },
+  ],
+  callable: false,
+}));
+
+export function gateById(id: string): PortalGate | undefined {
+  return gates.find((g) => g.id === id);
 }
 
-function build(spec: GateSpec): Gate {
-  return {
-    id: spec.id,
-    venueId: spec.venueId,
-    kind: spec.kind,
-    role: spec.role,
-    name: spec.name,
-    subtitle: spec.subtitle,
-    color: spec.color,
-    position: metresToLngLat(venueOrigin(spec.venueId), spec.east, spec.north),
-    povs: povsFor(spec),
-    callable: spec.kind === 'custom',
-  };
-}
-
-export const gates: Gate[] = specs.map(build);
-
-registerRebuilder(() => {
-  specs.forEach((spec, i) => {
-    if (spec.venueId !== HACKSTAGE_ID) return;
-    gates[i].position = build(spec).position;
-  });
-});
-
-/**
- * Gate ids are unique within a venue. The custom gate shares one id across
- * venues, so the lookup prefers `venueId` (default: the venue on screen).
- */
-export function gateById(id: string, venueId: string = activeVenueId()): Gate | undefined {
-  return gates.find((g) => g.id === id && g.venueId === venueId) ?? gates.find((g) => g.id === id);
-}
-
-export function gatesOf(venueId: string = activeVenueId()): Gate[] {
+export function gatesOf(venueId: string = NIBIRU_ID): PortalGate[] {
   return gates.filter((g) => g.venueId === venueId);
-}
-
-/** The one gate phones can call, as placed in the given venue. */
-export function customGate(venueId: string = activeVenueId()): Gate | undefined {
-  return gates.find((g) => g.kind === 'custom' && g.venueId === venueId);
-}
-
-/** Ways in from outside the fence; routes for someone who is not on site start at one. */
-export function entrancesOf(venueId: string = activeVenueId()): Gate[] {
-  return gates.filter((g) => g.venueId === venueId && g.role === 'entrance');
 }

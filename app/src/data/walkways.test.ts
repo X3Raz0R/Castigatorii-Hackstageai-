@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { haversine } from '@/lib/geo';
+import { haversine, metresToLngLat } from '@/lib/geo';
 import { gatesOf } from './gates';
 import { stageFront, stagesOf } from './stages';
-import { HACKSTAGE_ID, NIBIRU_ID } from './venues';
+import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
 import {
   astar,
   buildGraph,
@@ -129,7 +129,7 @@ describe('Nibiru routes', () => {
   it('draws one segment per graph edge', () => {
     const graph = walkGraphOf(NIBIRU_ID);
     expect(walkwaysOf(NIBIRU_ID)).toHaveLength(graph.edges.length);
-    expect(walkwaysOf(HACKSTAGE_ID)).toHaveLength(0);
+    expect(walkwaysOf('elsewhere')).toHaveLength(0);
     for (const w of walkways) expect(w.path).toHaveLength(2);
     expect(new Set(walkways.map((w) => w.id)).size).toBe(walkways.length);
   });
@@ -156,8 +156,8 @@ describe('Nibiru routes', () => {
     expect(length).toBeGreaterThan(straight);
     expect(length).toBeLessThan(straight * 1.5);
     // Entering the arena means passing its one entrance.
-    const vantor = gates.find((g) => g.id === 'gate-vantor')!;
-    expect(path.some((p) => haversine(p, vantor.position) < 1)).toBe(true);
+    const arenaGate = metresToLngLat(NIBIRU_CENTER, -89, -52);
+    expect(path.some((p) => haversine(p, arenaGate) < 1)).toBe(true);
     // The route has the same length walked backwards.
     expect(pathLength(routeBetween(NIBIRU_ID, target, tokyo.position))).toBeCloseTo(length, 3);
   });
@@ -186,7 +186,7 @@ describe('Nibiru routes', () => {
   });
 
   it('is a straight line where there is no graph', () => {
-    const [a, b] = gatesOf(HACKSTAGE_ID);
-    expect(routeBetween(HACKSTAGE_ID, a.position, b.position)).toEqual([a.position, b.position]);
+    const [a, b] = gates;
+    expect(routeBetween('elsewhere', a.position, b.position)).toEqual([a.position, b.position]);
   });
 });

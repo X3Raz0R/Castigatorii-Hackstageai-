@@ -1,11 +1,10 @@
 import { rooms } from '@shared/contracts';
 import type { LngLat, Pov, Stage } from '@shared/contracts';
 import { metresToLngLat, rectFootprint } from '@/lib/geo';
-import { HACKSTAGE_ID, NIBIRU_ID, activeVenueId, registerRebuilder, venueOrigin } from './venues';
+import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
 
 interface StageSpec {
   id: string;
-  venueId: string;
   name: string;
   color: string;
   /** Metres from the venue centre. */
@@ -20,20 +19,17 @@ interface StageSpec {
   height: number;
 }
 
-// Nibiru positions and sizes: docs/venue-research.md §3 (official map GeoJSON).
-// Which map stage carries which festival name is the research file's best guess.
+// Positions and sizes: docs/venue-research.md §3 (official map GeoJSON).
 const specs: StageSpec[] = [
-  // Arena main stage: south side of the arena, facing north onto the two round lawns.
-  { id: 'main', venueId: NIBIRU_ID, name: 'Main Stage', color: '#FF2D78', east: -70, north: -166, width: 66, depth: 41, facing: 0, height: 22 },
+  // Arena main stage: south side of the arena. The real one faces due north; ours is turned a
+  // little towards the sea so the opening view looks at its front.
+  { id: 'main', name: 'Scena Galaxia', color: '#EC93C1', east: -70, north: -166, width: 66, depth: 34, facing: 50, height: 30 },
   // Central Stage: east side by the sea, facing west onto the promenade.
-  { id: 'essence', venueId: NIBIRU_ID, name: 'The Essence', color: '#22D3EE', east: 179, north: 36, width: 48, depth: 41, facing: 270, height: 16 },
+  { id: 'essence', name: 'The Essence', color: '#93ECCD', east: 184, north: 36, width: 44, depth: 24, facing: 270, height: 18 },
   // Beer Garden stage: small, plays into the garden to its north.
-  { id: 'garden', venueId: NIBIRU_ID, name: 'Beer Garden', color: '#F6C53C', east: -202, north: 131, width: 13, depth: 10, facing: 0, height: 7 },
+  { id: 'garden', name: 'Beer Garden', color: '#ECB393', east: -202, north: 119, width: 16, depth: 9, facing: 0, height: 8 },
   // Outdoor screen east of the central block, seats in front of it.
-  { id: 'space', venueId: NIBIRU_ID, name: 'Space Theater', color: '#A78BFA', east: 52, north: -46, width: 34, depth: 6, facing: 90, height: 11 },
-  // Hackstage: invented spots 20–60 m from wherever the hall is, so a route is a short real walk.
-  { id: 'hs-main', venueId: HACKSTAGE_ID, name: 'Hackstage Main', color: '#FF2D78', east: 30, north: 38, width: 14, depth: 8, facing: 205, height: 7 },
-  { id: 'hs-demo', venueId: HACKSTAGE_ID, name: 'Demo Stage', color: '#22D3EE', east: -46, north: 20, width: 11, depth: 7, facing: 110, height: 6 },
+  { id: 'space', name: 'Space Theater', color: '#A7EC93', east: 52, north: -46, width: 30, depth: 5, facing: 90, height: 14 },
 ];
 
 function povsFor(stageId: string): Pov[] {
@@ -47,10 +43,10 @@ function povsFor(stageId: string): Pov[] {
 }
 
 function build(spec: StageSpec): Stage {
-  const position = metresToLngLat(venueOrigin(spec.venueId), spec.east, spec.north);
+  const position = metresToLngLat(NIBIRU_CENTER, spec.east, spec.north);
   return {
     id: spec.id,
-    venueId: spec.venueId,
+    venueId: NIBIRU_ID,
     name: spec.name,
     color: spec.color,
     position,
@@ -64,21 +60,11 @@ function build(spec: StageSpec): Stage {
 
 export const stages: Stage[] = specs.map(build);
 
-// Hackstage coordinates follow the anchor; objects are updated in place.
-registerRebuilder(() => {
-  specs.forEach((spec, i) => {
-    if (spec.venueId !== HACKSTAGE_ID) return;
-    const next = build(spec);
-    stages[i].position = next.position;
-    stages[i].footprint = next.footprint;
-  });
-});
-
 export function stageById(id: string): Stage | undefined {
   return stages.find((s) => s.id === id);
 }
 
-export function stagesOf(venueId: string = activeVenueId()): Stage[] {
+export function stagesOf(venueId: string = NIBIRU_ID): Stage[] {
   return stages.filter((s) => s.venueId === venueId);
 }
 
@@ -97,7 +83,7 @@ export function stageFront(id: string, clearance = 9): LngLat | null {
   const reach = spec.depth / 2 + clearance;
   const θ = (spec.facing * Math.PI) / 180;
   return metresToLngLat(
-    venueOrigin(spec.venueId),
+    NIBIRU_CENTER,
     spec.east + reach * Math.sin(θ),
     spec.north + reach * Math.cos(θ),
   );

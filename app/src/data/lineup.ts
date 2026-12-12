@@ -2,43 +2,33 @@
  * Sample programme. Artist names: the five acts announced for Beach, Please!
  * 2027 plus Romanian trap and hip-hop names. Days, stages and times are NOT the
  * real schedule — every stage loops through its sets, re-based around "now",
- * so there is always someone on and someone up next.
- *
- * Snippet titles match public/snippets/manifest.json, which
- * scripts/fetch-snippets.mjs writes (it reads the `artist(...)` rows below).
+ * so there is always someone on and someone up next. Names only: no music and no
+ * photos of real people.
  */
-import type { Artist, Slot } from '@shared/contracts';
+import type { Slot } from '@shared/contracts';
 import { stages } from './stages';
 
-/** How much of a preview the stage icon plays. */
-export const SNIPPET_SECONDS = 15;
-
-function artist(id: string, name: string, genre: string, title: string): Artist {
-  return {
-    id,
-    name,
-    genre,
-    // '' = generated monogram tile (no photos of real people in the demo).
-    image: '',
-    snippet: { file: `snippets/${id}.ogg`, title, durationSec: SNIPPET_SECONDS },
-  };
+export interface Artist {
+  id: string;
+  name: string;
+  genre: string;
 }
 
 export const artists: Artist[] = [
-  artist('lil-uzi-vert', 'Lil Uzi Vert', 'Rap', 'What You Saying'),
-  artist('yeat', 'Yeat', 'Rage', 'COMË N GO'),
-  artist('swae-lee', 'Swae Lee', 'Melodic rap', "Won't Be Late"),
-  artist('trippie-redd', 'Trippie Redd', 'Emo rap', 'Forever Ever'),
-  artist('ken-carson', 'Ken Carson', 'Rage', 'ss'),
-  artist('ian', 'Ian', 'Trap', 'Sigur Dar Incet'),
-  artist('azteca', 'Azteca', 'Trap', 'Nefiu'),
-  artist('oscar', 'Oscar', 'Trap', 'Beast Mode'),
-  artist('amuly', 'Amuly', 'Trap', 'Fratii Nu Pica'),
-  artist('nane', 'NANE', 'Rap', 'Wifey a Ta'),
-  artist('killa-fonic', 'Killa Fonic', 'Trap', 'Cum Am Știut'),
-  artist('rava', 'Rava', 'Trap', 'M.J.'),
-  artist('albert-nbn', 'Albert NBN', 'Trap', 'Victoria'),
-  artist('yny-sebi', 'YNY Sebi', 'Trap', 'Lamborghini'),
+  { id: 'lil-uzi-vert', name: 'Lil Uzi Vert', genre: 'Rap' },
+  { id: 'yeat', name: 'Yeat', genre: 'Rage' },
+  { id: 'swae-lee', name: 'Swae Lee', genre: 'Melodic rap' },
+  { id: 'trippie-redd', name: 'Trippie Redd', genre: 'Emo rap' },
+  { id: 'ken-carson', name: 'Ken Carson', genre: 'Rage' },
+  { id: 'ian', name: 'Ian', genre: 'Trap' },
+  { id: 'azteca', name: 'Azteca', genre: 'Trap' },
+  { id: 'oscar', name: 'Oscar', genre: 'Trap' },
+  { id: 'amuly', name: 'Amuly', genre: 'Trap' },
+  { id: 'nane', name: 'NANE', genre: 'Rap' },
+  { id: 'killa-fonic', name: 'Killa Fonic', genre: 'Trap' },
+  { id: 'rava', name: 'Rava', genre: 'Trap' },
+  { id: 'albert-nbn', name: 'Albert NBN', genre: 'Trap' },
+  { id: 'yny-sebi', name: 'YNY Sebi', genre: 'Trap' },
 ];
 
 export function artistById(id: string): Artist | undefined {
@@ -52,11 +42,6 @@ function hashOf(text: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
-}
-
-/** Stable hue (0–359) for an artist's monogram tile. */
-export function artistHue(id: string): number {
-  return hashOf(id) % 360;
 }
 
 // ───────────────────────────── programme ─────────────────────────────
@@ -77,8 +62,6 @@ const PROGRAMME: StageProgramme[] = [
   { stageId: 'essence', setMinutes: 45, offsetMinutes: 15, artistIds: ['amuly', 'oscar', 'azteca', 'ian'] },
   { stageId: 'garden', setMinutes: 45, offsetMinutes: 30, artistIds: ['rava', 'killa-fonic', 'nane'] },
   { stageId: 'space', setMinutes: 30, offsetMinutes: 10, artistIds: ['albert-nbn', 'yny-sebi'] },
-  { stageId: 'hs-main', setMinutes: 45, offsetMinutes: 0, artistIds: ['ian', 'yeat', 'azteca', 'lil-uzi-vert'] },
-  { stageId: 'hs-demo', setMinutes: 30, offsetMinutes: 20, artistIds: ['nane', 'swae-lee', 'killa-fonic', 'trippie-redd'] },
 ];
 
 /**

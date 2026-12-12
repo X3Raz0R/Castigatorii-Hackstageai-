@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SNIPPET_SECONDS,
   artistById,
-  artistHue,
   artists,
   buildSlots,
   nowPlaying,
@@ -23,18 +21,10 @@ const MINUTE = 60_000;
 const demo: StageProgramme = { stageId: 'demo', setMinutes: 45, offsetMinutes: 15, artistIds: ['a', 'b', 'c'] };
 
 describe('artists', () => {
-  it('has about fourteen acts with unique ids and bundled snippets', () => {
+  it('has about fourteen acts with unique ids, and names only', () => {
     expect(artists.length).toBeGreaterThanOrEqual(13);
     expect(new Set(artists.map((a) => a.id)).size).toBe(artists.length);
-    for (const a of artists) {
-      expect(a.snippet.file).toBe(`snippets/${a.id}.ogg`);
-      expect(a.snippet.durationSec).toBe(SNIPPET_SECONDS);
-      expect(a.snippet.title.length).toBeGreaterThan(0);
-      // Monogram tiles only: no photos of real people.
-      expect(a.image).toBe('');
-      expect(artistHue(a.id)).toBeGreaterThanOrEqual(0);
-      expect(artistHue(a.id)).toBeLessThan(360);
-    }
+    for (const a of artists) expect(Object.keys(a).sort()).toEqual(['genre', 'id', 'name']);
     for (const id of ['lil-uzi-vert', 'yeat', 'swae-lee', 'trippie-redd', 'ken-carson']) {
       expect(artistById(id)).toBeDefined();
     }

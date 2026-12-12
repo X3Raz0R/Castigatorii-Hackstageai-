@@ -29,12 +29,11 @@ Then, in this order:
 
 - Versions are newer than most training data (React 19.3, TypeScript 7, Vite 8, maplibre-gl 6,
   motion 15, zustand 5, Capacitor 9). Read the `.d.ts` in `node_modules` before using an API.
-- All network access goes through `backend` (`app/src/lib/backend`). No feature imports
-  Supabase, MQTT or LiveKit token code directly.
+- The phone talks only to the relay on the portal laptop (`app/src/lib/relay.ts`, protocol in `shared/v2.ts`). No feature opens
+  its own network connection.
 - Keep the low-bandwidth principles in `docs/ARCHITECTURE.md` true; they are the pitch.
 - Two writers never work in the same folder. Ownership is in `docs/ARCHITECTURE.md`.
-- Song snippets and the APK are not in git. After a clone run
-  `node scripts/fetch-snippets.mjs` in `app/` before building.
+- No third-party music, images or brands anywhere (hackathon rule). The APK is not in git.
 
 ## Skills and commands shipped with the repo
 

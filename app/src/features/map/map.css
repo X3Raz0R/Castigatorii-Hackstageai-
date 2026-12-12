@@ -1,445 +1,312 @@
-/* Map tab: full-bleed map with glass chrome. Prefix: mp- */
-
 .mp-root {
-  --mp-lift: 0px;
-  /* A lighter blur is much cheaper over a live WebGL canvas on mid-range Android. */
-  --glass-blur: blur(18px) saturate(170%);
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--bg);
-  touch-action: none;
 }
-
-.mp-root.is-playing {
-  /* The now-playing pill (PlayerHost) sits above the tab bar; lift our bottom chrome over it. */
-  --mp-lift: 64px;
-}
-
-.mp-canvas {
+/* Two classes: maplibre's own sheet may load after this one and says `position: relative`. */
+.mp-root > .mp-canvas {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity var(--dur-3) var(--ease-out);
 }
-
+.mp-root[data-state='ready'] .mp-canvas {
+  opacity: 1;
+}
 .mp-canvas .maplibregl-canvas {
   outline: none;
 }
 
-/* ── markers ─────────────────────────────────────────────── */
+/* ── instead of the map ── */
+/* Its background also covers the still behind it. */
+.mp-failed {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--f-21);
+  padding: var(--f-34);
+  color: var(--text-2);
+  text-align: center;
+}
 
-.mp-marker {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
+/* ── pins: placed by Pins.tsx, one transform per frame ── */
+.mp-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  pointer-events: none;
+}
+.mp-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
   will-change: transform;
+  transition: opacity var(--dur-2) linear;
 }
-
-.mp-marker:focus-visible {
-  outline: 2px solid var(--me);
-  outline-offset: 4px;
-  border-radius: var(--r-pill);
-}
-
-/* Overview zoom: gate names would cover the venue. */
-.mp-canvas.is-far .mp-marker--meeting .pt-bubble__label {
+.mp-pin[data-off] {
   opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-2) linear,
+    visibility 0s var(--dur-2);
 }
-
-.mp-canvas .pt-bubble__label {
-  transition: opacity var(--dur-2) ease;
-}
-
-/* me: blue dot, soft pulse, heading cone */
-.mp-me {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  pointer-events: none;
-}
-
-.mp-me__dot {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--me);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(10, 132, 255, 0.7);
-}
-
-.mp-me__pulse {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border-radius: 50%;
-  background: var(--me);
-  opacity: 0.5;
-  animation: mp-pulse 2.4s var(--ease-out) infinite;
-}
-
-.mp-me__cone {
-  position: absolute;
-  left: 50%;
-  bottom: 50%;
-  width: 56px;
-  height: 46px;
-  margin-left: -28px;
-  background: radial-gradient(ellipse at 50% 100%, rgba(10, 132, 255, 0.55), rgba(10, 132, 255, 0) 70%);
-  clip-path: polygon(50% 100%, 0 0, 100% 0);
-  transform-origin: 50% 100%;
-}
-
-@keyframes mp-pulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  100% {
-    transform: scale(3.2);
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-me__pulse {
-    animation: none;
-    opacity: 0;
-  }
-}
-
-/* ── top chrome ──────────────────────────────────────────── */
-
-.mp-top {
-  position: absolute;
-  top: var(--chrome-top);
-  right: calc(var(--safe-right) + var(--margin));
-  left: calc(var(--safe-left) + var(--margin));
-  z-index: var(--z-chrome);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  pointer-events: none;
-}
-
-.mp-top > * {
+button.mp-pin {
   pointer-events: auto;
 }
+.mp-pin > * {
+  transition: scale var(--dur-2) var(--ease-spring);
+}
+button.mp-pin:active > * {
+  scale: 0.94;
+}
+.mp-pin:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+  border-radius: var(--r-14);
+}
 
-.mp-venue {
-  width: min(240px, 100%);
+.mp-me {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 4px solid var(--text);
+  background: var(--bg);
+  box-shadow: 0 0 0 5px rgba(247, 240, 242, 0.22);
+}
+
+.mp-friend {
+  position: relative;
+  align-self: start;
+  display: flex;
+  border-radius: 50%;
+  border: var(--ring);
   box-shadow: var(--shadow-2);
 }
-
-.mp-chipwrap {
-  display: flex;
-  justify-content: center;
-  max-width: 100%;
-}
-
-.mp-chiprow {
-  display: flex;
-  gap: var(--s-2);
-  min-width: 0;
-  max-width: 100%;
-}
-
-.mp-chiprow > :first-child {
-  min-width: 0;
-}
-
-.mp-chiprow > :last-child {
-  flex: none;
-}
-
-.mp-route {
-  --route: var(--ember);
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-  width: min(420px, 100%);
-  min-height: 60px;
-  padding: 6px 8px 6px 6px;
-  border-radius: var(--r-20);
-  box-shadow: var(--shadow-2);
-}
-
-.mp-route__main {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--s-3);
-  min-width: 0;
-  min-height: var(--tap);
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--r-14);
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mp-route__main:active {
-  transform: scale(0.98);
-}
-
-.mp-route__icon {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-14);
-  background: var(--route);
-  color: #fff;
-  box-shadow: 0 0 18px color-mix(in srgb, var(--route) 55%, transparent);
-}
-
-.mp-route__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.mp-route__label {
+/* Neutral on the map: the festival brings the colour. */
+.mp-friend .nb-avatar__face {
+  background: var(--surface-2);
   color: var(--text);
 }
-
-.mp-route__detail {
-  color: var(--text-2);
-}
-
-/* ── bottom chrome ───────────────────────────────────────── */
-
-.mp-bottom {
+/* The point it stands on. */
+.mp-friend::after {
+  content: '';
   position: absolute;
-  right: calc(var(--safe-right) + var(--margin));
-  bottom: var(--tabbar-space);
-  left: calc(var(--safe-left) + var(--margin));
-  z-index: var(--z-chrome);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--s-2);
-  pointer-events: none;
-  /* Lifted with a transform, not `bottom`: no layout or blur re-render per frame. */
-  transform: translateY(calc(-1 * var(--mp-lift)));
-  transition: transform var(--dur-3) var(--ease-spring);
+  bottom: -9px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--text);
 }
 
-.mp-bottom > * {
-  pointer-events: auto;
+.mp-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.mp-stack__card {
+  position: absolute;
+  top: 4px;
+  left: 14px;
+  width: 34px;
+  height: 44px;
+  overflow: hidden;
+  border: 2px solid var(--text);
+  border-radius: 7px;
+  background: var(--surface-2);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.mp-stack__card:nth-last-child(4) {
+  transform: rotate(-13deg) translate(-7px, 1px);
+}
+.mp-stack__card:nth-last-child(3) {
+  transform: rotate(11deg) translate(7px, 0);
+}
+.mp-stack__card:nth-last-child(2) {
+  transform: rotate(-3deg);
+}
+.mp-stack__count {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.mp-name {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--glass-strong);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mp-name--end {
+  padding: 6px 13px;
+  background: var(--pink);
+  color: var(--text-on-accent);
+  font-size: 14px;
+  line-height: 22px;
+  box-shadow: var(--shadow-2);
+}
+.mp-name--end[data-under] {
+  align-self: end;
+}
+.mp-game {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--shadow-1);
 }
 
 .mp-controls {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + var(--f-21));
+  left: var(--f-21);
+  z-index: 2;
   display: flex;
-  flex-direction: column;
-  align-self: flex-end;
-  gap: var(--s-2);
+  gap: var(--f-13);
 }
 
-.mp-controls .nb-iconbtn {
-  box-shadow: var(--shadow-2);
-}
-
-.mp-compass {
-  display: grid;
-  place-items: center;
-  transform-origin: 50% 50%;
-  will-change: transform;
-}
-
-.mp-compass svg {
-  /* lucide's navigation arrow points north-east; turn it to north. */
-  transform: rotate(-45deg);
-  color: var(--live);
-}
-
-.mp-locate {
-  color: var(--text-2);
-}
-
-.mp-locate.is-on {
-  color: var(--me);
-}
-
-.mp-crew {
-  align-self: flex-start;
-  max-width: 100%;
-  border-radius: var(--r-28);
-  box-shadow: var(--shadow-2);
-  overflow: hidden;
-}
-
-.mp-crew__scroll {
+/* ── friend and place sheets ── */
+.mp-who {
   display: flex;
-  gap: 2px;
-  padding: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  touch-action: pan-x;
-}
-
-.mp-crew__scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.mp-crew__item {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  width: 64px;
-  min-height: var(--tap);
-  padding: 4px 2px 2px;
-  border: 0;
-  border-radius: var(--r-20);
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+  gap: var(--f-21);
+  padding: var(--f-8) 0 var(--f-21);
+}
+.mp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: var(--f-21);
+}
+/* The portal itself: thick metal ring, the other place inside. */
+.mp-window {
+  display: block;
+  width: 178px;
+  height: 178px;
+  margin: 0 auto var(--f-21);
+  border: 9px solid #b79f8c;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    0 0 34px rgba(255, 180, 105, 0.22);
+}
+.mp-artist {
+  padding-bottom: var(--f-13);
+  font-size: var(--f-34);
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+.mp-next {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--f-13);
+  padding-top: var(--f-13);
+  border-top: 1px solid var(--hairline);
+}
+.mp-actions {
+  display: flex;
+  gap: var(--f-13);
+}
+.mp-actions > * {
+  flex: 1 1 0;
 }
 
-.mp-crew__name {
-  max-width: 100%;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 13px;
+/* ── zone sheet: photos, and the time rail on their right ── */
+.mp-zone {
+  position: relative;
 }
-
-.mp-crew__dist {
-  max-width: 100%;
-  min-height: 13px;
-  color: var(--text-2);
-  /* The caption size from the type scale (11/13), without its uppercase. */
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 13px;
+.mp-zone[data-rail] {
+  padding-right: 46px;
 }
-
-.mp-crew-empty {
-  align-self: flex-start;
+.mp-zone__hour {
+  padding-bottom: var(--f-21);
 }
-
-/* ── states ──────────────────────────────────────────────── */
-
-.mp-loading {
+.mp-zone__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--f-8);
+  padding: 0 var(--margin) var(--f-8);
+}
+.mp-rail {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  float: right;
+  width: 46px;
+  margin-right: -46px;
+  touch-action: none;
+}
+.mp-rail::before {
+  content: '';
+  position: absolute;
+  top: 21px;
+  bottom: 21px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fill-1);
+}
+.mp-rail__tick {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.mp-rail__handle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14px;
+  height: 34px;
+  margin: -17px -7px;
+  border-radius: var(--r-pill);
+  background: var(--pink);
+}
+.mp-rail__time {
   position: absolute;
   top: 50%;
-  left: 50%;
-  z-index: var(--z-chrome);
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
-  border-radius: 50%;
-  background: var(--glass);
-  color: var(--text-2);
-  pointer-events: none;
-}
-
-.mp-failed {
-  position: absolute;
-  inset: var(--chrome-top) var(--margin) var(--tabbar-space);
-  display: grid;
-  place-items: center;
-}
-
-.mp-waiting {
-  position: absolute;
-  inset: calc(var(--chrome-top) + 52px) var(--margin) calc(var(--tabbar-space) + 80px);
-  z-index: var(--z-chrome);
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-
-.mp-waiting__card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  max-width: 320px;
-  padding: var(--s-6) var(--s-5) var(--s-5);
-  border-radius: var(--r-28);
-  box-shadow: var(--shadow-3);
-  text-align: center;
-  pointer-events: auto;
-}
-
-.mp-waiting__body {
-  margin-bottom: var(--s-2);
-  color: var(--text-2);
-}
-
-.mp-waiting__beacon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--s-2);
-  border-radius: 50%;
-  background: var(--me-soft);
-  color: var(--me);
-}
-
-.mp-waiting__ring {
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--me);
-  border-radius: 50%;
+  right: 24px;
+  translate: 0 -50%;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
   opacity: 0;
-  animation: mp-ring 2.4s var(--ease-out) infinite;
+  transition: opacity var(--dur-2) linear;
 }
-
-.mp-waiting__ring--late {
-  animation-delay: 1.2s;
-}
-
-@keyframes mp-ring {
-  0% {
-    transform: scale(0.8);
-    opacity: 0.7;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-waiting__ring {
-    animation: none;
-  }
-}
-
-/* ── maplibre controls ───────────────────────────────────── */
-
-.mp-root .maplibregl-ctrl-bottom-left {
-  bottom: calc(var(--tabbar-space) + 72px);
-  left: var(--safe-left);
-  transform: translateY(calc(-1 * var(--mp-lift)));
-  transition: transform var(--dur-3) var(--ease-spring);
-}
-
-.mp-root .maplibregl-ctrl-attrib.maplibregl-compact {
-  background: var(--glass);
-  color: var(--text-2);
-}
-
-.mp-root .maplibregl-ctrl-attrib a {
-  color: var(--text-2);
+.mp-rail[data-held] .mp-rail__time {
+  opacity: 1;
 }

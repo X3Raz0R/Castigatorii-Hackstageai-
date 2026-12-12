@@ -1,17 +1,16 @@
 /**
  * Walkable paths and the router.
  *
- * Nibiru has a hand-built graph: nodes at gates, stage fronts and junctions,
+ * Nibiru has a hand-built graph: nodes at portals, stage fronts and junctions,
  * edges along the paths the map draws. `routeBetween` snaps both ends onto the
- * nearest path and runs A* between them. Hackstage has no graph (the hall is a
- * few dozen metres across), so its routes are straight lines.
+ * nearest path and runs A* between them.
  *
  * The graph maths works in plain metres (x east, y north) so it can be tested
  * without any map projection.
  */
 import type { LngLat } from '@shared/contracts';
 import { haversine, lngLatToMetres, metresToLngLat } from '@/lib/geo';
-import { NIBIRU_ID, venueOrigin } from './venues';
+import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
 
 // ───────────────────────────── pure graph ────────────────────────────
 
@@ -171,76 +170,92 @@ export function polylineLength(points: Pt[]): number {
 
 // ───────────────────────────── Nibiru graph ──────────────────────────
 
-// Metres east/north of the venue centre. Gates and stage fronts sit exactly on
-// the nodes named after them (see gates.ts / stages.ts), so routes end on a path.
+// Metres east/north of the venue centre. Portals and stage fronts sit exactly on
+// nodes (see gates.ts / stages.ts), so routes end on a path.
 const NIBIRU_NODES: Record<string, Pt> = {
   tokyo: [-145, 183], // north-west entrance
   tokyoIn: [-132, 160],
-  orbita: [-156, 140], // Beer Garden entrance
-  gardenFront: [-202, 145],
-  lagos: [-132, 100], // ferris wheel
+  gardenGate: [-156, 138],
+  gardenFront: [-202, 132.5],
+  wheel: [-132, 100],
   prom1: [-92, 140],
   prom2: [-40, 116],
-  atlanta: [25, 100], // food row
+  foodRow: [25, 100],
   prom4: [85, 72],
-  lumo: [128, 48],
-  essenceFront: [150, 36],
+  lumoBar: [128, 48],
+  essenceFront: [163, 36],
   plaza: [26, 16], // Berlin, central plaza
   plazaWest: [-50, 30],
   west: [-108, 44],
-  planets: [-150, -8],
-  portal: [-12, -22], // the custom gate on the central lawn
-  vantor: [-89, -52], // arena entrance
-  arenaIn: [-84, -78],
-  mainFront: [-70, -136],
+  lumo: [-150, 42], // planet portals, around the museum lawn
+  vantor: [-182, -12],
+  orbita: [-214, -64],
+  museum: [-146, -12],
+  lawn: [-12, -24],
+  arenaGate: [-89, -52], // the arena's one entrance
+  arenaIn: [-78, -80],
+  mainFront: [-50.1, -149.3],
   east1: [80, 10],
-  spaceFront: [64, -46],
+  spaceFront: [63.5, -46],
   east2: [88, -62],
-  fool: [48, -100],
+  fool: [48, -108],
   southEast: [95, -132],
-  seoul: [150, -100], // beach walk
-  rioIn: [80, -186],
+  seoul: [150, -100],
+  beachGate: [238, -92],
+  beach: [286, -70], // boardwalk on the sand
+  beachSouth: [284, -160],
+  beachNorth: [290, 60],
+  rioIn: [80, -180],
   rio: [77, -207], // south entrance
 };
 
 const NIBIRU_LINKS: [string, string][] = [
   ['tokyo', 'tokyoIn'],
-  ['tokyoIn', 'orbita'],
-  ['orbita', 'gardenFront'],
+  ['tokyoIn', 'gardenGate'],
+  ['gardenGate', 'gardenFront'],
   ['tokyoIn', 'prom1'],
-  ['tokyoIn', 'lagos'],
-  ['orbita', 'lagos'],
-  ['prom1', 'lagos'],
-  ['lagos', 'west'],
+  ['tokyoIn', 'wheel'],
+  ['gardenGate', 'wheel'],
+  ['prom1', 'wheel'],
+  ['wheel', 'west'],
+  ['wheel', 'lumo'],
   ['prom1', 'prom2'],
-  ['prom2', 'atlanta'],
-  ['atlanta', 'prom4'],
-  ['prom4', 'lumo'],
-  ['lumo', 'essenceFront'],
+  ['prom2', 'foodRow'],
+  ['foodRow', 'prom4'],
+  ['prom4', 'lumoBar'],
+  ['lumoBar', 'essenceFront'],
   ['prom2', 'plazaWest'],
-  ['atlanta', 'plaza'],
+  ['foodRow', 'plaza'],
   ['plazaWest', 'plaza'],
   ['plazaWest', 'west'],
-  ['west', 'planets'],
-  ['west', 'vantor'],
-  ['planets', 'vantor'],
-  ['plaza', 'portal'],
-  ['plazaWest', 'portal'],
-  ['portal', 'vantor'],
-  ['vantor', 'arenaIn'],
+  ['west', 'lumo'],
+  ['lumo', 'museum'],
+  ['museum', 'vantor'],
+  ['vantor', 'orbita'],
+  ['west', 'arenaGate'],
+  ['museum', 'arenaGate'],
+  ['orbita', 'arenaGate'],
+  ['plaza', 'lawn'],
+  ['plazaWest', 'lawn'],
+  ['lawn', 'arenaGate'],
+  ['arenaGate', 'arenaIn'],
   ['arenaIn', 'mainFront'],
   ['plaza', 'east1'],
-  ['east1', 'lumo'],
+  ['east1', 'lumoBar'],
   ['east1', 'spaceFront'],
   ['east1', 'east2'],
   ['spaceFront', 'east2'],
   ['east2', 'fool'],
-  ['portal', 'fool'],
+  ['lawn', 'fool'],
   ['fool', 'southEast'],
   ['east2', 'southEast'],
   ['east2', 'seoul'],
   ['southEast', 'seoul'],
   ['essenceFront', 'seoul'],
+  ['seoul', 'beachGate'],
+  ['beachGate', 'beach'],
+  ['beach', 'beachSouth'],
+  ['beach', 'beachNorth'],
   ['southEast', 'rioIn'],
   ['rioIn', 'rio'],
 ];
@@ -271,7 +286,7 @@ export const walkways: Walkway[] = Object.entries(graphs).flatMap(([venueId, gra
     id: `${graph.ids[a]}-${graph.ids[b]}`,
     venueId,
     path: [graph.points[a], graph.points[b]].map(([east, north]) =>
-      metresToLngLat(venueOrigin(venueId), east, north),
+      metresToLngLat(NIBIRU_CENTER, east, north),
     ),
   })),
 );
@@ -284,7 +299,7 @@ export function walkwaysOf(venueId: string): Walkway[] {
 export function routeBetween(venueId: string, from: LngLat, to: LngLat): LngLat[] {
   const graph = walkGraphOf(venueId);
   if (graph.edges.length === 0) return [from, to];
-  const origin = venueOrigin(venueId);
+  const origin = NIBIRU_CENTER;
   const a = lngLatToMetres(origin, from);
   const b = lngLatToMetres(origin, to);
   const path = routeOnGraph(graph, [a.east, a.north], [b.east, b.north]);

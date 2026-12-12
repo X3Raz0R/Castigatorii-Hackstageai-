@@ -1,0 +1,108 @@
+.cr {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.cr-layer {
+  position: absolute;
+  inset: 0;
+  contain: strict;
+}
+.cr-layer[data-place='full'] {
+  z-index: 1;
+}
+.cr-layer[data-place='slice'] {
+  z-index: 2;
+  will-change: clip-path;
+}
+
+/*
+ * The map's corner before the map exists (its code loads after the camera):
+ * the same view as a still, or plain dark when even that is missing.
+ */
+.cr-layer[data-face='map'] {
+  background: var(--bg);
+}
+.cr-layer[data-face='map']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 240px;
+  height: 240px;
+  background: url('/map-still.webp') 0 0 / 100% 100% no-repeat;
+  mask-image: radial-gradient(circle at 0 0, #000 45%, transparent 96%);
+}
+
+.cr-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The button is exactly the visible quarter: taps outside the circle reach the face below. */
+.cr-handle {
+  position: absolute;
+  z-index: 4;
+  width: var(--corner);
+  height: var(--corner);
+  color: var(--text);
+  touch-action: none;
+}
+.cr-handle[data-corner='tl'] {
+  top: 0;
+  left: 0;
+  clip-path: circle(100% at 0 0);
+}
+.cr-handle[data-corner='br'] {
+  right: 0;
+  bottom: 0;
+  clip-path: circle(100% at 100% 100%);
+}
+.cr-handle svg {
+  position: absolute;
+  filter: drop-shadow(0 0 3px var(--bg));
+  transition: opacity var(--dur-1) linear;
+}
+.cr-handle[data-corner='tl'] svg {
+  right: 34px;
+  bottom: 34px;
+}
+.cr-handle[data-corner='br'] svg {
+  left: 34px;
+  top: 34px;
+}
+.cr[data-moving] .cr-handle svg {
+  opacity: 0;
+}
+.cr-handle:focus-visible {
+  outline: none;
+}
+.cr-handle:focus-visible svg {
+  color: var(--pink);
+}
+
+/*
+ * Controls of a face carry `data-chrome`: they leave as soon as a pull starts
+ * and never show inside the corner slice.
+ */
+.cr-layer [data-chrome] {
+  transition: opacity var(--dur-1) linear;
+}
+.cr[data-moving] .cr-layer [data-chrome],
+.cr-layer[data-place='slice'] [data-chrome] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The cross-fade has no travelling edge. */
+@media (prefers-reduced-motion: reduce) {
+  .cr[data-moving] .cr-rim {
+    opacity: 0;
+  }
+}

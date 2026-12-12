@@ -2,7 +2,7 @@
  * Small geometry kit for drawing the map from data: shapes are described in
  * metres (x east, y north) around a venue centre and converted to GeoJSON.
  */
-import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
 import type { LngLat } from '@shared/contracts';
 import { metresToLngLat } from '@/lib/geo';
 
@@ -11,13 +11,10 @@ export type Props = Record<string, string | number | boolean>;
 
 export type PolygonFeature = Feature<Polygon, Props>;
 export type LineFeature = Feature<LineString, Props>;
-export type PointFeature = Feature<Point, Props>;
 
 export function collection<F extends Feature>(features: F[]): FeatureCollection<F['geometry'], F['properties']> {
   return { type: 'FeatureCollection', features };
 }
-
-export const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 // ─────────────────────────────── shapes ──────────────────────────────
 
@@ -84,10 +81,6 @@ export function smooth(points: XY[], iterations = 2): XY[] {
   return pts;
 }
 
-export function translate(points: XY[], dx: number, dy: number): XY[] {
-  return points.map(([x, y]) => [x + dx, y + dy]);
-}
-
 // ─────────────────────────────── tests ───────────────────────────────
 
 export function distanceToSegment(p: XY, a: XY, b: XY): number {
@@ -96,21 +89,6 @@ export function distanceToSegment(p: XY, a: XY, b: XY): number {
   const len2 = dx * dx + dy * dy;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
   return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
-}
-
-export interface Box {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-export function box(cx: number, cy: number, w: number, h: number, margin = 0): Box {
-  return { x0: cx - w / 2 - margin, y0: cy - h / 2 - margin, x1: cx + w / 2 + margin, y1: cy + h / 2 + margin };
-}
-
-export function inBox(p: XY, b: Box): boolean {
-  return p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1;
 }
 
 // ─────────────────────────────── random ──────────────────────────────
@@ -150,16 +128,13 @@ export function mix(a: string, b: string, t: number): string {
 
 /** Converts metre shapes to GeoJSON around one origin. */
 export interface Projector {
-  point(p: XY): LngLat;
   polygon(points: XY[], props: Props): PolygonFeature;
   line(points: XY[], props: Props): LineFeature;
-  dot(p: XY, props: Props): PointFeature;
 }
 
 export function projector(origin: LngLat): Projector {
   const point = (p: XY): LngLat => metresToLngLat(origin, p[0], p[1]);
   return {
-    point,
     polygon(points, props) {
       const ring = points.map(point);
       ring.push(ring[0]);
@@ -167,9 +142,6 @@ export function projector(origin: LngLat): Projector {
     },
     line(points, props) {
       return { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: points.map(point) } };
-    },
-    dot(p, props) {
-      return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: point(p) } };
     },
   };
 }
