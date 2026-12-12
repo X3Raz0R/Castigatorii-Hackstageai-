@@ -84,7 +84,7 @@ export function ViewerScreen({ shotIds, index }: { shotIds: string[]; index: num
           const s = all.find((x2) => x2.id === shotIds[i]);
           return s ? (
             <div key={s.id} className="al-page" style={{ left: i * w, width: w }}>
-              <DoubleFrame shot={s} active={i === at && !covered} top={96} bottom={120} />
+              <DoubleFrame shot={s} active={i === at && !covered} />
             </div>
           ) : null;
         })}

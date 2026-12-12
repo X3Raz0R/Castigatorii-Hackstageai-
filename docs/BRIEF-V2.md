@@ -145,8 +145,8 @@ radius 89. Text 13 / 17 / 21 / 34. Minimum touch target 44.
 corners are concentric: inner radius = outer radius − gap. Hairline inside edge, no drop-shadow
 stacks. Blur only on controls that float over camera or map.
 
-**The signature is the circle:** corner slice, shutter, Double inset, transition and portals are all
-the same ring. Everything else stays quiet.
+**The signature is the circle:** corner slice, shutter, transition and portals are all the same
+ring; the second camera of a Double is a square with the same line. Everything else stays quiet.
 
 **Motion:** springs (stiffness 380, damping 32), press scale 0.97, only `transform`, `opacity` and
 `clip-path`.

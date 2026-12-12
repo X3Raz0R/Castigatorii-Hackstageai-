@@ -97,7 +97,7 @@ export function ReviewScreen({ shotId }: { shotId: string }) {
           animate(y, 0, reduced ? reducedTween : spring);
         }}
       >
-        <DoubleFrame shot={shot} active={!naming} top={122} bottom={190} />
+        <DoubleFrame shot={shot} active={!naming} asTaken onPlace={(insetAt) => patch(shot.id, { insetAt })} />
       </motion.div>
 
       <motion.div className="rv-top" style={{ opacity: controls }}>

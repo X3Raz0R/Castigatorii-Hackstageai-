@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { ClientMsg, Group, Guest, ServerMsg, Shot } from '../../shared/v2.ts';
 import { rankAddresses } from '../server/lan.ts';
+import { asShot } from '../server/validate.ts';
 import { createRelay } from '../server/relay.ts';
 import type { Relay } from '../server/relay.ts';
 
@@ -456,4 +457,11 @@ test('who starts golf at another portal leaves the first', async () => {
   ana.send({ t: 'golf', gateId: GOLF, ev: { e: 'join' } });
   expect((await other.next('golf')).ev.e).toBe('join');
   expect((await tokyo.next('golf')).ev.e).toBe('leave');
+
+test('the place of a Double square is kept, bounded, and optional', () => {
+  const at = (insetAt: unknown, double = true) => asShot({ ...shot('s1', { double }), insetAt })?.insetAt;
+  expect(at({ x: 0.25, y: 0.75 })).toEqual({ x: 0.25, y: 0.75 });
+  expect(at({ x: -3, y: 9 })).toEqual({ x: 0, y: 1 });
+  for (const bad of [undefined, null, 'x', { x: 1 }, { x: 'a', y: 0 }]) expect(at(bad)).toBeUndefined();
+  expect(at({ x: 0.5, y: 0.5 }, false)).toBeUndefined();
 });

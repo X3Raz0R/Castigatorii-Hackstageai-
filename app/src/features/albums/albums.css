@@ -96,17 +96,22 @@ video.al-img {
   outline-offset: -3px;
 }
 
-/* Double: the second camera keeps its ring even in a thumbnail. */
-.al-cell__inset {
+/* Double in a thumbnail: the same square, at the same place. */
+.al-mini {
   position: absolute;
-  top: 6%;
-  left: 6%;
-  width: 32%;
-  height: auto;
-  max-width: 55px;
-  aspect-ratio: 1;
-  border-radius: 50%;
+  inset: 6px;
+  container-type: size;
+  pointer-events: none;
+}
+
+.al-mini > .al-img {
+  --side: min(36cqw, 89px);
+  position: absolute;
+  width: var(--side);
+  height: var(--side);
   border: 1.5px solid var(--text);
+  border-radius: min(8px, 6cqw);
+  transform: translate(calc((100cqw - var(--side)) * var(--x)), calc((100cqh - var(--side)) * var(--y)));
 }
 
 .al-cell__play {
@@ -130,21 +135,61 @@ video.al-img {
   outline: none;
 }
 
-.al-frame {
+/*
+ * A whole picture of shape --ar, as large as the screen allows. Camera, review and viewer
+ * share it, so the shot is the same before and after the shutter.
+ */
+.fr {
+  /* What the viewer's controls cover. */
+  --clear-top: calc(var(--safe-top) + 96px);
+  --clear-bottom: calc(var(--safe-bottom) + 120px);
+  --pw: min(100vw, 100vh * var(--ar));
+  --ph: calc(var(--pw) / var(--ar));
+  --pt: calc((100vh - var(--ph)) / 2);
+  --pl: calc((100vw - var(--pw)) / 2);
+  /* 156px on a 360px wide phone */
+  --side: calc(min(var(--pw), var(--ph)) * 0.4333);
   position: absolute;
   inset: 0;
   overflow: hidden;
 }
 
-.al-frame__main {
-  position: absolute;
-  inset: 0;
-  background: transparent;
+/* Between the map's circle and the shutter when there is room, else from the top. */
+.fr--taken {
+  --clear-top: max(var(--corner), var(--safe-top) + 57px);
+  --clear-bottom: calc(var(--safe-bottom) + 192px);
+  --pt: clamp(0px, 100vh - var(--clear-bottom) - var(--ph), var(--corner) + 8px);
 }
 
-/* Cropping a landscape photo to a phone screen would leave a third of it. */
-.al-frame__main.is-wide {
+.fr__pic {
+  position: absolute;
+  top: var(--pt);
+  left: var(--pl);
+  width: var(--pw);
+  height: var(--ph);
+  overflow: hidden;
+  border-radius: var(--r-20);
+}
+
+/* Where the square of a Double may lie: in the picture, clear of the controls. */
+.fr__free {
+  position: absolute;
+  top: max(var(--pt) + 8px, var(--clear-top));
+  right: calc(var(--pl) + 8px);
+  bottom: max(100vh - var(--pt) - var(--ph) + 8px, var(--clear-bottom));
+  left: calc(var(--pl) + 8px);
+  pointer-events: none;
+}
+
+.al-frame__main,
+.al-frame__other {
+  position: absolute;
+  inset: 0;
+}
+
+.al-frame__main {
   object-fit: contain;
+  background: transparent;
 }
 
 /* The second view lies on top, invisible until swapped: the swap is one cross-fade. */
@@ -157,10 +202,12 @@ video.al-img {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 2;
+  width: var(--side);
+  height: var(--side);
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: var(--r-20);
   background: var(--surface-2);
+  pointer-events: auto;
   touch-action: none;
 }
 
@@ -170,7 +217,7 @@ video.al-img {
   position: absolute;
   inset: 0;
   border: var(--ring);
-  border-radius: 50%;
+  border-radius: inherit;
 }
 
 .al-inset > .al-img {

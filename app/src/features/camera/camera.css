@@ -1,10 +1,28 @@
-/* Home: the live picture edge to edge, controls floating on it. */
+/* Home: the picture exactly as it will be saved, controls around it. */
 .cm {
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
+}
+
+.cm > .fr > .fr__pic {
+  background: var(--surface-1);
+}
+
+/* Seen from the map only the lower right corner is left of it: the live picture has to be there. */
+.cr:not([data-moving]) .cr-layer[data-place='slice'] .cm > .fr {
+  --pt: calc(100vh - var(--ph));
+}
+
+.cr:not([data-moving]) .cr-layer[data-place='slice'] .cm > .fr > .fr__pic {
+  border-radius: 0;
+}
+
+/* Lies against the top edge: only its lower corners are its own. */
+.cm > .fr.is-tall > .fr__pic {
+  border-radius: 0 0 var(--r-20) var(--r-20);
 }
 
 .cm-view,
@@ -22,6 +40,12 @@
 .cm-view > canvas,
 .cm-curtain {
   object-fit: cover;
+}
+
+/* A film keeps the whole frame, whatever its shape. */
+.is-film .cm-view > *,
+.is-film .cm-curtain {
+  object-fit: contain;
 }
 
 /* A front camera behaves like a mirror. */
@@ -58,7 +82,7 @@
   top: calc(var(--safe-top) + 13px);
   right: calc(var(--safe-right) + 13px);
   display: flex;
-  flex-direction: column;
+  flex-direction: row-reverse;
   gap: 8px;
 }
 
@@ -91,26 +115,17 @@
 
 /* ── Double: where the second camera will appear ── */
 .cm-inset {
-  position: absolute;
-  top: calc(var(--corner) + 13px);
-  left: calc(var(--safe-left) + var(--margin));
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 130px;
-  height: 130px;
-  overflow: hidden;
-  border-radius: 50%;
   background: rgba(14, 11, 12, 0.34);
   color: rgba(247, 240, 242, 0.86);
 }
 
-.cm-inset::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: var(--ring);
-  border-radius: 50%;
+.cm-inset > .cm-fill {
+  inset: auto 13px 13px auto;
+  width: 34px;
+  height: 34px;
 }
 
 .cm-inset > video,
@@ -156,9 +171,14 @@
   grid-template-rows: auto auto;
   align-items: start;
   row-gap: 21px;
-  padding: 89px calc(var(--safe-right) + var(--margin)) calc(var(--safe-bottom) + 21px) calc(var(--safe-left) + var(--margin));
+  padding: 21px calc(var(--safe-right) + var(--margin)) calc(var(--safe-bottom) + 21px) calc(var(--safe-left) + var(--margin));
   background: linear-gradient(to top, rgba(14, 11, 12, 0.72), rgba(14, 11, 12, 0.46) 45%, rgba(14, 11, 12, 0));
   pointer-events: none;
+}
+
+/* The picture ends above it: nothing to darken. */
+.fr:not(.is-tall) ~ .cm-deck {
+  background: none;
 }
 
 .cm-deck button {

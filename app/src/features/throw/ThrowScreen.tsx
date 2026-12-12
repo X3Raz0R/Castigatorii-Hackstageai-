@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { gateById } from '@/data/gates';
 import { FullBleed } from '@/features/albums/FullBleed';
+import { MiniInset } from '@/features/albums/InsetSquare';
 import { ShotImage } from '@/features/albums/ShotImage';
 import { startLocation, useMyLocation } from '@/lib/location';
 import { nearestPortalId, useNearbyPortal } from '@/state/nearby';
@@ -227,11 +228,7 @@ function Toss({ shot, gateId, onBusy }: { shot: Shot; gateId: string; onBusy(bus
         >
           <div className={`th-float${held || !inHand ? ' is-held' : ''}`}>
             <ShotImage shot={shot} eager playing alt="Poza pe care o arunci" />
-            {shot.double ? (
-              <div className="th-inset">
-                <ShotImage shot={shot} part="inset" eager />
-              </div>
-            ) : null}
+            {shot.double ? <MiniInset shot={shot} eager /> : null}
           </div>
         </motion.div>
       </div>

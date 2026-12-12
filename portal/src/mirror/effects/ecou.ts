@@ -138,6 +138,7 @@ export function makeEcou(inputs: Inputs): Effect {
   const heads = Array.from({ length: MAX_PEOPLE }, () => new Vector4(0, 0, 1, 0));
   const trunks = Array.from({ length: MAX_PEOPLE }, () => new Vector4());
   const built = Array.from({ length: MAX_PEOPLE }, () => 1);
+  const seen = new Float64Array(MAX_PEOPLE).fill(-9);
   const across = new Vector2(1.5 / 160, 0), up = new Vector2(0, 1.5 / 160);
   const remembers = new Pass(remember, { frame: inputs.frame, fine: { value: inputs.fine }, before: { value: null }, fresh: { value: 1 } });
   const aparts = new Pass(apart, { live: { value: null }, ...copies(), on: { value: on }, heads: { value: heads }, trunks: { value: trunks }, built: { value: built } });
@@ -179,18 +180,16 @@ export function makeEcou(inputs: Inputs): Effect {
       // No picture that old yet, or one from long ago because the camera stood still: no copy.
       on.setComponent(k - 1, times[at] <= want + 0.03 && times[at] > want - 0.35 ? 1 : 0);
     }
-    for (let i = 0; i < MAX_PEOPLE; i++) {
-      const q = people[i];
-      if (!q) {
-        heads[i].w = 0;
-        continue;
-      }
-      // Whoever the trackers just lost is kept clear for as long as their own copies last.
-      heads[i].set(q.head.x, q.head.y, Math.max(0.01, q.head.r), Math.min(1, Math.max(0, 1 - q.missing) * 4));
+    for (const q of people) {
+      const i = q.slot;
+      seen[i] = t - q.missing;
+      heads[i].set(q.head.x, q.head.y, Math.max(0.01, q.head.r), 1);
       trunks[i].set(q.top[0], q.top[1], q.down[0], q.down[1]);
       // Sideways the shoulder line shrinks, the body does not.
       built[i] = Math.max(0.01, q.head.r * 1.15, Math.hypot(q.side[0], q.side[1]));
     }
+    // Whoever the trackers just lost is kept clear for as long as their own copies last.
+    for (let i = 0; i < MAX_PEOPLE; i++) heads[i].w = Math.min(1, Math.max(0, 1 - (t - seen[i])) * 4);
     aparts.uniforms.live.value = kept[last].texture;
     aparts.draw(renderer, s.apart);
     depths.draw(renderer, s.depth);
@@ -207,6 +206,7 @@ export function makeEcou(inputs: Inputs): Effect {
   function rest(): void {
     count = last = 0;
     version = -1;
+    seen.fill(-9);
   }
 
   return {
