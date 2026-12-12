@@ -9,7 +9,7 @@ import { Pass } from './pass.ts';
 /** All colours below and in the targets are square roots of light: steps look even to the eye. */
 const EYE = 'const vec3 EYE = vec3(0.3, 0.59, 0.11);';
 
-/** One dot: r what makes the people middle bright, g how bright the room behind them then is. */
+/** One dot: r what makes the people middle bright, g how bright the room behind them then is, b whether that is bright enough for dark lines. */
 const level = /* glsl */ `
   uniform sampler2D lens, fine, was; uniform float keep;
   ${EYE}
@@ -23,7 +23,10 @@ const level = /* glsl */ `
       room += vec2(min(l, 0.9), 1.0) * (1.02 - m);
     }
     float gain = clamp(0.55 / max(one.x / one.y, 0.01), 1.0, 2.3);
-    gl_FragColor = mix(vec4(gain, room.x / room.y * gain, 0.0, 1.0), texture2D(was, vec2(0.5)), keep);
+    vec4 old = texture2D(was, vec2(0.5));
+    // Two heights: a room about as bright as the people must not change its lines again and again.
+    float g = room.x / room.y * gain, dark = step(old.b > 0.5 ? 0.54 : 0.64, g);
+    gl_FragColor = mix(vec4(gain, g, dark, 1.0), old, keep);
   }
 `;
 
@@ -63,9 +66,9 @@ const blur = (read: string): string => /* glsl */ `
   }
 `;
 
-/** The cut-out, turned into the mirror's space and calmed over time; b is not hair but a lost face. */
+/** The cut-out, turned into the mirror's space and calmed over time; b is not hair but a lost face or body. */
 const people = /* glsl */ `
-  uniform sampler2D fine, was; uniform float keep; uniform vec3 heads[${MAX_PEOPLE}]; varying vec2 vUv;
+  uniform sampler2D fine, was; uniform float keep; uniform vec3 heads[${MAX_PEOPLE}]; uniform vec4 chests[${MAX_PEOPLE}], sides[${MAX_PEOPLE}]; varying vec2 vUv;
   void main() {
     vec2 uv = 1.0 - vUv; vec4 m = texture2D(fine, uv) * 0.2;
     for (int i = 0; i < 8; i++) {
@@ -73,8 +76,19 @@ const people = /* glsl */ `
       m += texture2D(fine, uv + vec2(cos(a), sin(a)) * (i % 2 == 0 ? 0.0045 : 0.009)) * 0.1;
     }
     // A face the cut-out has lost would be printed as a piece of wall: there the known head (b) stands in for it.
-    float face = 0.0; vec2 p = vUv * 2.0 - 1.0;
+    float face = 0.0, body = 0.0; vec2 p = vUv * 2.0 - 1.0;
     for (int i = 0; i < ${MAX_PEOPLE}; i++) {
+      vec4 chest = chests[i], side = sides[i];
+      // Across and down the chest, 1 at its rim; each half for itself, somebody in front may hide the other.
+      vec2 q = p - chest.xy; q = vec2(dot(q, side.xy), dot(q, side.zw));
+      float off = pow(pow(abs(q.x), 3.0) + pow(abs(q.y), 3.0), 0.3333);
+      if (chest.w > 0.0 && off < 1.2) {
+        vec2 to = side.xy / max(dot(side.xy, side.xy), 1e-4) * 0.55, up = side.zw / max(dot(side.zw, side.zw), 1e-4) * 0.4;
+        // The worse of two places: a hand or a head in front of one says nothing about the body.
+        float a = min(texture2D(fine, 0.5 - (chest.xy - to - up) * 0.5).a, texture2D(fine, 0.5 - (chest.xy - to + up * 0.5) * 0.5).a);
+        float b = min(texture2D(fine, 0.5 - (chest.xy + to - up) * 0.5).a, texture2D(fine, 0.5 - (chest.xy + to + up * 0.5) * 0.5).a);
+        body = max(body, smoothstep(1.15, 0.75, off) * smoothstep(0.7, 0.45, mix(a, b, smoothstep(-0.4, 0.4, q.x))));
+      }
       vec3 h = heads[i];
       float near_ = length((p - h.xy) / (vec2(0.82, 1.0) * max(h.z, 1e-3)));
       if (near_ >= 1.3) continue;
@@ -85,12 +99,13 @@ const people = /* glsl */ `
     vec4 old = texture2D(was, vUv), d = abs(m - old);
     m = mix(m, old, keep * (1.0 - smoothstep(0.25, 0.6, d)));
     // Only after a while: somebody quick is for a moment not where his head was last seen.
-    m.b = min(face, old.b + (1.0 - keep) * 0.25);
+    m.b = min(max(face, body), old.b + (1.0 - keep) * 0.25);
+    m.g = max(m.g, min(face, m.b));
     gl_FragColor = m;
   }
 `;
 
-/** How far inside a person (r, mirror units), skin (g), how sure the edge is (b), a face the cut-out has lost (a). */
+/** How far inside a person (r, mirror units), skin (g), how sure the edge is (b), a face or body the cut-out has lost (a). */
 const edge = /* glsl */ `
   uniform sampler2D people; varying vec2 vUv;
   void main() {
@@ -111,7 +126,7 @@ const BURSTS = 3;
 const page = /* glsl */ `
   #define BURSTS ${BURSTS}
   uniform sampler2D lens, calm, level, lines, people, words;
-  uniform float line, split, size, beat; uniform vec3 center; uniform vec4 bursts[BURSTS]; uniform float word[BURSTS];
+  uniform float line, split, size, beat; uniform vec3 center; uniform vec4 bursts[BURSTS], mouths[${MAX_PEOPLE}]; uniform float word[BURSTS];
   varying vec2 vUv;
   ${EYE}
   const vec3 INK = vec3(0.085, 0.06, 0.15), PAPER = vec3(0.975, 0.93, 0.845);
@@ -136,16 +151,16 @@ const page = /* glsl */ `
     float show = smoothstep(line - 0.008, line + 0.008, p.y) * smoothstep(split + 0.002, split + 0.006, p.x);
     if (show <= 0.0) { gl_FragColor = real; return; }
     vec4 c = texture2D(calm, vUv), m = texture2D(people, vUv);
-    vec2 g = texture2D(lines, vUv).rg, lit = texture2D(level, vec2(0.5)).rg;
+    vec2 g = texture2D(lines, vUv).rg, lit = texture2D(level, vec2(0.5)).gb;
     float pixel = 2.0 / size;
     float inside = m.r;
     float dots = screen(p, 0.42, 0.0235);
-    // A lost face comes back without an edge of its own: it dissolves into the room in dots.
+    // A lost face or body comes back without an edge of its own: it dissolves into the room in dots.
     float lost = smoothstep(-0.1, 0.1, m.a * 1.3 - 0.15 - dots);
-    float one = max(smoothstep(-pixel, pixel, inside), lost), skin = max(smoothstep(0.35, 0.65, m.g), smoothstep(0.3, 0.6, m.a)) * one;
+    float one = max(smoothstep(-pixel, pixel, inside), lost), skin = smoothstep(0.35, 0.65, m.g) * one;
 
     // The room: its own light in four printed colours, and lines that run towards the people.
-    float l = clamp(c.a * clamp(0.46 / max(lit.g, 0.05), 0.75, 1.7), 0.0, 1.0);
+    float l = clamp(c.a * clamp(0.46 / max(lit.x, 0.05), 0.75, 1.7), 0.0, 1.0);
     float t = clamp(l * 4.3 - 0.35, 0.0, 3.999);
     vec3 far_ = mix(room(floor(t)), room(floor(t) + 1.0), print(t, dots, 0.22));
     far_ = mix(far_, clamp(c.rgb / max(c.a, 0.08) * dot(far_, EYE), 0.0, 1.0), 0.3);
@@ -155,7 +170,9 @@ const page = /* glsl */ `
     float wide = clamp((r - start) * 0.75, 0.0, 0.5) * (0.35 + 0.65 * h11(id + 31.0)) * step(0.3, h11(id + 3.0));
     float soft = 13.369 * pixel / max(r, 0.1);
     float ray = smoothstep(soft, -soft, abs(fract(u) - 0.5) - wide) * smoothstep(0.0, 0.05, r - start);
-    vec3 fast = mix(SUN, NIGHT, smoothstep(0.57, 0.585, lit.g));
+    // They go before they come back in the other colour; and none over somebody half lost.
+    ray *= smoothstep(0.0, 0.5, abs(lit.y * 2.0 - 1.0)) * smoothstep(0.35, 0.05, m.a);
+    vec3 fast = lit.y > 0.5 ? NIGHT : SUN;
     float pen = smoothstep(0.026, 0.05, g.g - g.r) * 0.8;
     far_ = mix(far_, INK, pen);
     far_ = mix(far_, fast, ray * 0.92);
@@ -171,9 +188,17 @@ const page = /* glsl */ `
     vec3 body = min(hue, 1.6) * mix(0.42, 0.95, face / 3.0);
     vec3 near_ = min(mix(cloth, body, skin), 1.0);
     near_ = mix(near_, INK, smoothstep(0.185, 0.15, g.r) * (1.0 - skin));
-    // On skin a faint line is only a darker skin: wrinkles must not be inked.
-    float press = g.g - g.r, from = mix(0.014, 0.026, skin);
-    near_ = mix(near_, mix(INK, body * 0.6, skin * smoothstep(0.065, 0.04, press)), smoothstep(from, from + 0.02, press));
+    // On skin only what is really dark (eyes, brows, lips) is inked: not wrinkles, nor the gaps between teeth.
+    // Round a mouth nothing is: a black corner there looks like a missing tooth.
+    float mouth = 0.0;
+    if (skin > 0.0) for (int i = 0; i < ${MAX_PEOPLE}; i++) {
+      vec4 k = mouths[i]; vec2 q = p - k.xy;
+      q = vec2(dot(q, k.zw) / 1.15, dot(q, vec2(-k.w, k.z)) / 0.7);
+      mouth = max(mouth, smoothstep(1.2, 0.85, length(q)) * step(0.01, dot(k.zw, k.zw)));
+    }
+    float press = (g.g - g.r) * mix(1.0, max(smoothstep(0.84, 0.6, g.r), mouth * 0.75), skin), from = mix(0.014, 0.032, skin);
+    vec3 lip = min(hue, 1.6) * vec3(0.5, 0.36, 0.36);
+    near_ = mix(near_, mix(mix(INK, lip, mouth * skin), body * 0.6, skin * smoothstep(0.1, 0.07, press)), smoothstep(from, from + 0.02, press));
 
     // Round everybody a paper edge, then a pen line: it also hides where the cut-out is unsure.
     far_ = mix(far_, PAPER, smoothstep(-0.034, -0.034 + pixel * 2.0, inside) * m.b);
@@ -319,6 +344,11 @@ const PLACES = [
   [2.2, 0.8],
 ];
 
+/** From a head to a burst, with the burst's own wide shape taken as round. */
+const away = (x: number, y: number, p: Person): number => Math.hypot((x - p.head.x) / 1.17, (y - p.head.y) / 0.9);
+/** Hair counts as face. */
+const room = (b: Burst, p: Person): number => p.head.r * 1.1 + b.r;
+
 class Bursts {
   readonly all: Burst[] = Array.from({ length: BURSTS }, () => ({ key: -1, on: false, x: 0, y: 0, dx: 0, dy: 0, grown: 0, speed: 0, r: 0.2, lean: 0, word: 0 }));
   private next = 0;
@@ -333,8 +363,8 @@ class Bursts {
   /** How bad a burst would be here: over faces, over other bursts, over the edge of the portal. */
   private bad(x: number, y: number, me: Burst, list: readonly Person[]): number {
     const r = me.r;
-    let sum = Math.max(0, Math.hypot(x, y) + r - 0.93) * 2.5;
-    for (const p of list) sum += Math.max(0, r * 1.05 + p.head.r - Math.hypot(x - p.head.x, (y - p.head.y) * 1.1)) * 4;
+    let sum = Math.max(0, Math.hypot(x, y) + r - 0.95) * 2.5;
+    for (const p of list) sum += Math.max(0, room(me, p) - away(x, y, p)) * 4;
     for (const b of this.all) if (b !== me && b.key >= 0) sum += Math.max(0, (r + b.r) * 1.05 - Math.hypot(x - b.x, y - b.y)) * 2;
     return sum;
   }
@@ -387,17 +417,6 @@ class Bursts {
         }
         let x = h.x + b.dx;
         let y = h.y + b.dy;
-        // Off the faces first, then inside the portal.
-        for (const q of list) {
-          const ax = x - q.head.x;
-          const ay = y - q.head.y;
-          const far = Math.hypot(ax, ay) || 1;
-          const need = q.head.r + b.r * 0.9;
-          if (far < need) {
-            x += (ax / far) * (need - far);
-            y += (ay / far) * (need - far);
-          }
-        }
         for (const o of this.all) {
           if (o === b || o.key < 0) continue;
           const ax = x - o.x;
@@ -415,8 +434,7 @@ class Bursts {
           x *= most / far;
           y *= most / far;
         }
-        // No free place: rather no word than one over a face.
-        b.on = this.bad(x, y, b, list) < (b.grown > 0.5 ? 0.4 : 0.25);
+        b.on = true;
         const k = 1 - Math.exp(-s * 13);
         b.x += (x - b.x) * k;
         b.y += (y - b.y) * k;
@@ -424,6 +442,15 @@ class Bursts {
     }
     for (const b of this.all) {
       if (b.key < 0) continue;
+      // Last, and where it is really seen: off the faces, also while it is on its way or shrinking.
+      for (const p of list) {
+        const far = away(b.x, b.y, p) || 1;
+        const push = Math.max(1, room(b, p) / far);
+        b.x = p.head.x + (b.x - p.head.x) * push;
+        b.y = p.head.y + (b.y - p.head.y) * push;
+      }
+      // No free place: rather no word than one over a face.
+      if (this.bad(b.x, b.y, b, list) > (b.grown > 0.5 ? 0.25 : 0.15)) b.on = false;
       b.speed += ((b.on ? 1 : -0.3) - b.grown) * (b.on ? 300 : 160) * s;
       b.speed *= Math.exp(-s * 15);
       b.grown = Math.min(1.25, b.grown + b.speed * s);
@@ -457,11 +484,14 @@ const FINE = 512;
 export function makeDesen(inputs: Inputs): Effect {
   const none = (): { value: null } => ({ value: null });
   const heads = Array.from({ length: MAX_PEOPLE }, () => new Vector3());
+  /** Middle of the chest (w: is there one), and what makes 1 of its half width and half height. */
+  const chests = Array.from({ length: MAX_PEOPLE }, () => new Vector4());
+  const sides = Array.from({ length: MAX_PEOPLE }, () => new Vector4());
   const levelPass = new Pass(level, { lens: none(), fine: { value: inputs.fine }, was: none(), keep: { value: 0 } });
   const calmPass = new Pass(calm, { lens: none(), level: none(), was: none(), keep: { value: 0 } });
   const across = new Pass(blur('aa'), { from: none(), dir: { value: new Vector2(1 / FINE, 0) } });
   const along = new Pass(blur('rg'), { from: none(), dir: { value: new Vector2(0, 1 / FINE) } });
-  const peoplePass = new Pass(people, { fine: { value: inputs.fine }, was: none(), keep: { value: 0 }, heads: { value: heads } });
+  const peoplePass = new Pass(people, { fine: { value: inputs.fine }, was: none(), keep: { value: 0 }, heads: { value: heads }, chests: { value: chests }, sides: { value: sides } });
   const edgePass = new Pass(edge, { people: none() });
   const canvas = document.createElement('canvas');
   canvas.width = W * WORDS.length;
@@ -472,6 +502,8 @@ export function makeDesen(inputs: Inputs): Effect {
   words.magFilter = LinearFilter;
   words.anisotropy = 4;
   const spots = Array.from({ length: BURSTS }, () => new Vector4());
+  /** Where each mouth is, and the way along it, 1 for half the eyes' distance. */
+  const mouths = Array.from({ length: MAX_PEOPLE }, () => new Vector4());
   const center = { x: 0, y: -0.1, z: 0.6 };
   const u = {
     lens: none() as { value: Shot['lens'] | null },
@@ -486,6 +518,7 @@ export function makeDesen(inputs: Inputs): Effect {
     beat: { value: 0 },
     center: { value: center },
     bursts: { value: spots },
+    mouths: { value: mouths },
     word: { value: new Float32Array(BURSTS) },
   };
   const pagePass = new Pass(page, u);
@@ -548,6 +581,24 @@ export function makeDesen(inputs: Inputs): Effect {
         // From the side the middle of the head is not the middle of the face.
         if (p && p.missing <= 0 && Math.abs(p.head.yaw) < 0.7) heads[i].set(p.head.x, p.head.y, p.head.r);
         else heads[i].set(9, 9, 0);
+        if (p && p.head.eyes > 0) {
+          const { eyeX, eyeY, eyeR, roll } = p.head;
+          const c = Math.cos(roll);
+          const n = Math.sin(roll);
+          const turned = Math.sin(p.head.yaw) * 0.35;
+          mouths[i].set(eyeX + (n * 1.45 + c * turned) * eyeR, eyeY + (n * turned - c * 1.45) * eyeR, c / eyeR, n / eyeR);
+        } else mouths[i].set(9, 9, 0, 0);
+        chests[i].w = 0;
+        if (!p || p.missing > 0) continue;
+        const { top, side, down } = p;
+        const tall = Math.hypot(down[0], down[1]);
+        if (tall < 0.05) continue;
+        chests[i].set(top[0] + down[0] * 0.47, top[1] + down[1] * 0.47, 0, 1);
+        // Seen from the side the shoulders are a short line, the body is not.
+        const line = Math.hypot(side[0], side[1]) || 1;
+        const wide = Math.max(line * 1.06, p.head.r * 0.85) * line;
+        const high = tall * tall * 0.52;
+        sides[i].set(side[0] / wide, side[1] / wide, down[0] / high, down[1] / high);
       }
       if (ready) bursts.update(shot.people, shot.dt);
       u.beat.value = Math.floor(shot.t * 7) % 64;

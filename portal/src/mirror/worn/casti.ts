@@ -607,8 +607,6 @@ function kitFor(variant: number): Kit {
   return (kits[variant] ??= { solid: solidOf(d), lights: lightsOf(d), halos: halosOf(d), tones, high: { value: tones[0] }, low: { value: tones[1] } });
 }
 
-/** The mirror's camera stands here, everything worn at 1. */
-const EYE_Z = 7;
 
 const swing = (v: number): number => Math.max(-0.085, Math.min(0.085, v));
 
@@ -705,10 +703,6 @@ export function makeCasti(slot: number): Worn {
     root,
     act(p: Person, t: number, dt: number): void {
       const h = p.head;
-      // Whoever looks larger stands nearer: moved towards the eye and shrunk as much, it looks the same but covers the ones behind.
-      const near = 1 - (Math.min(0.3, h.eyeR) * 9) / (EYE_Z - 1);
-      root.position.set(root.position.x * near, root.position.y * near, EYE_Z - (EYE_Z - root.position.z) * near);
-      root.scale.multiplyScalar(near);
       const unit = root.scale.x;
       uniforms.now.value = t % 600;
       if (dt <= 0 || dt > 0.25 || p.id !== who || t - seen > 0.4) {

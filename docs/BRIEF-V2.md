@@ -61,7 +61,22 @@ the wow moment of the demo; everything else supports it.
 
 ### 2.4 Portal screen (laptop, full screen, plays the physical portal)
 
-One web page, four modes, switchable by keyboard `1` `2` `3` `4`:
+Seven portals, one relay process, one address each (`PORTALS` in `shared/v2.ts`, `.\demo.ps1 -Portal <name>` or `-All`).
+Each has its own code, its own wall and does one thing; only Tokyo has all the modes and keys.
+
+| `localhost:` | Portal | Shows |
+|---|---|---|
+| 5180 | Tokyo | everything below, keys `1` `2` `3` `4` `W` |
+| 5181 | Golf | the golf course (§2.6) |
+| 5182 | Bulevard | a real recording of a city avenue, labelled "Filmare reală", never "live" |
+| 5183 | Festival | a real recording from a festival crowd, labelled the same |
+| 5184 | Oglinda | the mirror (§2.8) |
+| 5185 | Planeta Kepra | the planet |
+| 5186 | Brand | a logo; thrown photos circle it and fill the ring from the rim inwards. `B` brand, `U` fill with sample photos |
+
+Both recordings are Mixkit clips (Stock Video Free License, not in git, fetched by `portal/scripts/models.mjs`).
+
+Tokyo's modes, switchable by keyboard `1` `2` `3` `4`:
 
 1. **Throw** — idle shows the city or planet. A thrown photo flies in from the bottom, settles with
    a bounce, shows for a few seconds, then joins the collage.
@@ -89,7 +104,7 @@ phone's screen, `H` help.
 
 - Course and ball on the portal. The phone shows only a club, a power ring and one button.
 - Hold the button, swing, the peak speed sets power and the phone's yaw sets direction.
-- One hole, three shots, one flag. Physics in 2D on the ground plane is enough.
+- Three holes (hills, crater, moving moon) with par, a total and today's best five on the portal.
 - Fallback: drag back and release on the phone.
 
 ### 2.7 Identity, guest only
@@ -103,7 +118,7 @@ Drawn on the laptop, no internet. The camera runs only while the mirror is up. C
 
 | Key | What |
 |---|---|
-| `←` `→` | Nine sponsor looks, all invented brands; raise a hand and the product appears in it |
+| `←` `→` | Nineteen looks: sunglasses, can, perfume (meant to look filmed), nine filters (flower crown, neon outline, cat-ear headphones, echo, butterflies, comic, crown, stardust, video tape), then the party looks. All brands invented |
 | `S` | Real beside changed |
 | `B` | Type your own brand: name, colour, logo |
 | `Space` | 3-2-1, then a photo to take home by QR, on any phone on the portal's Wi-Fi |

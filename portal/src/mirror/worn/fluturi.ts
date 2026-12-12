@@ -339,8 +339,8 @@ function shadowMaterial(): MeshBasicMaterial {
   });
   // Strength, not colour.
   map.colorSpace = NoColorSpace;
-  // Not `transparent`, so it is drawn before the wings above it.
-  const m = new MeshBasicMaterial({ map, depthWrite: false, blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+  // Not `transparent`, so it is drawn before the wings above it. No depth test: the flat blob would dip into the hidden head and end in a hard line on the forehead.
+  const m = new MeshBasicMaterial({ map, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float dark; varying float vDark;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDark = dark;');
     s.fragmentShader = s.fragmentShader
@@ -649,8 +649,8 @@ export function makeFluturi(slot: number): Worn {
     place.compose(spot, f.turn, wide.setScalar(size));
     wings.setMatrixAt(i, place);
     bodies.setMatrixAt(i, place);
-    spot.set(f.at.x + 0.1, f.at.y - 0.34, f.at.z);
-    place.compose(spot, f.turn, wide.set(size * (0.5 + 0.85 * Math.cos(flap.getX(i))), size * 1.25, 1));
+    spot.set(f.at.x + 0.1, f.at.y - 0.26, f.at.z);
+    place.compose(spot, f.turn, wide.set(size * (0.45 + 0.7 * Math.cos(flap.getX(i))), size * 1.05, 1));
     shadows.setMatrixAt(i, place);
     dark.setX(i, landed ? ease(f.since / 0.35) * 0.68 : 0);
   };
@@ -806,7 +806,7 @@ export function makeFluturi(slot: number): Worn {
               const x = f.at.x / 2.4;
               const y = (f.at.y + 0.5) / 2.5;
               const near = Math.hypot(x, y);
-              if (f.at.z > -1 && near < 1 && near > 0.01) {
+              if (f.at.z > HAIR.at.z && near < 1 && near > 0.01) {
                 f.speed.x += (x / near) * (1 - near) * 34 * step;
                 f.speed.y += (y / near) * (1 - near) * 34 * step;
               }

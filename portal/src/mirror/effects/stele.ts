@@ -33,13 +33,21 @@ const calm = /* glsl */ `
     float kept = 0.0;
     for (int i = 0; i < ${PEOPLE}; i++) {
       vec4 h = heads[i], c = chests[i];
-      if (h.w <= 0.0) continue;
+      if (h.w <= 0.0 || length(p - h.xy) > h.z * 7.0) continue;
+      // Seen from the side the tracker's head and chest reach past the body: only a head whose middle is missing is lost.
+      vec2 neck = c.xy + c.zw * 0.12 - h.xy;
+      float head = lost(max(at(h.xy), (at(h.xy) + at(h.xy + vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.0, 0.45) * h.z)) * 0.25));
+      float throat = max(head, lost(min(at(h.xy + neck * 0.4), min(at(h.xy + neck * 0.52), at(h.xy + neck * 0.66)))));
       float d = length((p - h.xy) * vec2(1.15, 1.0)) / h.z;
-      if (d < 1.5) kept = max(kept, (1.0 - smoothstep(0.7, 1.5, d)) * lost((at(h.xy) + at(h.xy + vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.0, 0.45) * h.z)) * 0.25));
+      kept = max(kept, (1.0 - smoothstep(0.6, 1.0, d)) * head);
+      // The neck, wider towards the shoulders, so that no head floats alone.
+      float along = clamp(dot(p - h.xy, neck) / max(dot(neck, neck), 0.001), 0.0, 1.0);
+      d = length(p - h.xy - neck * along) / (h.z * mix(0.8, 1.35, along * along));
+      kept = max(kept, (1.0 - smoothstep(0.55, 1.0, d)) * throat);
       d = length(p - c.xy - c.zw * clamp(dot(p - c.xy, c.zw) / max(dot(c.zw, c.zw), 0.001), 0.12, 1.0)) / h.w;
-      if (d < 1.6) kept = max(kept, (1.0 - smoothstep(0.7, 1.6, d)) * lost(min(at(c.xy + c.zw * 0.15), at(c.xy + c.zw * 0.42))));
+      if (d < 1.05 && throat > 0.0) kept = max(kept, (1.0 - smoothstep(0.55, 1.05, d)) * throat * lost(min(at(c.xy + c.zw * 0.15), at(c.xy + c.zw * 0.42))));
     }
-    kept = first > 0.5 ? kept : mix(was.b, kept, 1.0 - exp(-dt * (kept > was.b ? 45.0 : 3.6)));
+    kept = first > 0.5 ? kept : mix(was.b, kept, 1.0 - exp(-dt * (kept > was.b ? 45.0 : 12.0)));
     float off = abs(now - was.a);
     float body = first > 0.5 ? now : mix(was.a, now, 1.0 - exp(-dt * mix(9.0, 320.0, smoothstep(0.07, 0.34, off))));
     gl_FragColor = vec4(max(body, kept), first > 0.5 ? 0.0 : max(was.g * exp(-dt * 2.4), smoothstep(0.22, 0.7, off)), kept, body);
@@ -119,7 +127,7 @@ const move = /* glsl */ `
       vec4 w = texture(wide, p * 0.5 + 0.5);
       if (kind > 1.5) {
         // Falls, and the air turns it round on the way down.
-        v += (vec2(0.0, -0.95) + wind(p * 1.2 + b.w * 0.25) * 0.17) * dt;
+        v += (vec2(0.0, -1.5) + wind(p * 1.2 + b.w * 0.25) * 0.17) * dt;
         v *= exp(-dt * 0.75);
       } else {
         vec2 want = wind(p) * 0.035 + vec2(0.0, kind > 0.5 ? 0.10 + 0.09 * b.w : 0.025);
@@ -140,15 +148,15 @@ const move = /* glsl */ `
       if (k >= many || first > 0.5) return;
       vec4 h = hands[k], pull = pulls[k];
       if (r.y > h.w * (1.0 - exp(-dt * 5.0))) return;
-      // Three jets that turn: in the air they become three ribbons.
+      // Two jets that turn: in the air they wind round each other.
       float late = s.z * dt;
-      float turn = (now - late) * 8.5 + floor(s.x * 3.0) * 2.0944 + float(k) * 1.3;
-      vec2 jet = vec2(cos(turn) * 0.23, 0.34 + 0.07 * sin(turn));
+      float turn = (now - late) * 5.5 + floor(s.x * 2.0) * 3.1416 + float(k) * 1.3, stray = fract(s.x * 2.0);
+      vec2 jet = vec2(cos(turn) * 0.23, 0.38 + 0.06 * sin(turn));
       vec3 u = h32(vec2(id.yx) + dice * 97.0);
       float round = u.x * 6.2832;
       vec2 blur = vec2(cos(round), sin(round)) * u.y;
-      outPlace = vec4(h.xy - pull.xy * s.z + blur * h.z * 0.2 + vec2(0.0, h.z * 0.3), jet * (0.92 + 0.16 * u.z) + blur * 0.05 * (1.0 + 2.0 * s.x * s.x) + clamp(pull.zw * 0.35, -0.8, 0.8));
-      outLife = vec4(late, 1.5 + 1.0 * u.z, kind, s.y);
+      outPlace = vec4(h.xy - pull.xy * s.z + jet * late + blur * h.z * 0.08 + vec2(0.0, h.z * 0.3), jet * (0.96 + 0.08 * u.z) + blur * 0.02 * (1.0 + 3.0 * stray * stray * stray) + clamp(pull.zw * 0.35, -0.8, 0.8));
+      outLife = vec4(late, 1.8 + 0.9 * u.z, kind, s.y);
       return;
     }
     if (kind < 0.5) {
@@ -196,10 +204,12 @@ const starAt = /* glsl */ `
     #endif
     if (!on) { gl_Position = vec4(3.0, 3.0, 0.0, 1.0); return; }
     vec3 h = h32(vec2(b.w * 913.0, position.x * 701.0 + position.y * 89.0));
-    float bright = smoothstep(0.0, 0.13, k) * (1.0 - smoothstep(hand ? 0.62 : 0.45, 1.0, k));
+    // What leaves the outline is brightest there, so that one sees where it comes from.
+    float bright = (b.z > 0.5 && !hand ? smoothstep(0.0, 0.03, k) * (1.0 + 1.3 * exp(-k * 7.0)) : smoothstep(0.0, hand ? 0.05 : 0.13, k)) * (1.0 - smoothstep(hand ? 0.62 : 0.45, 1.0, k));
     bright *= smoothstep(line, line + 0.03, a.y) * smoothstep(split, split + 0.01, a.x);
-    // Nobody wants dots on the face; and what rises behind people stays behind them.
-    for (int i = 0; i < ${PEOPLE}; i++) bright *= 1.0 - 0.94 * (1.0 - smoothstep(heads[i].z * 0.82, heads[i].z * 1.15 + 0.001, length((a.xy - heads[i].xy) * vec2(1.12, 1.0))));
+    // Nobody wants dots on the face; and what rises behind people stays behind them, but starts right at the hair.
+    vec2 ring = hand ? vec2(0.82, 1.15) : vec2(0.55, 0.85);
+    for (int i = 0; i < ${PEOPLE}; i++) bright *= 1.0 - 0.94 * (1.0 - smoothstep(heads[i].z * ring.x, heads[i].z * ring.y + 0.001, length((a.xy - heads[i].xy) * vec2(1.12, 1.0))));
     if (!hand) bright *= 1.0 - 0.96 * smoothstep(0.5, 0.95, texture2D(body, a.xy * 0.5 + 0.5).r);
     vec3 cool = mix(vec3(0.45, 0.62, 1.0), vec3(0.72, 0.46, 1.0), h.y);
     vec3 warm = mix(vec3(1.0, 0.70, 0.32), vec3(1.0, 0.46, 0.66), h.y);
@@ -258,7 +268,7 @@ const together = /* glsl */ `
     vec4 w = texture2D(wide, vUv), air = texture2D(night, vUv);
     vec3 light = texture2D(glow, vUv).rgb, dust = texture2D(stars, vUv).rgb;
     // The camera's own edge carries some of the bright room: cut a little inside it.
-    float person = max(smoothstep(0.52, 0.88, m), cut.b);
+    float person = max(smoothstep(0.64, 0.93, m), cut.b);
     float lum = dot(real.rgb, vec3(0.3, 0.59, 0.11));
     // The room is still there, as by moonlight.
     vec3 dark = air.rgb + vec3(0.20, 0.24, 0.52) * lum / (1.0 + 3.0 * lum) * 0.2;
@@ -268,10 +278,14 @@ const together = /* glsl */ `
     dark = dark * (1.0 - 0.3 * dot(p, p)) - vec3(0.012, 0.011, 0.004);
     // The sky's light on the outline: violet from the left, pale blue from the right, most from above.
     vec2 away = -w.gb / (length(w.gb) + 2.0);
-    float rim = smoothstep(0.52, 0.74, m) * (1.0 - smoothstep(0.82, 0.99, m) * 0.85) * (1.0 - smoothstep(0.6, 0.92, w.r)) * (0.5 + 0.5 * clamp(away.y + 0.35 + abs(away.x) * 0.5, 0.0, 1.0));
+    // Only where the cut-out ends within a few points: a soft edge, as of hair, gets no band of light.
+    float beyond = texture2D(body, vUv + away * 0.008).a;
+    float rim = smoothstep(0.6, 0.85, m) * (1.0 - smoothstep(0.3, 0.75, beyond)) * (1.0 - smoothstep(0.6, 0.92, w.r)) * (0.5 + 0.5 * clamp(away.y + 0.35 + abs(away.x) * 0.5, 0.0, 1.0));
     rim *= 1.0 - cut.b;
     vec3 from = mix(vec3(0.56, 0.30, 1.0), vec3(0.30, 0.62, 1.0), smoothstep(-0.6, 0.6, away.x));
-    vec3 lit = real.rgb * mix(0.4, 1.0, max(smoothstep(0.6, 0.94, m), cut.b)) + from * rim * (0.2 + 1.5 * lum) + light * (0.08 + 0.7 * real.rgb);
+    // Light that only the trackers ask for may carry some room with it: bluer, as by night.
+    float alone = cut.b * (1.0 - smoothstep(0.6, 0.94, m));
+    vec3 lit = real.rgb * mix(vec3(1.0), vec3(0.8, 0.9, 1.2), alone) * mix(0.4, 1.0, max(smoothstep(0.6, 0.94, m), cut.b * 0.65)) + from * rim * (0.2 + 0.9 * lum) + light * (0.08 + 0.7 * real.rgb);
     float shine = clamp(dot(dust, vec3(0.6)) + rim * 0.7 + dot(light, vec3(0.5)), 0.0, 1.0);
     vec3 c = mix(dark, lit, person) + dust;
     gl_FragColor = mix(real, vec4(c, max(real.a, max(1.0 - person, shine))), show);
