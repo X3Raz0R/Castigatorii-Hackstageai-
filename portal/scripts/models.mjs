@@ -1,4 +1,6 @@
-/** Puts the body tracking models and their engine in public/mp, so the portal needs no internet. Not in git: 40 MB. */
+/**
+ * Puts the body tracking models and their engine in public/mp, and two recordings of people in public/film,
+ * so the portal needs no internet. Not in git: 50 MB. */
 import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -27,5 +29,19 @@ for (const path of [
   } catch (err) {
     // Everything but the mirror works without them.
     console.warn(`[portal] ${name} not downloaded, the mirror stays off:`, err.message);
+  }
+}
+
+// Mixkit Stock Video Free License: free to use in a project, not to hand out as files, so not in git either.
+const films = new URL('../public/film/', import.meta.url);
+await mkdir(films, { recursive: true });
+for (const [name, id] of [['petrecere.mp4', 4640], ['neon.mp4', 1228]]) {
+  if ((await stat(new URL(name, films)).catch(() => null))?.size > 1000) continue;
+  try {
+    const res = await fetch(`https://assets.mixkit.co/videos/${id}/${id}-720.mp4`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    await writeFile(new URL(name, films), Buffer.from(await res.arrayBuffer()));
+  } catch (err) {
+    console.warn(`[portal] film ${name} not downloaded:`, err.message);
   }
 }

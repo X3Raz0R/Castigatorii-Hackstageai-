@@ -31,13 +31,20 @@ initPhotos(stage.renderer);
 
 // ── with the phone's screen mirrored at the left (/?mirror=1 or key M) ──
 
+/** In the address, so a reload keeps it. */
+function remember(key: string, value: string | null): void {
+  const url = new URL(location.href);
+  if (value === null) url.searchParams.delete(key);
+  else url.searchParams.set(key, value);
+  history.replaceState(null, '', url);
+}
+
 let mirror = new URLSearchParams(location.search).get('mirror') === '1';
 function setMirror(on: boolean): void {
   mirror = on;
   stage.phone = on;
   document.body.classList.toggle('mirror', on);
-  // So a reload keeps it.
-  history.replaceState(null, '', on ? '/?mirror=1' : '/');
+  remember('mirror', on ? '1' : null);
 }
 setMirror(mirror);
 
@@ -98,6 +105,9 @@ function tellNow(force = false): void {
 }
 
 // ── the mirror: camera, sponsors, real beside changed ──
+
+/** Recordings of people, for when nobody stands in front: scripts/models.mjs fetches them. */
+const FILMS = ['/film/petrecere.mp4', '/film/neon.mp4'];
 
 type Compare = 'off' | 'split' | 'two';
 let compare: Compare = 'off';
@@ -258,6 +268,13 @@ function mirrorKey(key: string): boolean {
   else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
   else if (key === 'n') document.body.classList.toggle('numbers');
   else if (key === 'k') void glass.cam.next();
+  else if (key === 'v') {
+    // The live camera, then each recording, then the camera again.
+    const now = FILMS.indexOf(new URLSearchParams(location.search).get('film') ?? '');
+    remember('film', FILMS[now + 1] ?? null);
+    glass.cam.stop();
+    void glass.cam.start();
+  }
   else if (key === 'b') {
     glass.pick('brand');
     showBrand(true);
