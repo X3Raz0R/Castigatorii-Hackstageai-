@@ -1,0 +1,48 @@
+# Starts the jury demo: the portal full screen, with the phone's live screen beside it.
+#   .\demo.ps1             phone on the USB cable
+#   .\demo.ps1 -Wireless   plug the phone in once, wait for its screen to show up, then pull the cable out
+#   .\demo.ps1 -Screen 2   show it on the second display (projector)
+param([switch]$Wireless, [int]$Screen = 1)
+
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+$scrcpy = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter 'Genymobile.scrcpy*' -Directory -ErrorAction SilentlyContinue |
+  Get-ChildItem -Recurse -Filter scrcpy.exe | Select-Object -First 1).FullName
+if (-not $scrcpy) { Write-Host 'Lipseste scrcpy: winget install Genymobile.scrcpy'; exit 1 }
+$env:ADB = $adb   # one adb for both, or they keep killing each other's server
+
+function Test-Portal { try { (Invoke-RestMethod 'http://localhost:5180/health' -TimeoutSec 2).ok } catch { $false } }
+if (-not (Test-Portal)) {
+  Write-Host 'Pornesc portalul...'
+  Start-Process cmd -ArgumentList '/k', 'npm run demo' -WorkingDirectory "$PSScriptRoot\portal" -WindowStyle Minimized
+  $until = (Get-Date).AddSeconds(90)
+  while (-not (Test-Portal)) {
+    if ((Get-Date) -gt $until) { Write-Host 'Portalul nu a pornit. Uita-te in fereastra lui.'; exit 1 }
+    Start-Sleep 1
+  }
+}
+
+# Real pixels, whatever the Windows display scaling is.
+Add-Type 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][Dpi]::SetProcessDPIAware()
+Add-Type -AssemblyName System.Windows.Forms
+$screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object { -not $_.Primary })
+$b = $screens[[Math]::Min($Screen, $screens.Count) - 1].Bounds
+
+$browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' |
+  Where-Object { Test-Path $_ } | Select-Object -First 1
+Start-Process $browser -ArgumentList '--kiosk', 'http://localhost:5180/?mirror=1', "--window-position=$($b.X),$($b.Y)", '--no-first-run',
+  '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', "--user-data-dir=`"$env:TEMP\nibi-portal`""
+Start-Sleep 3
+
+$usb = & $adb devices | Select-String '^\S+\s+device$' | Where-Object { $_ -notmatch ':5555' }
+if ($usb) { & $adb -d reverse tcp:5180 tcp:5180 | Out-Null }
+
+$h = [int]($b.Height * 0.88); $w = [int]($h * 1080 / 2340)
+$options = @('--always-on-top', '--window-borderless', '--stay-awake', '--no-audio', '--show-touches', '--max-fps=60', '--max-size=1600',
+  '--background-color=#0E0B0C', '--window-title=Nibi', "--window-height=$h", "--window-width=$w",
+  "--window-x=$($b.X + [int]($b.Height * 0.04))", "--window-y=$($b.Y + [int](($b.Height - $h) / 2))")
+if ($Wireless) { $options += '--tcpip' }
+elseif ($usb) { $options += '--select-usb' }
+else { Write-Host 'Nu vad telefonul. Baga cablul si deblocheaza-l.'; exit 1 }
+Write-Host 'Gata. Ca sa inchizi: Alt+F4 pe portal, apoi Ctrl+C aici.'
+& $scrcpy @options
