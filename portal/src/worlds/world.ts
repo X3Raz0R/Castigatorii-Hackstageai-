@@ -19,6 +19,8 @@ export interface World {
   /** Extra passes (reflections) before the main one. */
   prepare?(renderer: WebGLRenderer): void;
   onImpact?(strength: number): void;
+  /** What lands here makes no ripples and no splash. */
+  still?: boolean;
 }
 
 /**

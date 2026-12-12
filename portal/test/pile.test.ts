@@ -38,6 +38,31 @@ describe('notes round the logo', () => {
     for (let i = 1; i < 40; i++) expect(Math.hypot(notes[i].x - notes[i - 1].x, notes[i].y - notes[i - 1].y)).toBeGreaterThan(0.5);
   });
 
+  it('hang in loose circles and lean with them, by hand and not by ruler', () => {
+    // Between two circles there is room: the middles of the notes keep to their own.
+    const far = Array.from({ length: 5 }, (_, lap) => round(lap)).flat().map((s) => Math.hypot(s.x, s.y));
+    for (const gap of [0.79, 0.57, 0.355]) expect(far.filter((r) => Math.abs(r - gap) < 0.05).length).toBe(0);
+    // Off the line a circle would have them on, each by its own bit.
+    const rim = round(0, 30);
+    const along = rim.map((s) => s.turn + 0.55 * Math.sin(2 * Math.atan2(s.y, s.x)));
+    expect(Math.max(...along.map(Math.abs))).toBeLessThan(0.3);
+    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(0.2);
+    expect(new Set(rim.map((s) => Math.hypot(s.x, s.y).toFixed(3))).size).toBeGreaterThan(15);
+    // The inner circles lean too.
+    const inner = round(0).slice(30, 73).map((s) => s.turn + 0.55 * Math.sin(2 * Math.atan2(s.y, s.x)));
+    expect(Math.max(...inner.map(Math.abs))).toBeLessThan(0.35);
+    // Faces stay upright.
+    expect(Math.max(...round(0).map((s) => Math.abs(s.turn)))).toBeLessThan(0.8);
+  });
+
+  it('are not hidden by the very next one, not even in the middle', () => {
+    for (let n = 0; n < 40 * SLOTS; n++) {
+      const [a, b] = [spot(n), spot(n + 1)];
+      const of = Array.from({ length: 100 }, (_, i) => [a.x + ((i % 10) / 9 - 0.5) * a.w * 0.9, a.y + (Math.floor(i / 10) / 9 - 0.5) * a.h * 0.9]);
+      expect(of.filter(([x, y]) => covers(b, x, y)).length).toBeLessThan(75);
+    }
+  });
+
   it('go on top in the same places the next time round, each a little off', () => {
     for (let i = 0; i < SLOTS; i++) {
       const [a, b] = [spot(i), spot(i + SLOTS)];

@@ -60,6 +60,8 @@ export class NotesWorld implements World {
   readonly scene = new Scene();
   readonly camera: WindowCamera;
   readonly toned = false;
+  /** Notes are pressed on a wall, not thrown into water. */
+  readonly still = true;
   readonly glow: [number, number, number] = [1, 1, 1];
   brand: Brand = NIBI;
 

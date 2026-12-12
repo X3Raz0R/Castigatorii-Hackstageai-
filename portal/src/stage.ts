@@ -314,6 +314,12 @@ export class Stage {
   }
 
   impact(x: number, y: number, strength: number): void {
+    if (this.world?.still) {
+      // Paper on a wall: the rim answers softly, nothing ripples and nothing splashes.
+      this.flash = Math.max(this.flash, 0.22 + strength * 0.2);
+      this.world.onImpact?.(strength);
+      return;
+    }
     this.flash = 0.55 + strength * 0.45;
     const r = (this.disc.material.uniforms.ripples.value as Vector4[])[this.ripple++ % 3];
     r.set(x, y, 0, 0.65 + strength * 0.5);

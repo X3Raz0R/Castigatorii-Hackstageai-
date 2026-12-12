@@ -1,23 +1,37 @@
 /**
  * Where the notes round the logo go, and which photo is on which. They are stuck
- * on from the rim inwards, none straight and none beside the last one, until the
- * logo is under them; the next ones go on top, and what lies deepest leaves.
+ * on in loose circles from the rim inwards, leaning the way the circle runs, none
+ * quite in line and none beside the last one, until the logo is under them; the
+ * next ones go on top, and what lies deepest leaves.
  * A note's number says everything about it, so a reload finds the same wall.
  */
 
+/**
+ * The circles, from the rim (the first reaches under it) to the middle: how far out,
+ * how many notes, and how many places on each next note lands, so never beside the
+ * one before. `step` shares no divisor with `count`, or places would stay empty.
+ */
+const RINGS = [
+  { r: 0.9, count: 30, step: 11 },
+  { r: 0.68, count: 25, step: 9 },
+  { r: 0.46, count: 18, step: 7 },
+  { r: 0.25, count: 11, step: 4 },
+  { r: 0.07, count: 4, step: 1 },
+];
 /** Notes that cover the opening once. */
-export const SLOTS = 88;
+export const SLOTS = RINGS.reduce((sum, ring) => sum + ring.count, 0);
+/** Every place of one round, in the order they are taken: which circle, and where on it. */
+const PLACES = RINGS.flatMap((ring, k) => Array.from({ length: ring.count }, (_, i) => ({ k, on: (i * ring.step) % ring.count })));
+// In the middle four notes in a row would hide each other: they take turns with the circle round them.
+PLACES.splice(-4).forEach((place, i) => PLACES.splice(SLOTS - 12 + i * 4, 0, place));
 /** Notes one on another in the same place; a third one sends the lowest away. */
 export const DEPTH = 2;
-/** The first notes go round the rim, and reach under it: this many, this far from the middle. */
-const RING = 30;
-const RIM = 0.9;
-/** Along the rim each one lands eleven places on, so never beside the one before. */
-const STEP = 11;
-/** The rest close in on the logo from here. */
-const INNER = 0.78;
-/** The angle that never repeats: each note lands far from the one before. */
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+/** How far a note leans with its circle, in radians. 0.79 would be fully along it, like tiles. */
+const LEAN = 0.55;
+/** By hand, so never exact: how far off the circle, along it, and how crooked, from end to end. */
+const OFF = 0.07;
+const ALONG = 0.07;
+const CROOKED = 0.36;
 /** Papers to choose from in note.ts. */
 export const PAPERS = 8;
 
@@ -43,18 +57,21 @@ function chance(n: number, k: number): number {
 
 /** The place of the n-th note ever stuck on. */
 export function spot(n: number): Spot {
-  const slot = n % SLOTS;
-  const inner = slot - RING;
-  // Equal shares of what is left of the opening; the last one closes the middle.
-  const r = inner < 0 ? RIM : INNER * Math.sqrt(1 - inner / (SLOTS - RING - 1));
-  const a = Math.PI / 2 - (inner < 0 ? ((slot * STEP) % RING) / RING * Math.PI * 2 : inner * GOLDEN);
+  const { k, on } = PLACES[n % SLOTS];
+  const ring = RINGS[k];
+  // Every other circle starts half a place on, so no seams run from the rim to the middle.
+  const a = Math.PI / 2 - ((on + (k % 2) / 2) / ring.count) * Math.PI * 2;
+  const r = ring.r + (chance(n, 0) - 0.5) * OFF;
+  const along = (chance(n, 1) - 0.5) * ALONG;
   const w = 0.25 + chance(n, 2) * 0.065;
+  // Upright at the top, the bottom and the sides, leaning most between them: along the circle, and no face upside down.
+  const lean = -Math.sin(2 * a) * LEAN * Math.min(1, ring.r / 0.46);
   return {
-    x: Math.cos(a) * r + (chance(n, 0) - 0.5) * 0.08,
-    y: Math.sin(a) * r + (chance(n, 1) - 0.5) * 0.08,
+    x: Math.cos(a) * r - Math.sin(a) * along,
+    y: Math.sin(a) * r + Math.cos(a) * along,
     w,
     h: w * (1.06 + chance(n, 3) * 0.1),
-    turn: (chance(n, 4) - 0.5) * 0.56,
+    turn: lean + (chance(n, 4) - 0.5) * CROOKED,
     paper: Math.floor(chance(n, 5) * PAPERS),
     seed: chance(n, 6),
   };
