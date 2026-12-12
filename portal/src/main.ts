@@ -73,7 +73,8 @@ const glass = new Mirror({ tokyo: places[0].world, planet: places[1].world });
 
 const real = new Realism({
   video: glass.cam.video,
-  present: () => glass.present,
+  // A camera that died must not keep a paid model busy.
+  present: () => (performance.now() - glass.lastSeen < 5000 ? glass.present : 0),
   raised: () => glass.raised,
   track: (dt, t, eye) => glass.update(dt, t, eye),
 });
@@ -135,7 +136,9 @@ const CAMERA_WORDS: Partial<Record<CameraState, string>> = {
 
 const MODEL_WORDS: Partial<Record<RealismState, string>> = {
   connecting: 'Pornesc oglinda realistă',
-  nokey: 'Lipsește cheia Decart din .env.local',
+  nokey: 'Lipsește FAL_KEY din .env.local',
+  refused: 'fal.ai nu primește cheia: verifică FAL_KEY și creditul',
+  paused: 'Modelul AI e oprit, ca să nu consume credit. Apasă E ca să-l repornești',
   failed: 'Fără legătură la model. Reîncerc, sau apasă R pentru oglinda de pe laptop',
 };
 
@@ -252,7 +255,7 @@ function countDown(dt: number): void {
 
 /** In the frame that was just drawn. Nothing leaves this laptop until someone asks for the photo like this. */
 async function takeHome(): Promise<void> {
-  const shot = keepsake(stage.renderer.domElement, stage.opening, realistic ? real.look : glass.campaign);
+  const shot = keepsake(stage.renderer.domElement, stage.opening, realistic ? real.look : glass.campaign, realistic);
   stage.impact(0, 0, 1);
   sound.shuffle();
   const id0 = glass.campaign.id;
@@ -292,6 +295,7 @@ function mirrorKey(key: string): boolean {
   }
   if (key === 'arrowright' || key === 'arrowleft') (realistic ? real : glass).choose(key === 'arrowright' ? 1 : -1);
   else if (key === 'r') setRealistic(!realistic);
+  else if (key === 'e' && realistic) real.swap();
   else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
   else if (key === 'n') document.body.classList.toggle('numbers');
   else if (key === 'k') void glass.cam.next();

@@ -22,7 +22,7 @@ Live & Festivals
 Nibi e o aplicație care se deschide direct pe cameră. Alegi pentru cine e poza, o faci și ajunge în albumul
 găștii. Tragi de colț și se deschide harta 3D a festivalului, cu prietenii și drumul până la ei. În festival
 stau portaluri mari, rotunde: faci un gest în sus cu telefonul și poza ta apare pe ecranul lor. Același portal
-devine mozaic cu pozele tuturor sau joc de golf. Pentru festival, fiecare portal e un loc nou pentru un sponsor.
+devine mozaic, joc de golf sau oglindă în care porți lookul unui sponsor.
 
 ## Descriere lungă
 
@@ -40,17 +40,24 @@ Grupurile se pierd, iar pozele din aceeași seară rămân împrăștiate prin c
 - **Creează-ți momentul.** Portalul adună pozele aruncate într-un mozaic care se rearanjează singur. Cea mai nouă
   e mereu cea mai mare.
 - **Golf.** Telefonul e crosa, portalul e terenul.
+- **Oglinda.** Camera portalului te arată schimbat, live: nouă lookuri de sponsor, toate inventate, cu tricou, cap sau fundal nou și
+  un produs care apare când ridici mâna. Totul se desenează pe laptop, fără internet. Poți vedea realul lângă schimbat, poți scrie
+  propriul brand și, după un 3-2-1, îți iei poza acasă cu un cod QR. Fără cameră, oglinda rulează pe o filmare.
+- **Oglinda realistă, experimentală.** Camera trece printr-un model video de pe fal.ai (Lucy 2.6 de la Decart sau Eden Live 5B de la VAST).
+  Are nevoie de internet, iar imaginea pleacă de pe laptop, deci cerem acordul înainte. E legată în cod și testată doar cu un
+  model simulat; nu a rulat încă cu o cheie reală.
 
-**Pentru festival și sponsori.** Propunem ca un sponsor să aibă o lume într-un portal, un joc sau o ramă pe pozele aruncate. Lumile și ramele
-de sponsor nu sunt construite încă. Propunem și un pilot cu un singur portal în sezonul 2027 (24 iunie – 5 septembrie, 74 de zile, [nibiru.net](https://nibiru.net/)).
-Nu avem prețuri și nici estimări de venit.
+**Pentru festival și sponsori.** Sponsorul cumpără un look în oglindă. Estimările noastre: 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână,
+30.000 – 60.000 € pe sezon. Primește cifre, niciodată fețe: apariții în oglindă (nu oameni unici), secunde petrecute și mâini ridicate.
+Prețurile sunt o propunere, calculată din prețuri publice și netestată ([`docs/PORTAL-COSTS.md`](../docs/PORTAL-COSTS.md)). Propunem un pilot cu un singur portal în sezonul 2027
+(24 iunie – 5 septembrie, 74 de zile, [nibiru.net](https://nibiru.net/)).
 
-**Ce e diferit.** Portalul New York–Dublin e o fereastră prin care te uiți. În al nostru pui ceva. Pe portal ajung doar
-pozele aruncate intenționat, iar operatorul scoate cu o tastă poza de pe ecran.
+**Ce e diferit.** Portalul New York–Dublin e o fereastră prin care te uiți. În al nostru pui ceva. În mozaic ajung doar
+pozele aruncate intenționat, iar operatorul scoate cu o tastă poza de pe ecran sau oprește oglinda.
 
 **Cum funcționează.** Aplicația e făcută cu tehnologii web, împachetată pentru Android. Laptopul portalului rulează un
 releu local (HTTP pentru poze, WebSocket pentru mesaje), iar telefoanele se conectează la hotspotul lui. Demo-ul nu
-are nevoie de internet.
+are nevoie de internet; doar oglinda realistă are. În oglinda obișnuită, MediaPipe urmărește corpul chiar pe laptop.
 
 ## Ce e real și ce e simulat **[de confirmat]**
 
@@ -59,7 +66,10 @@ Scrieți aici doar ce ați văzut funcționând. Aceeași listă e în `pitch/sc
 - Pe telefon real: _de completat_
 - Doar în browser: _de completat_
 - Simulat: persoanele și pozele de probă; în afara festivalului, și pozițiile, drumul și pozele de pe hartă
-- Nu e construit: video live între portaluri, filtru automat pentru poze, lumi și rame de sponsor, raportare pentru sponsori, versiune iPhone
+- Pe laptopul portalului: oglinda cu nouă lookuri inventate, real lângă schimbat, „Brandul tău”, poza 3-2-1 prin QR, raportul pe ecran _(de bifat)_
+- Testat doar cu un model simulat, niciodată cu o cheie reală: oglinda realistă
+- Raportul pentru sponsor: cifre pe ecran, de la pornirea paginii. Trimiterea lui către sponsor nu e construită
+- Nu e construit: video live între portaluri, filtru automat pentru poze, lumi de sponsor, rame pe pozele aruncate, versiune iPhone
 - Clipul de prezentare: scenele de produs sunt simulate, cu excepția celor înlocuite cu filmări reale. Cele simulate
   au scris pe ecran „Simulare, nu filmare”.
 
@@ -67,7 +77,7 @@ Scrieți aici doar ce ați văzut funcționând. Aceeași listă e în `pitch/sc
 
 ## Biblioteci folosite
 
-Din `app/package.json`, `portal/package.json` și `video/package.json`, citite pe 12 decembrie 2026, ora 15:45.
+Din `app/package.json`, `portal/package.json` și `video/package.json`, recitite pe 12 decembrie 2026, seara.
 **[de confirmat]** Se reverifică înainte de trimitere, pentru că aplicația e încă în lucru.
 
 **Aplicația (`app/`)**
@@ -75,19 +85,18 @@ Din `app/package.json`, `portal/package.json` și `video/package.json`, citite p
 | Bibliotecă | Pentru ce | Licență |
 |---|---|---|
 | React, React DOM 19 | interfața | MIT |
-| Capacitor 9 (core, android, app, haptics, geolocation, filesystem, preferences, network, status-bar, local-notifications) | aplicația Android și accesul la telefon | MIT |
-| @capacitor-community/media, contacts, background-geolocation | salvarea pozelor, contacte, locație | MIT |
+| Capacitor 9 (core, android, app, haptics, geolocation) | aplicația Android și accesul la telefon | MIT |
+| @capacitor-community/media | salvarea pozelor | MIT |
 | MapLibre GL 6 | motorul hărții | BSD-3-Clause |
 | three.js | obiectele 3D de pe hartă | MIT |
 | Motion 15 | animații | MIT |
 | Zustand, idb-keyval | starea aplicației și stocarea pe telefon | MIT, Apache-2.0 |
 | qrcode, jsQR | generarea și citirea codurilor QR | MIT, Apache-2.0 |
 | lucide-react | pictograme | ISC |
-| Inter, Unbounded (Fontsource) | fonturi | OFL-1.1 |
-| ws | teste pentru legătura cu releul | MIT |
-| Supabase JS, LiveKit client, MQTT.js, MediaPipe Tasks Vision | instalate pentru o versiune anterioară; demo-ul local nu are nevoie de ele | MIT, Apache-2.0, MIT, Apache-2.0 |
+| Inter (Fontsource) | font | OFL-1.1 |
 
-**Portalul și releul (`portal/`)**: three.js, ws, qrcode (MIT); Inter și Unbounded (OFL-1.1).
+**Portalul și releul (`portal/`)**: three.js, ws, qrcode (MIT); Inter și Unbounded (OFL-1.1); MediaPipe Tasks Vision (Apache-2.0),
+cu modelele Google pentru siluetă, corp și față, rulate pe laptop; @fal-ai/client (MIT), pentru oglinda realistă.
 
 **Clipul (`video/`)**: Remotion 4 cu @remotion/three și @remotion/media (licența Remotion, gratuită pentru persoane
 fizice și firme de cel mult 3 angajați), React Three Fiber, three.js (MIT), sharp (Apache-2.0), Inter (OFL-1.1).
@@ -100,6 +109,7 @@ fizice și firme de cel mult 3 angajați), React Three Fiber, three.js (MIT), sh
 
 - Așezarea în teren a festivalului: poziții citite din harta publică de pe nibiru.net, a cărei bază e
   © contribuitorii OpenStreetMap. Desenul 3D e al nostru; nu am copiat modele sau texturi.
+- Filmările cu oameni folosite la testarea oglinzii: Mixkit, licență gratuită. Nu sunt în git.
 - Cifrele despre vizitatori: zilesinopti.ro. Datele sezonului 2027: nibiru.net.
 
 ## Unelte AI folosite
@@ -107,14 +117,16 @@ fizice și firme de cel mult 3 angajați), React Three Fiber, three.js (MIT), sh
 | Unealtă | Pentru ce |
 |---|---|
 | Claude Code (Anthropic), modele Claude, inclusiv Opus 5.5 | scrierea și verificarea codului, documentare, textele, prezentarea, clipul |
+| _de completat: generatorul de imagini_ | pozele de exemplu: oamenii din selfie, prietenii, peisajele din portaluri |
+| Lucy 2.6 (Decart) și Eden Live 5B (VAST), prin fal.ai | oglinda realistă; legate în cod, încă nefolosite cu o cheie reală |
 
-Nu am folosit generatoare de imagini, video, voce sau muzică. **[de confirmat]** cu restul echipei.
+Nu am folosit generatoare de voce sau muzică. **[de confirmat]** cu restul echipei.
 
 ## Ce a fost generat cu AI
 
 - **Codul** aplicației, al portalului, al releului și al clipului: scris cu Claude Code, la indicațiile echipei.
-- **Ilustrațiile** (pozele de probă, portretele, orașul și planeta din portal): desenate prin cod SVG scris de Claude.
-  Persoanele din ele nu există.
+- **Pozele de exemplu** din aplicație și din portal (selfie, prieteni, peisaje): generate cu AI. Persoanele din ele nu există.
+  Ilustrațiile din clip: desenate prin cod scris de Claude. **[de confirmat]**
 - **Scenele 3D** din clip și **harta 3D**: modele construite prin cod scris cu Claude.
 - **Clipul de prezentare**: montaj și animație în Remotion, cod scris cu Claude. Fără voce și fără muzică.
 - **Slide-urile, scriptul și textul de mai sus**: schițate cu Claude, revizuite de echipă **[de confirmat]**.
@@ -123,17 +135,17 @@ Nu am folosit generatoare de imagini, video, voce sau muzică. **[de confirmat]*
 
 ## Drepturi
 
-- Fără muzică, imagini, voci sau mărci ale altora. Mărcile din imagini sunt înlocuite cu „brandul tău aici”.
+- Fără muzică, voci sau mărci ale altora. Brandurile din oglindă sunt inventate; în celelalte imagini scrie „brandul tău aici”.
+- Pozele cu Nibiru: nibiru.net și beach-please.ro, cu acordul organizatorului, și Wikimedia Commons (CC BY-SA). Autorii: [`POZE pitch/CITESTE.md`](../POZE%20pitch/CITESTE.md).
 - „Nibiru” și „Beach, Please!” apar doar ca nume ale locului și festivalului despre care vorbim. Nu folosim logo-urile
   lor și nu avem nicio afiliere.
 
 ## Înainte de trimitere
 
 - [ ] Completat „Ce e real și ce e simulat”.
-- [ ] **Scos din aplicație ce a rămas din versiunea 1:** `app/public/snippets/` (fragmente de piese) și titlurile de
-      piese din `app/src/data/lineup.ts`. Regulamentul interzice muzica altora fără permisiune.
-- [ ] Verificat că `app/public/povs/` nu conține filmări ale altora.
+- [ ] Oglinda realistă: încercată o dată cu cheia reală. Dacă nu, textul rămâne „testată doar cu un model simulat”.
+- [ ] Oglinda arată doar branduri inventate în filmarea trimisă.
 - [ ] Dacă în clip intră filmări reale sau poze reale, corectat „desenate în cod” din textul de final al clipului și din notele de pe slide-uri.
-- [ ] Reverificat lista de biblioteci și permisiunile Android (aplicația mai cere acces la contacte, din versiunea 1).
+- [ ] Reverificat lista de biblioteci și permisiunile Android.
 - [ ] Linkul clipului: _de completat_. Fișierul e `video/out/nibi-pitch.mp4` și nu e în git.
 - [ ] Linkul depozitului și al APK-ului: _de completat_.

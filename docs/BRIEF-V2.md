@@ -61,7 +61,7 @@ the wow moment of the demo; everything else supports it.
 
 ### 2.4 Portal screen (laptop, full screen, plays the physical portal)
 
-One web page, three modes, switchable by keyboard `1` `2` `3`:
+One web page, four modes, switchable by keyboard `1` `2` `3` `4`:
 
 1. **Throw** — idle shows the city or planet. A thrown photo flies in from the bottom, settles with
    a bounce, shows for a few seconds, then joins the collage.
@@ -69,9 +69,11 @@ One web page, three modes, switchable by keyboard `1` `2` `3`:
    The newest photo is always large. Must look full with 5 photos and with 200 (seed images ok,
    label them as samples in the repo).
 3. **Golf** — the phone is the club (§2.6).
+4. **Mirror** — the live camera changes whoever stands in front (§2.8).
 
 Only photos a person deliberately throws or leaves go on the portal, never a group album. Key `X`
-removes the photo on screen at once.
+removes the photo on screen at once. Other keys: `W` next world, `F` full screen, `M` room for the
+phone's screen, `H` help.
 
 ### 2.5 The throw
 
@@ -94,6 +96,29 @@ removes the photo on screen at once.
 
 No accounts. First launch creates an anonymous id on the device. The first time you share, you
 type a name. Groups are joined by QR or link.
+
+### 2.8 Mirror (key `4`, added the same evening)
+
+Drawn on the laptop, no internet. The camera runs only while the mirror is up. Code: `portal/src/mirror/`.
+
+| Key | What |
+|---|---|
+| `←` `→` | Nine sponsor looks, all invented brands; raise a hand and the product appears in it |
+| `S` | Real beside changed |
+| `B` | Type your own brand: name, colour, logo |
+| `Space` | 3-2-1, then a photo to take home by QR, on any phone on the portal's Wi-Fi |
+| `N` | Sponsor report: mirror appearances ("apariții în oglindă", not unique people), seconds, raised hands, photos |
+| `V` | Recorded film when there is no camera (Mixkit, free licence, not in git) |
+| `K` | Next camera |
+| `R` | Realistic mirror, below |
+
+**Realistic mirror.** The camera goes through a video model on fal.ai: Decart Lucy 2.6 ($0.02/s), or
+Eden Live 5B by VAST ($0.0035/s) with `E`. Needs internet and `FAL_KEY` in `.env.local`.
+**Status: wired, tested only against a simulated model, never run with a real key.** Do not present
+it as proven. Here the video leaves the laptop, so people must agree before they stand in front.
+
+**Money.** A sponsor buys a look: €1,500–3,000 an evening, €7,500–15,000 a week, €30,000–60,000 a
+season. Our estimates, not tested prices: `docs/PORTAL-COSTS.md`.
 
 ## 3. Visual system
 

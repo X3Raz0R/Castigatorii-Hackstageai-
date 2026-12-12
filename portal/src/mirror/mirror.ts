@@ -446,7 +446,7 @@ export class Mirror implements World {
   private readonly people = new People();
   private readonly frame = { value: new Texture() as Texture | null };
   private bitmap: ImageBitmap | null = null;
-  private lastSeen = 0;
+  lastSeen = 0;
   private readonly mask = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
   private readonly wall: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly half: Mesh<PlaneGeometry, ShaderMaterial>;

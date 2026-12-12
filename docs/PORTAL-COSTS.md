@@ -260,8 +260,8 @@ Cumpărăm doar dacă avem semnate, înainte de vară, cel puțin două pachete 
 4. **AI Act, emoții.** Recunoașterea emoțiilor e interzisă la muncă și la școală [39]. În alte locuri e considerată cu risc ridicat [40], iar oamenii trebuie
    anunțați, regulă aplicabilă din 2 august 2026 [41]. Obligațiile grele pentru risc ridicat au fost amânate la 2 decembrie 2027 [42]. Noi nu o facem deloc.
 5. **AI Act, categorii biometrice.** E interzis să deduci din corp sau față rasa, religia, opiniile politice ori orientarea sexuală [39]. Reclama „pe tipuri de oameni” nu se vinde.
-6. **Efectul se vede că e efect.** Capete de planetă și dozele desenate nu păcălesc pe nimeni. Nu schimbăm realist fața sau corpul; altfel apare și obligația de
-   a marca imaginile false [41].
+6. **Efectul se vede că e efect.** Capetele de planetă și dozele desenate nu păcălesc pe nimeni. Oglinda realistă (tasta `R`) trece imaginea printr-un model
+   video din afara laptopului: cine intră trebuie să fie de acord înainte, iar pozele făcute cu ea se marchează ca generate cu AI [41].
 7. **Analiză de impact înainte de festival.** GDPR o cere la urmărirea sistematică, pe scară largă, a unui loc public [43]. Un portal la Nibiru poate intra aici.
 8. **Minori.** La serviciile online, acordul propriu începe la 16 ani, dacă țara nu a coborât vârsta [44]. Pentru alcool, tutun sau pariuri: fără look-uri până la verdictul avocatului.
 9. **Poza e a omului.** O ia cine o cere. Sponsorul o folosește în reclame doar cu acord separat, scris.
@@ -310,10 +310,9 @@ analiza de impact, cu un avocat. Pe asta nu am făcut-o încă.”
 **„Un weekend se plătește?”**
 „Cu un singur sponsor, doar dacă iese la costul cel mai mic. La costul din mijloc trebuie 5 – 9 seri vândute, deci doi sau trei sponsori pe seară. Weekendul e testul. Banii se fac pe sezon.”
 
-### Două lucruri de ținut minte
+### De ținut minte
 
 - Branduri reale nu apar pe ecran. Cele din tabele sunt doar exemple din piață, nu parteneri.
-- `pitch/script-ro.md` spune că nu avem o cifră de cost și că raportarea pentru sponsori nu există. Alegeți o singură versiune înainte de scenă, ca să nu ne contrazicem.
 
 ---
 

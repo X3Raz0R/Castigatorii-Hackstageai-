@@ -9,7 +9,7 @@ export interface Keepsake {
 }
 
 /** Call in the same task as the drawing: later the canvas is already cleared. */
-export function keepsake(stage: HTMLCanvasElement, opening: { x: number; y: number; r: number }, look: Keepsake): Promise<Blob | null> {
+export function keepsake(stage: HTMLCanvasElement, opening: { x: number; y: number; r: number }, look: Keepsake, ai: boolean): Promise<Blob | null> {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -31,6 +31,6 @@ export function keepsake(stage: HTMLCanvasElement, opening: { x: number; y: numb
   g.fillRect(W / 2 - 44, 1214, 88, 6);
   g.fillStyle = '#b3a6aa';
   g.font = "500 32px 'Inter Variable', sans-serif";
-  g.fillText('Portalul Nibi', W / 2, 1276);
+  g.fillText(ai ? 'Portalul Nibi · imagine modificată cu AI' : 'Portalul Nibi', W / 2, 1276);
   return new Promise((done) => c.toBlob(done, 'image/jpeg', 0.9));
 }

@@ -132,8 +132,8 @@ pres.addSection({ title: 'Festivalul' });
     text(s, name, { x: cx - 1.65, y: 5.15, w: 3.3, h: 0.42, fontSize: 24, bold: true, align: 'center' });
     text(s, line, { x: cx - 1.65, y: 5.62, w: 3.3, h: 0.75, fontSize: 15, align: 'center', color: TEXT2 });
   });
-  fill(s, 'Trei locuri noi pentru sponsori', null, 'Propunere pentru pilot, neconstruită încă. Nu avem prețuri sau estimări de venit. Fără mărci reale în imagini.',
-    '„Pentru festival, fiecare portal e un loc nou de vândut: o lume făcută pentru un sponsor, un joc sau o ramă pe poze. Nu e un banner pe lângă care treci. E ceva ce ai făcut tu, cu gașca ta.”\n\nDacă întreabă de bani: nu avem cifre de venit și nu inventăm. În pilot am putea raporta câte poze s-au aruncat și câte partide s-au jucat. Ramele, lumile de sponsor și raportarea nu sunt construite azi: spuneți „propunem”.\n\nMărcile din imagini sunt inventate sau scrise „brandul tău aici”.');
+  fill(s, 'Trei locuri noi pentru sponsori', null, 'Propunere pentru pilot: 1.500 – 3.000 € pe seară. Estimare, nu preț testat. Fără mărci reale în imagini.',
+    '„Pentru festival, fiecare portal e un loc nou de vândut: o lume făcută pentru un sponsor, un joc sau o ramă pe poze. Nu e un banner pe lângă care treci. E ceva ce ai făcut tu, cu gașca ta.”\n\nDacă întreabă de bani: 1.500 – 3.000 € pe seară pentru un sponsor, estimare din prețuri publice ale oglinzilor închiriate (docs/PORTAL-COSTS.md), nu un preț testat. Construit azi: oglinda cu look-uri de sponsor și raportul (apariții, secunde, produse în mână). Ramele și lumile de sponsor nu sunt construite: spuneți „propunem”.\n\nMărcile din imagini sunt inventate sau scrise „brandul tău aici”.');
 }
 // ── 8 ──
 {

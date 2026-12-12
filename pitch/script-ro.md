@@ -12,8 +12,8 @@ Textul dintre ghilimele se spune. Restul e regie.
 | Rol | Ce are în mână | Ce face |
 |---|---|---|
 | **Vorbitorul (V)** | telefonul A | Vorbește și aruncă poza. Nimeni altcineva nu vorbește în demo. |
-| **Prietenul (P)** | telefonul B | Stă în cadru pentru poză, arată ecranul B, dă telefonul juriului la golf. |
-| **Operatorul (O)** | laptopul legat la ecranul mare | Taste `1` aruncare, `2` Creează-ți momentul, `3` golf, `X` scoate poza de pe ecran. Are filmarea de rezervă deschisă în alt tab. |
+| **Prietenul (P)** | telefonul B | Stă în cadru pentru poză, arată ecranul B, invită juratul în oglindă. La masă, dă telefonul pentru golf. |
+| **Operatorul (O)** | laptopul legat la ecranul mare | Taste `1` aruncare, `2` Creează-ți momentul, `4` oglinda (`←` `→` alt look, `S` real și schimbat), `3` golf la masă, `X` scoate poza de pe ecran. Are filmarea de rezervă deschisă în alt tab. |
 
 Dacă sunteți doi: V preia și telefonul B, pus pe masă, cu ecranul spre juriu.
 
@@ -21,6 +21,8 @@ Dacă sunteți doi: V preia și telefonul B, pus pe masă, cu ecranul spre juriu
 
 - [ ] Hotspotul laptopului pornit, ambele telefoane conectate la el. Demo-ul nu are nevoie de internet.
 - [ ] Portalul pe ecran complet, modul `1`, se vede Tokyo. Codul QR scanat de ambele telefoane.
+- [ ] Oglinda, în fereastra demo-ului: tasta `4`, camera permisă în Chrome, laptopul îndreptat spre locul unde stă juratul. Cu `→` ajungeți la Orbita Cola, apoi înapoi la `1`. Modelele se descarcă o dată, cu internet (`npm run models` în `portal/`).
+- [ ] Oglinda realistă (`R`) rămâne oprită pe scenă.
 - [ ] Ambele telefoane sunt în același grup. Telefonul A are „Pentru” pe grup.
 - [ ] Luminozitate la maximum, notificări oprite, blocarea automată a ecranului la 10 minute.
 - [ ] **Trei aruncări de probă la rând.** Dacă una pică, V folosește de la început aruncarea cu degetul.
@@ -95,19 +97,22 @@ V atinge Portal Tokyo, apoi `Du-mă acolo`. Se desenează drumul roz.
 
 > „Și ăsta e drumul până acolo, în minute.”
 
-### 2:50 – 3:15 · Golf, jucat de juriu
+### 2:50 – 3:15 · Oglinda, cu un jurat în ea
 
-O apasă `3`. P îi dă telefonul B unui jurat.
+P întreabă un jurat, din timp, dacă vrea să intre în oglindă. Abia apoi O apasă `4`, cu lookul Orbita Cola.
 
-> „Același portal poate fi și un joc. Telefonul e crosa.
-> Țineți apăsat butonul, loviți, și țineți bine telefonul, vă rog.”
+> „Același portal e și oglindă. Ridicați mâna, vă rog.”
 
-O singură lovitură. Orice iese e bine: „Mai aveți două.”
+Juratul poartă tricoul și prinde doza. O apasă `S`: în stânga e real, în dreapta e schimbat.
+
+> „Brandul e inventat. Totul se desenează pe laptopul ăsta, fără internet.”
+
+Golful a trecut la masă. Dacă oglinda nu a mers la probă, jucați golf aici: O apasă `3`, P dă telefonul B, o singură lovitură.
 
 ### 3:15 – 3:40 · Ce câștigă festivalul (slide 7, 8, apoi 9)
 
-> „Pentru festival, fiecare portal e un loc nou de vândut: o lume făcută pentru un sponsor,
-> un joc sau o ramă pe poze. Nu e un banner pe lângă care treci. E ceva ce ai făcut tu, cu gașca ta.
+> „Asta cumpără un sponsor: nu un banner pe lângă care treci, ci produsul în mâna ta.
+> Estimăm 1.500 până la 3.000 de euro pe seară. Primește cifre, niciodată fețe.
 > În 2027, Nibiru e deschis 74 de zile. Noi vrem să începem cu un singur portal.”
 
 Ultima frază, rar, cu telefonul ridicat în fața portalului:
@@ -127,7 +132,9 @@ Stop. Fără „mulțumim pentru atenție, dacă aveți întrebări”.
 | Ambele telefoane au pierdut legătura | O pornește filmarea de rezervă | „Rețeaua din sală nu ne iubește. Asta e aceeași aruncare, filmată azi.” Se spune clar că e o filmare. |
 | Camera nu pornește | V ia o poză din album și o aruncă pe aceea | „Iau una făcută mai devreme.” |
 | Harta se mișcă greu | V atinge colțul în loc să tragă | nimic, continuă |
-| Golful nu răspunde | O revine la `2` | „Golful îl arătăm la masă.” |
+| Camera oglinzii nu pornește | O apasă `V`: pornește o filmare cu oameni | „Asta e o filmare, nu camera. Efectul e calculat acum.” |
+| Oglinda se blochează sau cineva face un gest urât în ea | O apasă `1`; camera se oprește | „Oglinda o arătăm la masă.” |
+| Golful nu răspunde | O revine la `2` | „Trecem mai departe.” |
 | Apare o poză nepotrivită pe portal | O apasă `X` | „Și exact așa o scoate operatorul.” E un avantaj, nu o problemă. |
 | Pică ecranul mare | V întoarce laptopul spre juriu | „Portal de buzunar.” |
 
@@ -145,12 +152,41 @@ Pentru evaluatorii care trec pe la mese. Portalul e deja pornit, modul `1`. **Î
 
 > „Asta e Nibi. La festival stau portaluri mari, rotunde, și îți arunci poza pe ele din telefon.
 > În aplicație ai camera, albumele găștii și harta 3D, ca să vă găsiți.
-> Sponsorii primesc lumi, jocuri și rame în portal.
+> Un sponsor primește un look în oglinda portalului, cu produsul lui în mâna oamenilor.
 > Ce ați văzut acum rulează pe laptopul ăsta, fără internet.”
 
-Dacă mai are 20 de secunde: golful. Dacă nu: „Vreți s-o scoatem de pe ecran?” și O apasă `X`. Gestul ăsta răspunde singur la întrebarea despre moderare.
+Dacă mai are 20 de secunde: oglinda sau golful. Dacă nu: „Vreți s-o scoatem de pe ecran?” și O apasă `X`. Gestul ăsta răspunde singur la întrebarea despre moderare.
 
 `X` scoate poza doar de pe portal. Dacă evaluatorul vrea să fie ștearsă de tot, ștergeți-o și de pe telefon și de pe laptop. Nu promiteți ștergerea dacă nu o faceți.
+
+### Oglinda la masă (tasta `4`)
+
+Întrebați întâi: „Vreți să intrați în oglindă?”. Camera merge doar cât e oglinda pe ecran.
+
+| Tastă | Ce face | Ce spune V |
+|---|---|---|
+| `←` `→` | Nouă lookuri: opt branduri și idei inventate, plus „Brandul tău” | „Fiecare e un loc de vândut.” |
+| `S` | Real lângă schimbat | „În stânga, real.” |
+| `B` | Evaluatorul scrie un nume și alege o culoare | „Scrieți un nume inventat. Îl purtați imediat.” |
+| `Spațiu` | 3-2-1 și poză; codul QR stă 45 de secunde | „E a dumneavoastră. Merge pe orice telefon, cât sunteți pe Wi-Fi-ul portalului.” |
+| `N` | Raportul pentru sponsor | „Apariții în oglindă, nu oameni unici. Nu recunoaștem pe nimeni.” |
+| `V` | Filmare cu oameni, când nu e cameră | „Asta e o filmare.” |
+
+Poza cu 3-2-1 rămâne pe laptop, în `portal/.data/media`, până o ștergeți voi. `X` nu o șterge.
+
+### Oglinda realistă (tasta `R`): doar dacă a mers la probă cu cheia reală
+
+Camera trece printr-un model video de pe fal.ai: Lucy 2.6 de la Decart, 0,02 $ pe secundă. `E` trece pe Eden Live 5B de la VAST,
+0,0035 $ pe secundă. Are nevoie de internet și de `FAL_KEY` în `.env.local`.
+Se oprește singură când nu e nimeni în față 20 de secunde sau când nu apasă nimeni nimic 10 minute; după pauză, `E` o repornește.
+
+**Starea de azi: legată în cod și testată doar cu un model simulat. Nu a rulat încă cu o cheie reală.** Până atunci nu o arătați și nu spuneți că merge.
+
+Aici imaginea pleacă de pe laptop. O spuneți **înainte** ca omul să intre în cadru și așteptați un da:
+
+> „În modul ăsta, imaginea dumneavoastră merge pe internet, la un serviciu AI. Sunteți de acord?”
+
+La „Produsul tău” pleacă și ultima poză aruncată pe portal.
 
 ---
 
@@ -162,37 +198,37 @@ Răspuns scurt, 15-20 de secunde. Dacă nu știm, spunem că nu știm.
 „Bump e foarte bun la harta cu prieteni și e popular în România. Nu am găsit însă nimic făcut de ei pentru un festival: nici scene, nici portaluri. Snapchat păstrează poza în telefon. Noi o scoatem din telefon, pe un ecran pe care îl vede toată piața. Partea asta are nevoie de festival și de un obiect fizic, deci nu o poate copia doar o aplicație.”
 
 **Ce e nou? New York și Dublin au deja un portal.**
-„Acela e o fereastră: te uiți prin ea. În al nostru pui ceva. Și am învățat din pățania lor: în mai 2024 a fost oprit câteva zile din cauza gesturilor obscene și a revenit cu protecții. De aceea al nostru nu pornește cu video live, ci cu poze aruncate intenționat. Operatorul scoate cu o tastă poza de pe ecran.”
+„Acela e o fereastră: te uiți prin ea. În al nostru pui ceva. Și am învățat din pățania lor: în mai 2024 a fost oprit câteva zile din cauza gesturilor obscene și a revenit cu protecții. De aceea al nostru nu leagă două mulțimi prin video live: pui poze, intenționat, iar oglinda îi arată doar pe cei din fața ei. Operatorul scoate cu o tastă poza sau oprește oglinda.”
 
 **Ce faceți când sunt sute de oameni la același portal?**
 „Aruncările intră la rând. Când e coadă, o poză stă singură pe ecran cam două secunde, apoi trece lângă celelalte, unde rămâne. Asta înseamnă cam 30 de poze pe minut pe portal, calculat, nu măsurat la un festival. Pentru mai mult, se pun mai multe portaluri. Demo-ul e testat cu câteva telefoane, nu cu sute.”
 
 **Moderare?**
-„Azi: pe portal ajung doar poze aruncate intenționat, niciodată un album de grup, iar operatorul scoate imediat, cu tasta X, poza de pe ecran sau pe cea mai nouă. Înainte de un festival real: un filtru automat înainte de afișare și blocarea telefonului care abuzează. Astea două nu sunt construite încă.”
+„Azi: pe portal ajung doar poze aruncate intenționat, niciodată un album de grup, iar operatorul scoate imediat, cu tasta X, poza de pe ecran sau pe cea mai nouă. Oglinda o pornește și o oprește tot el. Înainte de un festival real: un filtru automat înainte de afișare și blocarea telefonului care abuzează. Astea două nu sunt construite încă.”
 
 **Minori?**
 „Nu cerem cont, e-mail sau vârstă, doar un nume și, pentru hartă, locația. Pentru festival, regulile de vârstă le stabilim cu organizatorul și cu un jurist: acord, un buton de «scoate poza mea» și timp limitat de păstrare. În România, vârsta de la care îți dai singur acordul pentru servicii online e 16 ani.” *(De verificat cu un jurist înainte de lansare.)*
 
 **Ce faceți cu datele și cu locația?**
-„Nu există cont: un identificator anonim pe telefon și un nume pe care îl scrii tu. În demo, pozele trec printr-un releu de pe laptopul nostru și nu pleacă pe internet. Pentru festival, propunem ștergere automată la finalul sezonului și locație vizibilă doar grupului tău.” *(Ultima frază e propunere, nu ceva construit. Spuneți-o ca atare.)*
+„Nu există cont: un identificator anonim pe telefon și un nume pe care îl scrii tu. În demo, pozele trec printr-un releu de pe laptopul nostru și nu pleacă pe internet. Oglinda nu salvează filmarea, doar poza pe care o ceri; cine privește portalul din aplicație o vede live, în rețeaua locală. Excepția e oglinda realistă: acolo imaginea merge la un serviciu AI, deci cerem acordul înainte. Pentru festival, propunem ștergere automată la finalul sezonului și locație vizibilă doar grupului tău.” *(Ultima frază e propunere, nu ceva construit. Spuneți-o ca atare.)*
 
 **Cât costă?**
-„Partea noastră e software: o pagină web pe ecran și un releu mic, deja scrise. Costul mare e obiectul fizic: ecranul, structura, montajul. Nu am cerut oferte, deci nu vă dăm o cifră inventată. Propunerea noastră e să începem cu un singur portal și un sponsor care îl acoperă.”
+„Estimăm 6.000 – 19.000 de euro pentru un weekend, cu ecranul închiriat, și 47.000 – 114.000 pentru un portal cumpărat, cu tot sezonul 2027. Sunt calculate din prețuri publice, nu din oferte. Costul mare e obiectul fizic: ecranul, structura, montajul. Vrem să începem cu un weekend și un singur portal.” *(Calculul și sursele: `docs/PORTAL-COSTS.md`.)*
 
 **Cum faceți bani?**
-„Sponsorul ar cumpăra o lume în portal, un joc sau o ramă, pe o perioadă. În pilot i-am putea raporta câte poze s-au aruncat și câte partide s-au jucat. Ce vedeți azi e portalul și jocul; lumile și ramele de sponsor sunt propunerea noastră. Aplicația e gratuită pentru public.”
+„Sponsorul cumpără un look în oglindă, cu produsul în mâna oamenilor. Estimăm 1.500 – 3.000 de euro pe seară, 7.500 – 15.000 pe săptămână, 30.000 – 60.000 pe sezon. Primește apariții în oglindă, secunde petrecute și mâini ridicate. Nu sunt oameni unici: cine se întoarce e numărat din nou. Prețurile sunt propunerea noastră, netestată. Aplicația e gratuită pentru public.”
 
 **De ce ar folosi-o cineva? Încă o aplicație.**
 „La portal scanezi un cod, iar primul ecran e camera. Nu faci cont. Și motivul îl vezi de la distanță: pozele altora pe un ecran de câțiva metri.” *(Azi e aplicație Android instalată dinainte. Dacă întreabă, spuneți asta.)*
 
 **Merge fără semnal?**
-„Demo-ul rulează complet pe rețeaua locală a laptopului, deci da, fără internet. La festival, fiecare portal ar avea rețeaua lui locală. Nu am testat în condiții reale de festival.”
+„Demo-ul rulează complet pe rețeaua locală a laptopului, cu tot cu oglindă, deci da, fără internet. Doar oglinda realistă are nevoie de internet. La festival, fiecare portal ar avea rețeaua lui locală. Nu am testat în condiții reale de festival.”
 
 **Pe iPhone?**
 „Am construit pentru Android, pentru că pe el am testat. Baza e tehnologie web, deci trecerea pe iPhone e posibilă, dar nu am făcut-o.”
 
 **Ați folosit AI?**
-„Da, mult. Codul, ilustrațiile și clipul sunt făcute cu Claude. Ideea, deciziile și testele pe telefoane sunt ale noastre. Lista completă e în descrierea proiectului.”
+„Da, mult. Codul și clipul sunt făcute cu Claude, iar o parte din pozele de exemplu sunt generate cu AI. Oglinda urmărește corpul cu MediaPipe, chiar pe laptop. Ideea, deciziile și testele pe telefoane sunt ale noastre. Lista completă e în descrierea proiectului.”
 
 **Aveți legătură cu Nibiru?**
 „Nu suntem parteneri. Am vorbit cu organizatorii aici și ne-au dat acordul să folosim numele, harta și pozele publice în demo și în prezentare. Portalurile sunt propunerea noastră.”
@@ -208,10 +244,14 @@ De completat la **feature freeze**, după testul pe telefoane. Nu spuneți „me
 | Poza ajunge pe telefonul B | [ ] | „În rețeaua locală.” |
 | Harta 3D se mișcă fluid | [ ] | Desen propriu, după planul public al locului. |
 | Pozițiile, drumul și pozele de pe hartă | simulate în București | „Suntem în București, deci pe hartă sunt exemple.” |
-| Lumi și rame de sponsor, raportare | nu există | „E propunerea pentru pilot.” |
+| Oglinda: lookuri, `S`, `B`, `V` | [ ] pe laptop | „Se desenează pe laptop, fără internet. Brandurile sunt inventate.” |
+| Poza 3-2-1 luată prin QR | [ ] | Merge doar în rețeaua portalului. |
+| Raportul pentru sponsor (`N`) | [ ] pe laptop | Cifre pe ecran, de la pornirea paginii; la reîncărcare se pierd. Raportul trimis a doua zi e propunere. |
+| Oglinda realistă (`R`) | **nu: testată doar cu un model simulat** | „E legată în cod, dar nu a rulat încă cu modelul real.” |
+| Lumi de sponsor și rame pe pozele aruncate | nu există | „E propunerea pentru pilot.” |
 | Mozaicul | [ ] | Conține și poze de probă, marcate ca atare în cod. |
 | Golful | [ ] | „E următorul pas.” |
-| Video live între portaluri | nu există | „Nu e construit.” |
+| Video live între portaluri | nu există | „Nu e construit.” Oglinda arată doar camera de aici. |
 
 ---
 
@@ -226,5 +266,7 @@ Doar acestea. Orice altă cifră se spune cu „estimăm”.
 | Sezonul 2027: 24 iunie – 5 septembrie, 74 de zile | nibiru.net |
 | Muzeul Planetelor există deja la Nibiru | nibiru.net/location/muzeul-planetelor |
 | Portalul New York–Dublin, oprit câteva zile în mai 2024 | presa internațională |
+| **Estimări**: pachete de sponsor 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână, 30.000 – 60.000 € pe sezon | `docs/PORTAL-COSTS.md`; propunerea noastră |
+| **Estimări**: cost 6.000 – 19.000 € pe weekend, 47.000 – 114.000 € pe sezonul 2027 | `docs/PORTAL-COSTS.md`; prețuri publice, fără oferte |
 
 Articolul nu spune cine a furnizat cifrele de vizitatori. Dacă juriul are altele, le credem pe ale lor: sunt în sală.

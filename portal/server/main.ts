@@ -31,7 +31,7 @@ const lan = lanAddresses();
 console.log(`\n  Portal page   http://localhost:${port}`);
 if (lan.length) console.log(`  Phones use    ${lan.map((a) => `http://${a}:${port}`).join('  or  ')}`);
 else console.log('  No Wi-Fi address found. Join a network or set RELAY_HOST=<ip>.');
-console.log('  Keys          1 throw, 2 moment, 3 golf, W world, X remove, F fullscreen, H help\n');
+console.log('  Keys          1 throw, 2 moment, 3 golf, 4 mirror, W world, X remove, F fullscreen, H help\n');
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => void relay.close().then(() => process.exit(0)));

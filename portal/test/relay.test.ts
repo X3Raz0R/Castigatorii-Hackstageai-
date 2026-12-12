@@ -349,3 +349,22 @@ test('a scanned code gets a page, and the app file only when it is there', async
   expect((await fetch(url('/j/%3Cb%3E'))).status).toBe(200);
   expect((await fetch(url('/nibi.apk'))).status).toBe(404);
 });
+
+test('the way to the video models is open only to this laptop, and only to the calls the mirror makes', async () => {
+  const token = 'https://rest.fal.ai/tokens/realtime';
+  const ask = (target: string, origin = url('')) =>
+    fetch(url('/fal'), { method: 'POST', headers: { origin, 'x-fal-target-url': target }, body: '{}' }).then((r) => r.status);
+  const before = process.env.FAL_KEY;
+  try {
+    delete process.env.FAL_KEY;
+    expect(await ask(token)).toBe(412);
+    process.env.FAL_KEY = 'a:b';
+    expect(await ask(token, 'http://evil.example')).toBe(403);
+    expect(await ask('https://evil.example/')).toBe(400);
+    expect(await ask(`${token}@evil.example`)).toBe(400);
+    expect(await ask('https://queue.fal.run/fal-ai/veo3')).toBe(400);
+  } finally {
+    if (before === undefined) delete process.env.FAL_KEY;
+    else process.env.FAL_KEY = before;
+  }
+});

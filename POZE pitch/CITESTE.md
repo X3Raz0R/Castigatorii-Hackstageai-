@@ -24,6 +24,23 @@ Telefoanele au 1080×2340, ecranele portalului 1920×1080: se pot pune direct î
 | `portal-05-golf`, `portal-06-planeta-kepra` | Alte lumi în același portal. |
 | `clip-ciorna.mp4` | Clipul de 73 s, ciornă, cu varianta veche a aplicației. Scenele de produs sunt simulate. |
 
+## Oglinda (tasta 4): încă fără poze
+
+Construită după capturile de mai sus, deci lipsește din ele. O arătați live sau faceți capturi noi.
+
+| Tastă | Ce spui |
+|---|---|
+| `4`, apoi `←` `→` | Camera live și nouă lookuri de sponsor inventate, desenate pe laptop, fără internet. |
+| `S` | Realul lângă schimbat. |
+| `B` | Scrii un nume, alegi o culoare și îți porți brandul. |
+| `Spațiu` | 3-2-1, iar poza pleacă acasă printr-un cod QR, în rețeaua portalului. |
+| `N` | Raportul pentru sponsor: apariții în oglindă, nu oameni unici. |
+| `V` | Filmare cu oameni, când nu e cameră. Spuneți că e filmare. |
+| `R` | Varianta realistă, cu un model video de pe fal.ai: Lucy 2.6 (0,02 $ pe secundă); `E` trece pe Eden Live 5B (0,0035 $ pe secundă). Cere internet și `FAL_KEY`. **Nu a rulat încă cu o cheie reală: nu o arătați ca dovedită.** |
+
+**Cum câștigă bani (estimări):** un sponsor cumpără un look cu 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână sau
+30.000 – 60.000 € pe sezon. Calculul: [`docs/PORTAL-COSTS.md`](../docs/PORTAL-COSTS.md).
+
 ## Restul materialelor
 
 - Ce spuneți și răspunsuri pentru juriu: [`pitch/script-ro.md`](../pitch/script-ro.md)
@@ -35,6 +52,8 @@ Telefoanele au 1080×2340, ecranele portalului 1920×1080: se pot pune direct î
 
 - **Real:** așezarea, numele locurilor și programul din 27 august 2026. Programul e reluat pentru demo, deci nu spuneți că Steve Aoki cântă în seara asta.
 - **Simulat:** prietenii de pe hartă, pozițiile și distanțele (suntem în București).
+- **Inventat:** toate brandurile din oglindă.
+- **Testat doar cu un model simulat:** oglinda realistă (`R`). Acolo imaginea pleacă de pe laptop, la un serviciu AI: cereți acordul înainte ca omul să intre în cadru. Oglinda obișnuită nu trimite nimic pe internet.
 - **Propunerea noastră:** portalurile. Nu există încă la Nibiru.
 - **Nu spuneți „testat pe telefon”** pentru Double live, portalul live și golf până nu confirmăm. Aruncarea a mers pe Galaxy S25 cu versiunea anterioară.
 - Nu suntem parteneri cu Nibiru. Organizatorii ne-au dat acordul pentru nume, hartă și pozele publice, în demo și prezentare, necomercial, cu sursa.
@@ -44,4 +63,6 @@ Telefoanele au 1080×2340, ecranele portalului 1920×1080: se pot pune direct î
 - Foto: nibiru.net, beach-please.ro, cu acordul organizatorului
 - Foto Wikimedia Commons, CC BY-SA: PinkBeachPlanet, Razvan Socol, Țetcu Mircea Rareș (4.0), IonutDragu (3.0)
 - Hartă: © OpenStreetMap contributors
+- Filmările de test din oglindă: Mixkit, licență gratuită
+- Oglinda: MediaPipe (Google, Apache-2.0); varianta realistă: @fal-ai/client (MIT)
 - Oamenii din selfie, prietenii și peisajele din portaluri sunt generate cu AI

@@ -1,7 +1,7 @@
 /**
  * Finds people in a camera picture, off the page's thread. Started three times,
- * once per job: cut-out, bodies, faces. Nearly all the time goes into waiting
- * for the GPU to hand numbers back, so the three can wait side by side.
+ * once per job: cut-out, bodies, faces. Bodies and faces run on the processor:
+ * on the GPU they queue behind the page's own drawing and take about twice as long.
  */
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { LIGHT, MASK } from './types.ts';
@@ -19,7 +19,7 @@ async function start(base: string, job: Job): Promise<void> {
   // The library looks for this global, and a module loads only once: hand it over by hand.
   const engine: unknown = ((await import(/* @vite-ignore */ files.wasmLoaderPath.toString())) as { default: unknown }).default;
   Object.assign(self, { ModuleFactory: engine });
-  const at = (name: string) => ({ modelAssetPath: base + name, delegate: 'GPU' as const });
+  const at = (name: string) => ({ modelAssetPath: base + name, delegate: job === 'mask' ? ('GPU' as const) : ('CPU' as const) });
   if (job === 'bodies') {
     const pose = await PoseLandmarker.createFromOptions(files, {
       baseOptions: at('pose_landmarker_lite.task'),

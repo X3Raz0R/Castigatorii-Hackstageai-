@@ -10,12 +10,15 @@ const SIDE: Record<Job, number> = { mask: MASK, bodies: 640, faces: 720 };
 const JOBS = Object.keys(SIDE) as Job[];
 /** A tracker that says nothing for this long is dead: start another. */
 const DEAD_MS = 8000;
+/** Its first answer may wait for shaders to compile; starting over then only starts the wait over. */
+const WARM_UP_MS = 40000;
 
 interface Tracker {
   worker: Worker;
   ready: boolean;
   /** When it got the picture it is looking at; 0: free. */
   busySince: number;
+  answered: boolean;
 }
 
 /** A picture on its way to the mirror. */
@@ -76,7 +79,7 @@ export class Camera {
 
   private hire(job: Job): void {
     const worker = new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module' });
-    const me: Tracker = { worker, ready: false, busySince: 0 };
+    const me: Tracker = { worker, ready: false, busySince: 0, answered: false };
     this.trackers.set(job, me);
     worker.onmessage = ({ data }: MessageEvent<Found>) => {
       if ('ready' in data) me.ready = true;
@@ -85,6 +88,7 @@ export class Camera {
         this.set('broken');
       } else {
         me.busySince = 0;
+        me.answered = true;
         if (data.job === 'mask') {
           if (this.picture?.t === data.t) this.picture.cut = data;
         } else if (data.job === 'bodies') this.bodies = { t: data.t, list: data.bodies };
@@ -162,7 +166,7 @@ export class Camera {
   tick(): void {
     const now = performance.now();
     for (const [job, w] of this.trackers) {
-      if (!w.busySince || now - w.busySince < DEAD_MS) continue;
+      if (!w.busySince || now - w.busySince < (w.answered ? DEAD_MS : WARM_UP_MS)) continue;
       console.warn('[mirror] tracker stuck, starting another:', job);
       w.worker.terminate();
       this.hire(job);

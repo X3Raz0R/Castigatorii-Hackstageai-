@@ -1,14 +1,14 @@
 /**
- * The realistic mirror: the camera goes to a live video model (Decart Lucy) and
+ * The realistic mirror: the camera goes to a live video model (model.ts) and
  * comes back changed, real cloth and real products in real hands. It needs the
  * internet and costs money by the second, so it runs only while someone stands
  * in front, and the mirror made on this laptop is always there behind it.
  */
 import { CanvasTexture, Color, LinearFilter, Mesh, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, VideoTexture } from 'three';
 import type { Texture } from 'three';
-import { createDecartClient, models } from '@decartai/sdk';
-import type { RealTimeClient } from '@decartai/sdk';
 import type { Eye, World } from '../worlds/world.ts';
+import { asReference, keyReady, openModel, PRICE, Refused } from './model.ts';
+import type { Ask, Engine, Model } from './model.ts';
 
 export interface Look {
   id: string;
@@ -21,8 +21,6 @@ export interface Look {
   /** Picture of the garment or product, same origin. */
   image?: string;
   accent: string;
-  /** The same change made beforehand on a recording, for when the network fails: recording → result. */
-  films?: Record<string, string>;
 }
 
 /** Invented brands. Real ones live in public/brands/looks.json, which never goes to GitHub. */
@@ -74,13 +72,20 @@ const THROWN: Look = {
   accent: '#ff9ecb',
 };
 
-export type RealismState = 'off' | 'connecting' | 'on' | 'waiting' | 'nokey' | 'failed' | 'film';
+export type RealismState = 'off' | 'connecting' | 'on' | 'waiting' | 'nokey' | 'refused' | 'paused' | 'failed';
 
 const W = 1280;
 const H = 720;
 const SWEEP_S = 1.3;
 /** Nobody in front for this long: stop paying. */
 const EMPTY_MS = 20_000;
+/** Connected, or trying to, and still no picture: that model is not coming. Eden may have to start a machine first. */
+const PATIENCE_MS: Record<Engine, number> = { lucy: 20_000, eden: 60_000 };
+/** The picture stands still this long: the model died and left the line open. */
+const FROZEN_MS = 8000;
+/** So many failures in a row, or so long with nobody at the keys, and the bill stops until someone asks again. */
+const MAX_FAILS = 4;
+const UNATTENDED_MS = 10 * 60_000;
 
 export interface Watch {
   video: HTMLVideoElement;
@@ -99,13 +104,23 @@ export class Realism implements World {
   onState: () => void = () => {};
   /** Left of this the picture stays real, -1..1; null: all changed. */
   split: number | null = null;
-  /** Seconds of generated video so far, for the bill. */
+  /** Dollars of generated video so far, about. */
   paid = 0;
+  engine: Engine = 'lucy';
   looks: Look[] = [...INVENTED, THROWN, ...CHARACTERS];
 
   private readonly watch: Watch;
   private index = 0;
-  private client: RealTimeClient | null = null;
+  private model: Model | null = null;
+  private openedAt = 0;
+  private feed: MediaStream | null = null;
+  /** This connection has shown something. */
+  private proven = false;
+  private fails = 0;
+  private refusals = 0;
+  private askedAt = 0;
+  private movedAt = 0;
+  private lastFrame = 0;
   private attempt = 0;
   private readonly input = document.createElement('canvas');
   private readonly ink = this.input.getContext('2d', { alpha: false })!;
@@ -113,8 +128,8 @@ export class Realism implements World {
   private readonly real: CanvasTexture;
   private readonly changed: VideoTexture;
   private readonly wall: Mesh<PlaneGeometry, ShaderMaterial>;
-  private readonly pictures = new Map<string, Promise<Blob>>();
-  private product: Blob | null = null;
+  private readonly pictures = new Map<string, Promise<string>>();
+  private product: string | null = null;
   private handUp = false;
   private handSince = 0;
   private sweep = 9;
@@ -195,21 +210,18 @@ export class Realism implements World {
   choose(step: number): void {
     this.index = (this.index + step + this.looks.length) % this.looks.length;
     this.sweep = 0;
-    if (this.client) void this.say();
-    else if (this.state === 'film' || this.state === 'failed' || this.state === 'nokey') {
-      this.stopFilm();
-      this.playFilm();
-    }
+    this.askedAt = performance.now();
+    void this.say(true);
     this.onState();
   }
 
   /** The photo someone just threw: from now on it is the product. */
   async useProduct(photo: Blob): Promise<void> {
-    this.product = photo;
-    if (this.look.id === 'produs') await this.say();
+    this.product = await asReference(photo);
+    if (this.look.id === 'produs') await this.say(true);
   }
 
-  private async picture(look: Look): Promise<Blob | null> {
+  private async picture(look: Look): Promise<string | null> {
     if (look.id === 'produs') return this.product;
     if (!look.image) return null;
     let p = this.pictures.get(look.image);
@@ -217,7 +229,7 @@ export class Realism implements World {
       p = fetch(look.image).then((r) => {
         if (!r.ok) throw new Error(`${look.image}: HTTP ${r.status}`);
         return r.blob();
-      });
+      }).then(asReference);
       this.pictures.set(look.image, p);
     }
     return p.catch((err: unknown) => {
@@ -227,113 +239,93 @@ export class Realism implements World {
     });
   }
 
-  private words(): string {
-    const { always, hand } = this.look;
-    return `${always}${this.handUp && hand ? `. ${hand}` : ''}.`;
+  private async ask(): Promise<Ask> {
+    const look = this.look;
+    const image = await this.picture(look);
+    // Nothing thrown yet, or a model that does not look at pictures: it would invent a product.
+    const blind = image ? this.engine === 'eden' : look.id === 'produs';
+    const hand = this.handUp && !blind ? look.hand : undefined;
+    return { prompt: `${look.always}${hand ? `. ${hand}` : ''}.`, image };
   }
 
   /** Tells the model what to show now. */
-  private async say(): Promise<void> {
-    const client = this.client;
-    if (!client) return;
-    const image = await this.picture(this.look);
-    await client.set({ prompt: this.words(), image, enhance: true }).catch((err: unknown) => console.warn('[realism] prompt', err));
+  private async say(fresh: boolean): Promise<void> {
+    const { model, look } = this;
+    if (!model) return;
+    const ask = await this.ask();
+    if (model === this.model && look === this.look) model.say(ask, fresh);
   }
 
   start(): void {
-    this.emptySince = performance.now();
-    this.retryAt = 0;
-    void this.connect();
+    this.retry();
   }
 
   stop(): void {
     this.hangUp();
-    this.stopFilm();
     this.set('off');
+  }
+
+  /** The other model, when this one is slow or draws badly; after a pause, the same one again. */
+  swap(): void {
+    if (this.state !== 'paused') this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';
+    this.retry();
+    this.onState();
+  }
+
+  private retry(): void {
+    this.emptySince = this.askedAt = performance.now();
+    this.fails = this.refusals = 0;
+    void this.connect();
   }
 
   private hangUp(): void {
     this.attempt++;
-    this.client?.disconnect();
-    this.client = null;
-    if (this.state !== 'film') this.output.srcObject = null;
+    this.retryAt = 0;
+    this.model?.close();
+    this.model = null;
+    this.feed?.getTracks().forEach((track) => track.stop());
+    this.output.srcObject = null;
   }
 
   private async connect(): Promise<void> {
     this.hangUp();
     const mine = this.attempt;
+    this.proven = false;
     this.set('connecting');
-    const model = models.realtime('lucy-2.6');
-    let noKey = false;
     try {
-      const client = createDecartClient({
-        // The key itself stays with the relay; this page gets a pass for one minute.
-        apiKeyProvider: async () => {
-          const res = await fetch('/ai-token', { method: 'POST' });
-          noKey = res.status === 404;
-          if (!res.ok) throw new Error(`no pass for the model: HTTP ${res.status}`);
-          return ((await res.json()) as { apiKey: string }).apiKey;
-        },
-      });
-      const image = await this.picture(this.look);
-      const live = await client.realtime.connect(this.input.captureStream(24), {
-        model,
-        mirror: false,
-        onRemoteStream: (stream) => {
-          if (mine !== this.attempt) return;
-          this.output.srcObject = stream;
-          void this.output.play();
-        },
-        initialState: { prompt: { text: this.words(), enhance: true }, ...(image ? { image } : {}) },
-      });
-      if (mine !== this.attempt) {
-        live.disconnect();
+      if (!(await keyReady())) {
+        if (mine === this.attempt) this.set('nokey');
         return;
       }
-      this.client = live;
-      live.on('generationTick', () => this.set('on'));
-      live.on('connectionChange', (s) => {
-        if (mine !== this.attempt) return;
-        if (s === 'generating' || s === 'connected') this.set('on');
-        else if (s === 'disconnected') this.lost();
-      });
-      live.on('error', (err) => console.warn('[realism]', err));
-      live.on('sessionEnded', () => mine === this.attempt && this.lost());
-      this.set('on');
-    } catch (err) {
+      const { look, handUp } = this;
+      const ask = await this.ask();
       if (mine !== this.attempt) return;
-      console.warn('[realism] connect', err);
-      this.client = null;
-      if (!this.playFilm()) this.set(noKey ? 'nokey' : 'failed');
-      this.retryAt = noKey ? 0 : performance.now() + 8000;
+      this.openedAt = this.movedAt = performance.now();
+      this.feed = this.input.captureStream(24);
+      this.model = openModel(this.engine, this.feed, ask, {
+        picture: (stream) => {
+          if (mine !== this.attempt) return;
+          this.output.srcObject = stream;
+          void this.output.play().catch(() => {});
+        },
+        gone: (why) => mine === this.attempt && this.lost(why),
+      });
+      // Changed while the picture of the product was loading.
+      if (look !== this.look || handUp !== this.handUp) void this.say(true);
+    } catch (err) {
+      if (mine === this.attempt) this.lost(err);
     }
   }
 
-  private lost(): void {
-    this.client = null;
-    this.output.srcObject = null;
-    if (!this.playFilm()) this.set('failed');
-    this.retryAt = performance.now() + 4000;
-  }
-
-  /** No network: the same recording, changed beforehand, plays in step with the one on the left. */
-  private playFilm(): boolean {
-    const name = this.watch.video.srcObject ? '' : new URL(this.watch.video.currentSrc || location.href).pathname;
-    const made = this.look.films?.[name];
-    if (!made) return false;
-    this.output.srcObject = null;
-    this.output.src = made;
-    this.output.loop = true;
-    void this.output.play().catch(() => {});
-    this.set('film');
-    return true;
-  }
-
-  private stopFilm(): void {
-    if (!this.output.src) return;
-    this.output.removeAttribute('src');
-    this.output.load();
-    if (this.state === 'film') this.set('failed');
+  private lost(why: unknown): void {
+    console.warn(`[realism] ${this.engine}`, why);
+    this.hangUp();
+    if (why instanceof Refused && ++this.refusals > 1) return this.set('refused');
+    // One that never showed anything: let the other try.
+    if (!this.proven) this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';
+    if (++this.fails >= MAX_FAILS) return this.set('paused');
+    this.set('failed');
+    this.retryAt = performance.now() + 2000;
   }
 
   update(dt: number, t: number, eye: Eye): void {
@@ -348,33 +340,44 @@ export class Realism implements World {
       this.ink.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
       this.real.needsUpdate = true;
     }
-    if (this.state === 'film' && Math.abs(this.output.currentTime - v.currentTime) > 0.12) this.output.currentTime = v.currentTime;
 
     const here = this.watch.present() > 0;
     if (here) this.emptySince = now;
-    const live = this.client !== null && this.state === 'on';
-    if (live) this.paid += dt;
-    if (live && now - this.emptySince > EMPTY_MS) {
+    const drawn = this.model !== null && this.output.srcObject !== null && this.output.readyState >= 2;
+    // Not currentTime: on a live stream it runs on without pictures.
+    const frames = this.output.getVideoPlaybackQuality().totalVideoFrames;
+    if (frames !== this.lastFrame) {
+      this.lastFrame = frames;
+      this.movedAt = now;
+    }
+    if (this.model) this.paid += dt * PRICE[this.engine];
+    if (drawn) {
+      this.proven = true;
+      this.refusals = 0;
+      if (now - this.openedAt > 30_000) this.fails = 0;
+      this.set('on');
+    }
+    if (this.model && now - this.movedAt > (this.proven ? FROZEN_MS : PATIENCE_MS[this.engine])) this.lost('no picture');
+    if (this.model && now - this.emptySince > EMPTY_MS) {
       this.hangUp();
       this.set('waiting');
     }
-    if (this.state === 'waiting' && here) void this.connect();
-    if ((this.state === 'failed' || this.state === 'film') && this.retryAt && now > this.retryAt && here) {
-      this.retryAt = now + 20_000;
-      void this.connect();
+    if (this.model && now - this.askedAt > UNATTENDED_MS) {
+      this.hangUp();
+      this.set('paused');
     }
-    // A hand must stay up, or down, for a moment: every change of words costs the model half a second.
+    if (here && (this.state === 'waiting' || (this.retryAt && now > this.retryAt))) void this.connect();
+    // A hand must stay up for a moment, and down for longer: every change of words costs the model half a second.
     const up = this.watch.raised();
     if (up === this.handUp) this.handSince = now;
-    else if (now - this.handSince > 220) {
+    else if (now - this.handSince > (up ? 220 : 1200)) {
       this.handUp = up;
       this.handSince = now;
-      if (this.look.hand) void this.say();
+      if (this.look.hand) void this.say(false);
     }
 
     const u = this.wall.material.uniforms;
-    const ready = this.output.readyState >= 2 && (this.state === 'on' || this.state === 'film');
-    u.shown.value = ready ? Math.min(1, (u.shown.value as number) + dt * 2) : 0;
+    u.shown.value = drawn ? Math.min(1, (u.shown.value as number) + dt * 2) : 0;
     u.split.value = this.split ?? -2;
     if (this.sweep < 1) this.sweep = Math.min(1, this.sweep + dt / SWEEP_S);
     u.sweep.value = this.sweep >= 1 ? 9 : this.sweep;
