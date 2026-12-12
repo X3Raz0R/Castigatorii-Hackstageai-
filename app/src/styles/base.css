@@ -1,0 +1,352 @@
+/* Reset for a full-screen mobile app, plus type and surface utilities. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  position: fixed; /* stops the page itself from rubber-banding */
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 400;
+  font-feature-settings: 'cv11', 'ss01', 'calt';
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+#root {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+img,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+}
+
+button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* Text is selectable only where the user typed or received it. */
+input,
+textarea,
+[contenteditable],
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input,
+textarea {
+  appearance: none;
+  background: none;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  caret-color: var(--ember);
+}
+
+::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+::selection {
+  background: rgba(255, 90, 42, 0.36);
+}
+
+/* Focus rings only for keyboard / switch access, never on touch. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--me);
+  outline-offset: 2px;
+}
+
+/* Scroll areas: momentum, contained, no visible bars. */
+.scroll-y {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.scroll-y::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── type scale ── */
+.t-large-title {
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.t-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.016em;
+}
+
+.t-headline {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.t-body {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+
+.t-callout {
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.t-footnote {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.003em;
+}
+
+.t-caption {
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.t-brand {
+  font-family: var(--font-brand);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Times, distances, counters: digits must not jiggle. */
+.t-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum', 'cv11';
+}
+
+.t-2 {
+  color: var(--text-2);
+}
+
+.t-3 {
+  color: var(--text-3);
+}
+
+.t-ember {
+  color: var(--ember);
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── surfaces ── */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--hairline);
+}
+
+/* Without backdrop-filter the glass would be see-through mush: go opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgba(22, 22, 26, 0.96);
+  }
+}
+
+.surface {
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+}
+
+/* ── continuous corners ── */
+.r-10 {
+  border-radius: var(--r-10);
+}
+
+.r-14 {
+  border-radius: var(--r-14);
+}
+
+.r-20 {
+  border-radius: var(--r-20);
+}
+
+.r-28 {
+  border-radius: var(--r-28);
+}
+
+.r-36 {
+  border-radius: var(--r-36);
+}
+
+.r-pill {
+  border-radius: var(--r-pill);
+}
+
+/*
+ * Progressive enhancement: a squircle with the same radius looks tighter than
+ * a circular arc, so the radius is scaled up to keep the same visual weight.
+ * Pills stay round.
+ */
+@supports (corner-shape: squircle) {
+  .r-10,
+  .r-14,
+  .r-20,
+  .r-28,
+  .r-36,
+  .squircle {
+    corner-shape: squircle;
+  }
+
+  .r-10 {
+    border-radius: calc(var(--r-10) * 1.3);
+  }
+
+  .r-14 {
+    border-radius: calc(var(--r-14) * 1.3);
+  }
+
+  .r-20 {
+    border-radius: calc(var(--r-20) * 1.3);
+  }
+
+  .r-28 {
+    border-radius: calc(var(--r-28) * 1.3);
+  }
+
+  .r-36 {
+    border-radius: calc(var(--r-36) * 1.3);
+  }
+}
+
+/* ── reduced motion: keep fades, drop travel ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A frozen spinner reads as "broken"; let it keep turning, slowly. */
+  .nb-spinner__spokes {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

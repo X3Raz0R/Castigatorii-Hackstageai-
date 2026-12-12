@@ -1,0 +1,237 @@
+/* QR rendering and the live scanner. */
+
+/* ── code ── */
+.qr-code {
+  position: relative;
+  flex: none;
+  line-height: 0;
+}
+
+.qr-code svg {
+  width: 100%;
+  height: 100%;
+}
+
+.qr-code__logo {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-code__logo > * {
+  width: 86%;
+  height: 86%;
+}
+
+.qr-code--failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: var(--r-14);
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* ── scanner ── */
+.qr-scan {
+  --frame-inset: 15%;
+  --corner: 34px;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+  isolation: isolate;
+}
+
+.qr-scan__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  background: #000;
+}
+
+.qr-scan.is-failed .qr-scan__video {
+  display: none;
+}
+
+/* The viewfinder: a clear square, everything around it dimmed by one huge shadow. */
+.qr-scan__frame {
+  position: absolute;
+  inset: var(--frame-inset);
+  border-radius: 26px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.48);
+  animation: qr-breathe 2.4s var(--ease-in-out) infinite;
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+
+.qr-scan__frame.is-held {
+  animation-play-state: paused;
+}
+
+.qr-scan__frame.is-hit {
+  animation: none;
+  transform: scale(0.94);
+}
+
+@keyframes qr-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(0.965);
+  }
+}
+
+.qr-scan__corner {
+  position: absolute;
+  width: var(--corner);
+  height: var(--corner);
+  border: 0 solid #fff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+  transition: border-color var(--dur-2) ease;
+}
+
+.qr-scan__frame.is-hit .qr-scan__corner {
+  border-color: var(--ok);
+}
+
+.qr-scan__corner--tl {
+  top: 0;
+  left: 0;
+  border-top-width: 4px;
+  border-left-width: 4px;
+  border-top-left-radius: 26px;
+}
+
+.qr-scan__corner--tr {
+  top: 0;
+  right: 0;
+  border-top-width: 4px;
+  border-right-width: 4px;
+  border-top-right-radius: 26px;
+}
+
+.qr-scan__corner--br {
+  right: 0;
+  bottom: 0;
+  border-right-width: 4px;
+  border-bottom-width: 4px;
+  border-bottom-right-radius: 26px;
+}
+
+.qr-scan__corner--bl {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 4px;
+  border-left-width: 4px;
+  border-bottom-left-radius: 26px;
+}
+
+.qr-scan__busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.qr-scan__torch {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+.qr-scan__foot {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.qr-scan__hint {
+  max-width: 100%;
+  color: rgba(255, 255, 255, 0.86);
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.qr-scan__manual {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--text);
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+/* 36 px tall on screen, 44 pt to the finger. */
+.qr-scan__manual::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.qr-scan__manual:active {
+  transform: scale(0.97);
+}
+
+.qr-scan__fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+}
+
+.qr-scan__fallback-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--fill-3);
+  color: var(--text-2);
+}
+
+.qr-scan__fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-scan__frame {
+    animation: none;
+  }
+}

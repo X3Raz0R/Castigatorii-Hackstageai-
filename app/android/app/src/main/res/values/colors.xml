@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors app/src/styles/tokens.css: background, ember accent, primary text. -->
+    <color name="nibi_bg">#050507</color>
+    <color name="nibi_ember">#FF5A2A</color>
+    <color name="nibi_text">#F5F5F7</color>
+</resources>

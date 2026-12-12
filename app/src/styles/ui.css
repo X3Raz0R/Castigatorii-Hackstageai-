@@ -1,0 +1,1416 @@
+/* Styles for the primitives in src/ui. One file so the cascade is easy to reason about. */
+
+/* ───────────────────────── Spinner ───────────────────────── */
+.nb-spinner {
+  display: inline-flex;
+  flex: none;
+  color: inherit;
+}
+
+.nb-spinner__spokes {
+  animation: nb-spin 0.8s steps(8) infinite;
+}
+
+@keyframes nb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────────────────────── Badge ───────────────────────── */
+.nb-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--ember);
+  color: var(--text-on-accent);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* ───────────────────────── Button ───────────────────────── */
+.nb-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: var(--tap);
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease,
+    opacity var(--dur-2) ease;
+  will-change: transform;
+}
+
+.nb-btn--sm {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* Small buttons keep a 44 pt hit area. */
+.nb-btn--sm::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.nb-btn--lg {
+  height: 52px;
+  padding: 0 24px;
+}
+
+.nb-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+.nb-btn__content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  transition: opacity var(--dur-1) ease;
+}
+
+.nb-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nb-btn__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.nb-btn__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nb-btn--sm .nb-btn__icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.nb-btn__busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nb-btn[aria-busy='true'] .nb-btn__content {
+  opacity: 0;
+}
+
+.nb-btn--primary {
+  background: var(--ember);
+  color: var(--text-on-accent);
+}
+
+.nb-btn--primary:active {
+  background: var(--ember-press);
+}
+
+.nb-btn--secondary {
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+.nb-btn--secondary:active {
+  background: var(--fill-1);
+}
+
+.nb-btn--ghost {
+  background: transparent;
+  color: var(--ember);
+}
+
+.nb-btn--ghost:active {
+  background: var(--ember-soft);
+}
+
+.nb-btn--destructive {
+  background: var(--live-soft);
+  color: var(--live);
+}
+
+.nb-btn--destructive:active {
+  background: rgba(255, 59, 48, 0.28);
+}
+
+.nb-btn:disabled:not([aria-busy='true']) {
+  opacity: 0.38;
+}
+
+/* ───────────────────────── IconButton ───────────────────────── */
+.nb-iconbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--text);
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease,
+    opacity var(--dur-2) ease;
+  will-change: transform;
+}
+
+/* Visual sizes under 44 still get a 44 pt target. */
+.nb-iconbtn::after {
+  content: '';
+  position: absolute;
+  inset: 50%;
+  width: max(100%, var(--tap));
+  height: max(100%, var(--tap));
+  transform: translate(-50%, -50%);
+}
+
+.nb-iconbtn--glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-iconbtn--glass:active {
+  background: var(--glass-strong);
+}
+
+.nb-iconbtn--filled {
+  background: var(--fill-2);
+}
+
+.nb-iconbtn--filled:active {
+  background: var(--fill-1);
+}
+
+.nb-iconbtn--plain {
+  background: transparent;
+}
+
+.nb-iconbtn--plain:active {
+  background: var(--fill-3);
+}
+
+.nb-iconbtn--accent {
+  background: var(--ember);
+  color: var(--text-on-accent);
+}
+
+.nb-iconbtn--accent:active {
+  background: var(--ember-press);
+}
+
+.nb-iconbtn--destructive {
+  background: var(--live);
+  color: #fff;
+}
+
+.nb-iconbtn.is-active {
+  background: var(--text);
+  color: #000;
+}
+
+.nb-iconbtn:disabled:not([aria-busy='true']) {
+  opacity: 0.38;
+}
+
+.nb-iconbtn__badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+}
+
+/* ───────────────────────── Avatar ───────────────────────── */
+.nb-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: var(--av);
+  height: var(--av);
+  border-radius: 50%;
+}
+
+.nb-avatar__face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: hsl(var(--av-hue) 46% 20%);
+  color: hsl(var(--av-hue) 92% 80%);
+  /* Inner hairline keeps dark photos from melting into the background. */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.nb-avatar__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nb-avatar__initials {
+  font-size: calc(var(--av) * 0.38);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.nb-avatar--ring {
+  padding: max(2px, calc(var(--av) * 0.05));
+  background: hsl(var(--av-hue) 88% 58%);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-avatar--ring .nb-avatar__face {
+  /* Gap between ring and photo. */
+  border: max(1.5px, calc(var(--av) * 0.035)) solid var(--bg);
+  box-shadow: none;
+}
+
+.nb-avatar.is-stale .nb-avatar__face {
+  filter: grayscale(0.8) brightness(0.72);
+}
+
+.nb-avatar--ring.is-stale {
+  background: var(--fill-1);
+}
+
+.nb-avatar__dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: max(8px, calc(var(--av) * 0.26));
+  height: max(8px, calc(var(--av) * 0.26));
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+}
+
+.nb-avatar__dot--online {
+  background: var(--ok);
+}
+
+.nb-avatar__dot--stale {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+
+/* ───────────────────────── Switch ───────────────────────── */
+.nb-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 51px;
+  height: var(--tap);
+}
+
+.nb-switch__track {
+  display: block;
+  width: 51px;
+  height: 31px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--fill-1);
+  transition: background-color var(--dur-2) ease;
+}
+
+.nb-switch.is-on .nb-switch__track {
+  background: var(--ok);
+}
+
+.nb-switch__thumb {
+  display: block;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.15),
+    0 1px 1px rgba(0, 0, 0, 0.16);
+}
+
+.nb-switch:disabled {
+  opacity: 0.4;
+}
+
+/* ───────────────────────── Segmented ───────────────────────── */
+.nb-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--fill-3);
+}
+
+.nb-seg--block {
+  display: flex;
+  width: 100%;
+}
+
+.nb-seg--glass {
+  background: var(--glass);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-seg__track {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.nb-seg__thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+}
+
+.nb-seg__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: color var(--dur-2) ease;
+}
+
+/* 38 visual, 44 target. */
+.nb-seg__item::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.nb-seg--sm .nb-seg__item {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.nb-seg--sm .nb-seg__item::after {
+  inset: -10px 0;
+}
+
+.nb-seg__item svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.nb-seg__item.is-selected {
+  color: var(--text);
+}
+
+/* ───────────────────────── Chip ───────────────────────── */
+.nb-chip {
+  --tone: var(--text);
+  --tone-soft: var(--fill-3);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--tone-soft);
+  color: var(--tone);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: -0.003em;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease,
+    transform var(--dur-1) ease;
+}
+
+.nb-chip--sm {
+  height: 24px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.nb-chip.glass {
+  background: var(--glass);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-chip--neutral {
+  --tone: var(--text);
+  --tone-soft: var(--fill-3);
+}
+
+.nb-chip--accent {
+  --tone: var(--ember);
+  --tone-soft: var(--ember-soft);
+}
+
+.nb-chip--me {
+  --tone: var(--me);
+  --tone-soft: var(--me-soft);
+}
+
+.nb-chip--live {
+  --tone: var(--live);
+  --tone-soft: var(--live-soft);
+}
+
+.nb-chip--ok {
+  --tone: var(--ok);
+  --tone-soft: var(--ok-soft);
+}
+
+.nb-chip--warn {
+  --tone: var(--warn);
+  --tone-soft: var(--warn-soft);
+}
+
+/* On glass the label stays white; only the dot and icon carry the tone. */
+.nb-chip.glass:not(.is-selected) {
+  color: var(--text);
+}
+
+.nb-chip.glass .nb-chip__icon {
+  color: var(--tone);
+}
+
+.nb-chip.is-selected {
+  background: var(--text);
+  color: #000;
+}
+
+.nb-chip--accent.is-selected {
+  background: var(--ember);
+  color: var(--text-on-accent);
+}
+
+.nb-chip--press::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.nb-chip--press:active {
+  transform: scale(0.96);
+}
+
+.nb-chip__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.nb-chip__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.nb-chip--sm .nb-chip__icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.nb-chip__dot {
+  --dot: var(--tone);
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.nb-chip--neutral .nb-chip__dot {
+  --dot: var(--text-2);
+}
+
+.nb-chip__dot.is-pulsing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--dot);
+  animation: nb-pulse 1.6s var(--ease-out) infinite;
+}
+
+@keyframes nb-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/* ───────────────────────── EmptyState ───────────────────────── */
+.nb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 100%;
+  padding: 48px 32px;
+  text-align: center;
+}
+
+.nb-empty--compact {
+  min-height: 0;
+  padding: 24px 16px;
+}
+
+.nb-empty__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: var(--fill-3);
+  color: var(--text-2);
+}
+
+.nb-empty__icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.nb-empty--error .nb-empty__icon {
+  background: var(--live-soft);
+  color: var(--live);
+}
+
+.nb-empty__title {
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.nb-empty__body {
+  max-width: 300px;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+.nb-empty__action {
+  margin-top: 16px;
+}
+
+/* ───────────────────────── Section ───────────────────────── */
+.nb-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.nb-section + .nb-section {
+  margin-top: 24px;
+}
+
+.nb-section__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  padding: 0 16px 8px;
+}
+
+.nb-section__title {
+  color: var(--text-2);
+}
+
+.nb-section__action {
+  flex: none;
+  color: var(--ember);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.nb-section__body--grouped {
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+}
+
+/* Inset separators between rows, aligned with the row text. */
+.nb-section__body--grouped > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--row-inset, 16px);
+  height: 1px;
+  background: var(--hairline);
+  transform: scaleY(0.75);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+.nb-section__body--grouped > * {
+  position: relative;
+}
+
+.nb-section__foot {
+  padding: 8px 16px 0;
+  color: var(--text-3);
+  text-wrap: pretty;
+}
+
+/* ───────────────────────── ListRow ───────────────────────── */
+.nb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--dur-1) ease;
+}
+
+.nb-row:has(.nb-row__leading) {
+  --row-inset: 68px;
+}
+
+.nb-row--press {
+  cursor: pointer;
+}
+
+.nb-row--press:active {
+  background: var(--fill-3);
+}
+
+.nb-row__leading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  min-height: 36px;
+  color: var(--text-2);
+}
+
+.nb-row__leading > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.nb-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+}
+
+.nb-row__subtitle {
+  color: var(--text-2);
+}
+
+.nb-row__value {
+  flex: 0 1 auto;
+  max-width: 50%;
+  color: var(--text-2);
+  text-align: right;
+}
+
+.nb-row__trailing {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+.nb-row__chevron {
+  flex: none;
+  margin-right: -4px;
+  color: var(--text-3);
+}
+
+.nb-row--accent .nb-row__title {
+  color: var(--ember);
+}
+
+.nb-row--destructive .nb-row__title,
+.nb-row--destructive .nb-row__leading {
+  color: var(--live);
+}
+
+.nb-row.is-disabled,
+.nb-row:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ───────────────────────── TextField ───────────────────────── */
+.nb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nb-field__label {
+  padding: 0 4px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.nb-field__box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 14px;
+  border-radius: var(--r-14);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: box-shadow var(--dur-2) ease;
+}
+
+@supports (corner-shape: squircle) {
+  .nb-field--field .nb-field__box {
+    corner-shape: squircle;
+    border-radius: calc(var(--r-14) * 1.3);
+  }
+}
+
+.nb-field--pill .nb-field__box {
+  min-height: 44px;
+  border-radius: 22px;
+  background: var(--fill-3);
+  box-shadow: none;
+}
+
+.nb-field__box:focus-within {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.32);
+}
+
+.nb-field.is-error .nb-field__box {
+  box-shadow: inset 0 0 0 1.5px var(--live);
+}
+
+.nb-field__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+}
+
+.nb-field__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nb-field__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 11px 0;
+  color: var(--text);
+}
+
+/* The field box draws the focus state. */
+.nb-field__input:focus-visible {
+  outline: none;
+}
+
+textarea.nb-field__input {
+  display: block;
+  resize: none;
+  field-sizing: content;
+  min-height: 44px;
+  scrollbar-width: none;
+}
+
+.nb-field__clear {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--fill-1);
+  color: var(--surface-1);
+}
+
+.nb-field__clear::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+
+.nb-field__trailing {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-right: -8px;
+}
+
+.nb-field__note {
+  padding: 0 4px;
+  color: var(--text-3);
+}
+
+.nb-field.is-error .nb-field__note {
+  color: var(--live);
+}
+
+.nb-field.is-disabled {
+  opacity: 0.5;
+}
+
+/* ───────────────────────── TabBar ───────────────────────── */
+.nb-tabbar {
+  display: block;
+  width: 100%;
+  height: var(--tabbar-height);
+  padding: 5px;
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-3);
+}
+
+.nb-tabbar__track {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+
+.nb-tabbar__thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.nb-tabbar__thumb-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.nb-tabbar__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  transition: color var(--dur-2) ease;
+}
+
+.nb-tabbar__item.is-selected {
+  color: var(--text);
+}
+
+.nb-tabbar__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.nb-tabbar__icon {
+  position: relative;
+  display: flex;
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+
+.nb-tabbar__icon > svg {
+  width: 23px;
+  height: 23px;
+}
+
+.nb-tabbar__item:active .nb-tabbar__icon {
+  transform: scale(0.9);
+}
+
+.nb-tabbar__badge {
+  position: absolute;
+  top: -5px;
+  left: calc(100% - 9px);
+  box-shadow: 0 0 0 2px #17171b;
+}
+
+.nb-tabbar__label {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* ───────────────────────── Toast ───────────────────────── */
+.nb-toasts {
+  position: fixed;
+  top: calc(var(--safe-top) + 8px);
+  right: 0;
+  left: 0;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.nb-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(100%, 420px);
+  min-height: 44px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 22px;
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+  text-align: left;
+  pointer-events: auto;
+}
+
+.nb-toast__icon {
+  flex: none;
+  color: var(--text-2);
+}
+
+.nb-toast--ok .nb-toast__icon {
+  color: var(--ok);
+}
+
+.nb-toast--warn .nb-toast__icon {
+  color: var(--warn);
+}
+
+.nb-toast--error .nb-toast__icon {
+  color: var(--live);
+}
+
+.nb-toast__msg {
+  font-weight: 500;
+  text-wrap: pretty;
+}
+
+/* ───────────────────────── Sheet ───────────────────────── */
+.nb-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  overflow: hidden;
+}
+
+.nb-sheet--passthrough {
+  pointer-events: none;
+}
+
+.nb-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+
+.nb-sheet__panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--safe-top) - 8px);
+  margin: 0 auto;
+  border-radius: var(--r-28) var(--r-28) 0 0;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-sheet),
+    inset 0 1px 0 var(--hairline-strong);
+  pointer-events: auto;
+  will-change: transform;
+  touch-action: pan-y;
+}
+
+@supports (corner-shape: squircle) {
+  .nb-sheet__panel {
+    corner-shape: squircle;
+    border-radius: calc(var(--r-28) * 1.3) calc(var(--r-28) * 1.3) 0 0;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nb-sheet__panel {
+    background: var(--surface-1);
+  }
+}
+
+/* Fills the gap under the panel while it rubber-bands upwards. */
+.nb-sheet__panel::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 64px;
+  background: #121215;
+}
+
+.nb-sheet__panel:focus-visible {
+  outline: none;
+}
+
+.nb-sheet__top {
+  flex: none;
+  /* The whole header is a drag handle. */
+  touch-action: none;
+}
+
+.nb-sheet__handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 22px;
+  cursor: grab;
+}
+
+.nb-sheet__handle span {
+  width: 36px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: rgba(235, 235, 245, 0.3);
+}
+
+.nb-sheet__handle:focus-visible {
+  outline: none;
+}
+
+.nb-sheet__handle:focus-visible span {
+  outline: 2px solid var(--me);
+  outline-offset: 3px;
+}
+
+.nb-sheet__titlebar {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 4px 16px 12px 20px;
+}
+
+.nb-sheet__titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.nb-sheet__close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--fill-2);
+  color: var(--text-2);
+}
+
+.nb-sheet__close::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+.nb-sheet__close:active {
+  background: var(--fill-1);
+}
+
+.nb-sheet__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Below the tallest detent a drag moves the sheet, so content must not scroll. */
+  overflow: hidden;
+}
+
+.nb-sheet__scroll.is-top {
+  overflow-y: auto;
+}
+
+.nb-sheet__inner.is-padded {
+  padding-right: var(--margin);
+  padding-left: var(--margin);
+}
+
+.nb-sheet__inner.has-safe {
+  padding-bottom: max(16px, calc(var(--safe-bottom) + 8px));
+}
+
+.nb-sheet__foot {
+  flex: none;
+  padding-top: 12px;
+  padding-bottom: max(16px, calc(var(--safe-bottom) + 8px));
+}
+
+.nb-sheet__foot.is-padded {
+  padding-right: var(--margin);
+  padding-left: var(--margin);
+}
+
+/* ───────────────────────── Screen ───────────────────────── */
+.nb-screen {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.nb-screen--overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  overflow: hidden;
+  box-shadow: -24px 0 64px rgba(0, 0, 0, 0.5);
+  will-change: transform;
+}
+
+.nb-screen--overlay:focus-visible {
+  outline: none;
+}
+
+/* Inside a shell tab: sits below the floating chrome, runs under the tab bar. */
+.nb-screen--embedded {
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--tabbar-space)) 0;
+  background: transparent;
+}
+
+.nb-screen--embedded .nb-screen__scroll,
+.nb-screen--embedded .nb-screen__fill {
+  padding-bottom: var(--tabbar-space);
+}
+
+.nb-screen--embedded .nb-screen__body.has-safe {
+  padding-bottom: 16px;
+}
+
+.nb-screen--embedded .nb-screen__foot {
+  padding-bottom: calc(var(--tabbar-space) + 4px);
+}
+
+.nb-screen__bar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(44px, auto) minmax(0, 1fr) minmax(44px, auto);
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  min-height: calc(var(--safe-top) + 48px);
+  padding: var(--safe-top) calc(var(--safe-right) + 6px) 0 calc(var(--safe-left) + 6px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-2) ease;
+}
+
+.nb-screen__bar.is-solid {
+  border-bottom-color: var(--hairline);
+}
+
+.nb-screen--immersive .nb-screen__bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding-right: calc(var(--safe-right) + 12px);
+  padding-left: calc(var(--safe-left) + 12px);
+  pointer-events: none;
+}
+
+.nb-screen--immersive .nb-screen__bar > * {
+  pointer-events: auto;
+}
+
+.nb-screen--immersive {
+  background: #000;
+}
+
+.nb-screen__side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nb-screen__side--right {
+  justify-content: flex-end;
+  padding-right: 6px;
+}
+
+.nb-screen__center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.nb-screen__compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  transition:
+    opacity var(--dur-2) ease,
+    transform var(--dur-2) var(--ease-out);
+}
+
+.nb-screen__compact.is-hidden {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.nb-screen__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.nb-screen__fill {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.nb-screen__fill.is-padded {
+  padding-right: calc(var(--safe-right) + var(--margin));
+  padding-left: calc(var(--safe-left) + var(--margin));
+}
+
+.nb-screen__large {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px calc(var(--safe-right) + var(--margin)) 12px calc(var(--safe-left) + var(--margin));
+}
+
+.nb-screen__large-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.nb-screen__large-text h1 {
+  text-wrap: balance;
+}
+
+.nb-screen__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+.nb-screen__inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 calc(var(--safe-right) + var(--margin)) 8px calc(var(--safe-left) + var(--margin));
+}
+
+.nb-screen__body.is-padded {
+  padding-right: calc(var(--safe-right) + var(--margin));
+  padding-left: calc(var(--safe-left) + var(--margin));
+}
+
+.nb-screen__body.has-safe {
+  padding-bottom: max(24px, calc(var(--safe-bottom) + 16px));
+}
+
+.nb-screen__foot {
+  flex: none;
+  padding-top: 8px;
+  padding-bottom: max(12px, calc(var(--safe-bottom) + 8px));
+  border-top: 1px solid var(--hairline);
+  background: var(--bg);
+}
+
+.nb-screen__foot.is-padded {
+  padding-right: calc(var(--safe-right) + var(--margin));
+  padding-left: calc(var(--safe-left) + var(--margin));
+}
+
+/* Sheet footer rides above the fold at lower detents (see Sheet.tsx), so it needs its own backing. */
+.nb-sheet__foot {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(to bottom, rgba(18, 18, 21, 0) 0, #121215 12px);
+}

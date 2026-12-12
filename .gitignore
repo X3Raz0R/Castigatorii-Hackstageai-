@@ -1,0 +1,31 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+*.log
+
+# Editor and OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+
+# Android build output
+app/android/.gradle
+app/android/build
+app/android/app/build
+app/android/local.properties
+app/android/app/src/main/assets/public
+app/android/capacitor-cordova-android-plugins
+
+# Licensed audio previews are fetched by app/scripts/fetch-snippets.mjs, never committed
+app/public/snippets/*.ogg
+app/public/snippets/*.mp3
+app/public/snippets/*.m4a
+
+# Rendered video output
+video/out

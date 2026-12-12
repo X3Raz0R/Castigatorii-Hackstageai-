@@ -1,0 +1,343 @@
+/* App shell: tab host, floating chrome, splash, settings. */
+
+.nb-app {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ── tabs: all four stay mounted; inactive ones are hidden, never unmounted ── */
+.nb-tab {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-base);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-2) ease,
+    visibility 0s linear var(--dur-2);
+}
+
+.nb-tab.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--dur-2) ease;
+}
+
+/* Non-map tabs live between the floating chrome row and the tab bar. */
+.nb-tab__inset {
+  position: absolute;
+  top: var(--chrome-top);
+  right: 0;
+  bottom: var(--tabbar-space);
+  left: 0;
+}
+
+/* ── floating chrome ── */
+.nb-chrome {
+  position: absolute;
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--safe-right) + var(--margin));
+  left: calc(var(--safe-left) + var(--margin));
+  z-index: var(--z-chrome);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--chrome-row);
+  pointer-events: none;
+}
+
+.nb-chrome > * {
+  pointer-events: auto;
+}
+
+.nb-chrome__me {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  box-shadow: var(--shadow-2);
+}
+
+.nb-linkchip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  transition: transform var(--dur-1) ease;
+}
+
+/* 36 visual, 44 target. */
+.nb-linkchip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.nb-linkchip:active {
+  transform: scale(0.96);
+}
+
+.nb-linkchip__dot {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.nb-linkchip--weak .nb-linkchip__dot {
+  background: var(--warn);
+}
+
+.nb-linkchip--weak .nb-linkchip__dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--warn);
+  animation: nb-pulse 1.6s var(--ease-out) infinite;
+}
+
+.nb-linkchip--offline .nb-linkchip__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+}
+
+.nb-linkchip__icon {
+  flex: none;
+  color: var(--text-2);
+}
+
+.nb-linkchip__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--hairline-strong);
+}
+
+.nb-linkchip__bytes {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* ── tab bar dock ── */
+.nb-dock {
+  position: absolute;
+  right: calc(var(--safe-right) + var(--margin));
+  bottom: calc(var(--safe-bottom) + 12px);
+  left: calc(var(--safe-left) + var(--margin));
+  z-index: var(--z-tabbar);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) ease;
+}
+
+.nb-dock > * {
+  max-width: 400px;
+  pointer-events: auto;
+}
+
+/* The keyboard is up: the bar would float over it and eat half the remaining screen. */
+.nb-dock.is-hidden {
+  opacity: 0;
+  transform: translateY(24px);
+  visibility: hidden;
+}
+
+/* ── splash ── */
+.nb-splash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-splash);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.nb-splash__mark {
+  animation: nb-rise var(--dur-4) var(--ease-out) both;
+}
+
+.nb-splash__busy {
+  color: var(--text-3);
+  animation: nb-fade var(--dur-3) ease 400ms both;
+}
+
+.nb-logo-ping {
+  animation: nb-ping 1.8s var(--ease-out) infinite;
+}
+
+@keyframes nb-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes nb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nb-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.nb-app-enter {
+  animation: nb-fade var(--dur-3) ease both;
+}
+
+/* ── settings ── */
+.nb-settings {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+.nb-settings__profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0 24px;
+  text-align: center;
+}
+
+.nb-settings__name {
+  max-width: 100%;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.nb-settings__ids {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.nb-settings__id {
+  letter-spacing: 0.04em;
+}
+
+.nb-usage {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 14px;
+}
+
+.nb-usage__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nb-usage__total {
+  margin: 6px 0 10px;
+  font-size: 34px;
+  line-height: 40px;
+  color: var(--text);
+}
+
+.nb-usage__split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.nb-usage__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+}
+
+.nb-usage__stat .t-num {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nb-usage__since {
+  margin-left: auto;
+}
+
+.nb-usage__hint {
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+
+.nb-settings__simulate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 14px;
+}
+
+.nb-settings__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.nb-settings__confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.nb-settings__confirm-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.nb-settings__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 0 8px;
+  color: var(--text-2);
+}

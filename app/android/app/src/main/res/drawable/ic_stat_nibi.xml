@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Status-bar icon for the location-sharing notification. Android only uses the
+  alpha channel, so it must be a flat white shape on transparent.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.44"
+        android:scaleY="0.44"
+        android:translateX="-3.14"
+        android:translateY="-1.24">
+        <path
+            android:pathData="M17,49V35a12,12 0,0 1,24 0v14"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M41,17a5,5 0,1 0,10 0a5,5 0,1 0,-10 0"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M37,17a9,9 0,1 0,18 0a9,9 0,1 0,-18 0"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeAlpha="0.6" />
+    </group>
+</vector>

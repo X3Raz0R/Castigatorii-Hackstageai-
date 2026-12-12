@@ -1,0 +1,18 @@
+<!--
+  Adaptive-icon foreground (108 × 108 dp canvas, transparent). The glyph sits
+  inside the 66 dp safe circle so no launcher mask clips it. The background
+  layer is the flat colour #050507.
+
+  Android reads the hand-converted vector drawables, not this file:
+    android/app/src/main/res/drawable/ic_launcher_foreground.xml   (this artwork)
+    android/app/src/main/res/drawable/ic_launcher_monochrome.xml   (themed icon)
+    android/app/src/main/res/drawable/ic_stat_nibi.xml             (notification)
+  Keep the transform and paths in step when the mark changes.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432" fill="none">
+  <g transform="translate(17.88 22.4) scale(1.05)">
+    <path d="M17 49V35a12 12 0 0 1 24 0v14" stroke="#F5F5F7" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="46" cy="17" r="5" fill="#FF5A2A"/>
+    <circle cx="46" cy="17" r="9" stroke="#FF5A2A" stroke-width="1.6" opacity=".45"/>
+  </g>
+</svg>

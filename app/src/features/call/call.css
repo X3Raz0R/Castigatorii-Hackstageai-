@@ -1,0 +1,428 @@
+/* Calls: banner + pill (CallHost) and the call screen. Tokens only — see styles/tokens.css. */
+
+/* ───────────────────────── banner and pill ───────────────────────── */
+
+.nb-callchrome {
+  position: fixed;
+  z-index: var(--z-banner);
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  left: calc(var(--safe-left) + 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.nb-callchrome > * {
+  pointer-events: auto;
+}
+
+.nb-callbanner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
+  /* Sits over the map, video or a chat: needs more body than plain glass. */
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-3);
+}
+
+.nb-callbanner__who {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  min-height: 52px;
+  padding: 2px var(--s-1);
+  color: var(--text);
+  text-align: left;
+  border-radius: var(--r-20);
+  transition: background-color var(--dur-1) ease;
+}
+
+.nb-callbanner__who:active {
+  background: var(--fill-3);
+}
+
+.nb-callbanner__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nb-callbanner__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.nb-callbanner__actions {
+  display: flex;
+  flex: none;
+  gap: var(--s-3);
+}
+
+/* The one green button in the app: answering a call. */
+.nb-iconbtn.nb-call__accept {
+  color: #fff;
+  background: var(--ok);
+}
+
+.nb-iconbtn.nb-call__accept:active {
+  background: #28b84c;
+}
+
+.nb-callpill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 36px;
+  /* Lines up with the 44 pt chrome row (avatar button, link chip). */
+  margin-top: 4px;
+  padding: 0 14px 0 12px;
+  color: var(--text);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+}
+
+/* 44 pt target around the 36 pt pill. */
+.nb-callpill::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.nb-callpill__dot {
+  width: 8px;
+  height: 8px;
+  background: var(--warn);
+  border-radius: var(--r-pill);
+  animation: nb-call-blink 1.6s var(--ease-in-out) infinite;
+}
+
+.nb-callpill__dot[data-live='true'] {
+  background: var(--ok);
+}
+
+/* ─────────────────────────── call screen ─────────────────────────── */
+
+/* The screen draws its own floating controls; the stock bar would only eat taps. */
+.nb-call .nb-screen__bar {
+  display: none;
+}
+
+.nb-call__stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  isolation: isolate;
+}
+
+/* The only colour on the screen comes from the person: their hue, softly, behind the avatar. */
+.nb-call__glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(62% 40% at 50% 38%, hsl(var(--call-hue, 20) 80% 56% / 0.2), transparent 72%);
+  pointer-events: none;
+  transition: opacity var(--dur-4) var(--ease-out);
+}
+
+.nb-call__stage[data-video='true'] .nb-call__glow {
+  opacity: 0;
+}
+
+.nb-rtc-tile.nb-call__remote {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.nb-call__who {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: calc(var(--safe-top) + 72px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 216px)
+    calc(var(--safe-left) + 24px);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+
+.nb-call__who[data-hidden='true'] {
+  opacity: 0;
+}
+
+.nb-call__who > h1,
+.nb-call__who > p {
+  max-width: 100%;
+  text-wrap: balance;
+}
+
+.nb-call__avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--s-5);
+  border-radius: 50%;
+}
+
+/* Speaking ring. */
+.nb-call__avatar::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 3px solid var(--ok);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.95);
+  transition:
+    opacity var(--dur-2) ease,
+    transform var(--dur-3) var(--ease-spring);
+}
+
+.nb-call__avatar[data-speaking='true']::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Ringing: two rings travelling outwards. */
+.nb-call__pulse {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid hsl(var(--call-hue, 20) 88% 64% / 0.55);
+  border-radius: 50%;
+  opacity: 0;
+  animation: nb-call-pulse 2.4s var(--ease-out) infinite;
+}
+
+.nb-call__pulse + .nb-call__pulse {
+  animation-delay: 1.2s;
+}
+
+.nb-call__timer {
+  font-family: var(--font-brand);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* ── top row ── */
+
+.nb-call__top {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--safe-right) + 12px);
+  left: calc(var(--safe-left) + 12px);
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--tap);
+}
+
+.nb-call__top-end {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.nb-call__title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px var(--s-4);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-call__title > * {
+  max-width: 100%;
+}
+
+/* ── local picture-in-picture ── */
+
+.nb-call__pip-bounds {
+  position: absolute;
+  z-index: 3;
+  inset: calc(var(--safe-top) + 64px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 120px)
+    calc(var(--safe-left) + 12px);
+  pointer-events: none;
+}
+
+.nb-call__pip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 104px;
+  height: 148px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--shadow-3);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nb-call__pip:active {
+  cursor: grabbing;
+}
+
+.nb-call__pip-badge {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: var(--scrim);
+}
+
+/* ── bottom: notices, then the controls ── */
+
+.nb-call__dock {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 24px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 calc(var(--safe-right) + var(--margin)) 0 calc(var(--safe-left) + var(--margin));
+  pointer-events: none;
+}
+
+.nb-call__dock > * {
+  pointer-events: auto;
+}
+
+.nb-call__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  max-width: 420px;
+  padding: var(--s-3);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-call__notice-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text-2);
+  background: var(--fill-3);
+  border-radius: var(--r-pill);
+}
+
+.nb-call__notice[data-tone='warn'] .nb-call__notice-icon {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.nb-call__notice[data-tone='error'] .nb-call__notice-icon {
+  color: var(--live);
+  background: var(--live-soft);
+}
+
+.nb-call__notice-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.nb-call__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+}
+
+.nb-call__answer {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 300px;
+  padding: 0 var(--s-2);
+}
+
+.nb-call__answer-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--text-2);
+}
+
+@keyframes nb-call-pulse {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes nb-call-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-call__pulse {
+    display: none;
+  }
+}
+
+/*
+ * During a call the pill takes the link chip's slot at the right of the chrome
+ * row instead of sitting centred on top of it (they overlapped on 360-412 dp
+ * phones). The pill is portalled to <body>, hence `body:has`.
+ */
+.nb-callchrome:has(> .nb-callpill) {
+  right: calc(var(--safe-right) + var(--margin));
+  align-items: flex-end;
+}
+
+body:has(.nb-callpill) .nb-linkchip {
+  opacity: 0;
+  pointer-events: none;
+}

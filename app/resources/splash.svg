@@ -1,0 +1,13 @@
+<!--
+  Launch screen reference (portrait). Android draws it natively from the theme
+  (AppTheme.NoActionBarLaunch in res/values/styles.xml): background #050507 with
+  the adaptive-icon foreground centred. No bitmap is shipped.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 780" width="1080" height="2340" fill="none">
+  <rect width="360" height="780" fill="#050507"/>
+  <g transform="translate(126 336) scale(1.6875)">
+    <path d="M17 49V35a12 12 0 0 1 24 0v14" stroke="#F5F5F7" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="46" cy="17" r="5" fill="#FF5A2A"/>
+    <circle cx="46" cy="17" r="9" stroke="#FF5A2A" stroke-width="1.6" opacity=".45"/>
+  </g>
+</svg>

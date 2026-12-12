@@ -1,0 +1,51 @@
+const en = {
+  live: 'Live',
+  connecting: 'Connecting…',
+  reconnecting: 'Reconnecting…',
+  offline: 'No connection',
+  offlineHint: 'The live view resumes by itself when the signal is back.',
+  waiting: 'No signal from this camera yet',
+  waitingHint: 'It shows up here the moment it goes live.',
+  paused: 'Video paused to save data',
+  pausedAction: 'Tap to load anyway',
+  notConfigured: 'Live video is off',
+  notConfiguredHint: 'Live video needs LiveKit keys in .env.local. Everything else works without them.',
+  error: 'Could not load the live view',
+  errorTaken: 'This view is open on another screen',
+  retry: 'Try again',
+  tapToPlay: 'Tap to play',
+  quality: {
+    excellent: 'Connection: excellent',
+    good: 'Connection: good',
+    poor: 'Connection: poor',
+    lost: 'Connection: lost',
+    unknown: 'Connection: measuring',
+  },
+};
+
+const ro: typeof en = {
+  live: 'Live',
+  connecting: 'Se conectează…',
+  reconnecting: 'Se reconectează…',
+  offline: 'Fără conexiune',
+  offlineHint: 'Imaginea live revine singură când apare semnalul.',
+  waiting: 'Încă nu e semnal de la această cameră',
+  waitingHint: 'Apare aici imediat ce intră în direct.',
+  paused: 'Video oprit ca să economisim date',
+  pausedAction: 'Atinge ca să-l încarci oricum',
+  notConfigured: 'Video live este oprit',
+  notConfiguredHint: 'Video live are nevoie de cheile LiveKit în .env.local. Restul merge și fără ele.',
+  error: 'Nu am putut încărca imaginea live',
+  errorTaken: 'Imaginea e deschisă pe alt ecran',
+  retry: 'Încearcă din nou',
+  tapToPlay: 'Atinge pentru redare',
+  quality: {
+    excellent: 'Conexiune: excelentă',
+    good: 'Conexiune: bună',
+    poor: 'Conexiune: slabă',
+    lost: 'Conexiune: pierdută',
+    unknown: 'Conexiune: se măsoară',
+  },
+};
+
+export const strings = { en, ro };
