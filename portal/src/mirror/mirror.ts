@@ -797,10 +797,13 @@ export class Mirror implements World {
     const h = p.hands[side];
     const key = `${c.item}${p.slot}${side}`;
     let held = this.held.get(key);
-    if (!h.up && !held) return;
-    const item = this.itemFor(c.item, key);
     // Never too small to read from the back of the room.
     const size0 = Math.max(0.4, Math.min(0.82, Math.hypot(...p.side) * 2 * 0.98));
+    // Two hands together hold one product, not two grown into each other.
+    const [one, two] = p.hands;
+    const up = h.up && !(side === 1 && one.up && Math.hypot(one.x - two.x, one.y - two.y) < size0 * (held ? 0.6 : 0.8));
+    if (!up && !held) return;
+    const item = this.itemFor(c.item, key);
     const tint = new Color(c.accent);
     const r = (): number => Math.random() - 0.5;
     const lean = Math.max(-0.4, Math.min(0.4, h.lean * 0.55));
@@ -823,7 +826,7 @@ export class Mirror implements World {
       }
     }
     held.since += dt;
-    held.up = h.up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
+    held.up = up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
     if (held.up <= 0) {
       this.held.delete(key);
       return;
@@ -832,7 +835,8 @@ export class Mirror implements World {
     // Grows with a little overshoot.
     const grown = Math.max(0.001, 1 + 3 * (held.up - 1) ** 3 + 2 * (held.up - 1) ** 2);
     const size = size0 * grown;
-    const z = 4;
+    // Each at its own depth, so products of neighbours pass in front of each other.
+    const z = 4 - (p.slot * 2 + side) * 0.1;
     const k = 1 - z / DISTANCE;
     item.position.set(x * k, y * k, z);
     item.rotation.set(0.1, Math.sin(this.t * 1.1 + side) * 0.3 + (1 - held.up) ** 2 * 7, -lean);
@@ -841,7 +845,7 @@ export class Mirror implements World {
     const slot = p.slot * 2 + side;
     (u.grips.value as Vector4[])[slot].set(h.x, h.y, size0, Math.min(1, held.up * 1.5) * Math.min(1, Math.max(0, 1.6 - Math.hypot(x - h.x, y - h.y) / size0 / 0.5)));
     (u.bursts.value as number[])[slot] = held.since;
-    if (!h.up || held.up < 1 || dt === 0) return;
+    if (!up || held.up < 1 || dt === 0) return;
     const mouth = (item.userData.mouth as number) * size;
     const mx = x + Math.sin(lean) * mouth;
     const my = y + Math.cos(lean) * mouth;

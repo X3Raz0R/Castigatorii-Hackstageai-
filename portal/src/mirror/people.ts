@@ -346,8 +346,13 @@ export class People {
     const width = clamp(long * 0.5, seen, Math.max(seen, s.r * 2.4));
     const k = clamp(long, width * 1.05, width * 1.9) / long;
     [dx, dy] = dy > -width * 0.5 ? [0, -width * 1.35] : [dx * k, dy * k];
-    // From the side the shoulder line shrinks, the shirt does not.
-    const [sx, sy] = [((rx - lx) * width) / seen / 2, ((ry - ly) * width) / seen / 2];
+    // From the side the shoulder line shrinks, the shirt does not. What is left of the
+    // line then points anywhere, so the shirt hangs square to the back instead.
+    const trust = clamp((seen / width - 0.45) / 0.4, 0, 1);
+    const back = Math.hypot(dx, dy);
+    const [ax, ay] = [((rx - lx) / seen) * trust - (dy / back) * (1 - trust), ((ry - ly) / seen) * trust + (dx / back) * (1 - trust)];
+    const line = Math.hypot(ax, ay) || 1;
+    const [sx, sy] = [(ax / line) * (width / 2), (ay / line) * (width / 2)];
     feed('lx', mx - sx, dt);
     feed('ly', my - sy, dt);
     feed('rx', mx + sx, dt);
