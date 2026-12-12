@@ -94,7 +94,7 @@ export function asAnchor(v: unknown): PortalAnchor | null {
 
 function asNow(v: unknown): PortalNow | null {
   if (!isObj(v)) return null;
-  const mode = (['throw', 'moment', 'golf'] as const).find((m) => m === v.mode);
+  const mode = (['throw', 'moment', 'golf', 'mirror'] as const).find((m) => m === v.mode);
   return mode ? { mode, author: typeof v.author === 'string' ? v.author.slice(0, 24) : null, showing: v.showing === true } : null;
 }
 

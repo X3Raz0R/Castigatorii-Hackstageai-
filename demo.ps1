@@ -10,7 +10,8 @@ $scrcpy = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter '
 if (-not $scrcpy) { Write-Host 'Lipseste scrcpy: winget install Genymobile.scrcpy'; exit 1 }
 $env:ADB = $adb   # one adb for both, or they keep killing each other's server
 
-function Test-Portal { try { (Invoke-RestMethod 'http://localhost:5180/health' -TimeoutSec 2).ok } catch { $false } }
+# 127.0.0.1, not localhost: Windows tries IPv6 first and loses 2 s there.
+function Test-Portal { try { (Invoke-RestMethod 'http://127.0.0.1:5180/health' -TimeoutSec 5).ok } catch { $false } }
 if (-not (Test-Portal)) {
   Write-Host 'Pornesc portalul...'
   Start-Process cmd -ArgumentList '/k', 'npm run demo' -WorkingDirectory "$PSScriptRoot\portal" -WindowStyle Minimized
@@ -31,7 +32,7 @@ $b = $screens[[Math]::Min($Screen, $screens.Count) - 1].Bounds
 $browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 Start-Process $browser -ArgumentList '--kiosk', 'http://localhost:5180/?mirror=1', "--window-position=$($b.X),$($b.Y)", '--no-first-run',
-  '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', "--user-data-dir=`"$env:TEMP\nibi-portal`""
+  '--no-default-browser-check', '--disable-features=Translate', '--autoplay-policy=no-user-gesture-required', "--user-data-dir=`"$env:TEMP\nibi-portal`""
 Start-Sleep 3
 
 $usb = & $adb devices | Select-String '^\S+\s+device$' | Where-Object { $_ -notmatch ':5555' }
@@ -46,4 +47,8 @@ if ($Wireless) { $options += '--tcpip' }
 elseif ($usb) { $options += '--select-usb' }
 else { Write-Host 'Nu vad telefonul. Baga cablul si deblocheaza-l.'; exit 1 }
 Write-Host 'Gata. Ca sa inchizi: Alt+F4 pe portal, apoi Ctrl+C aici.'
-& $scrcpy @options
+$phone = Start-Process $scrcpy -ArgumentList $options -PassThru -NoNewWindow
+Start-Sleep 4
+# The portal in front again, or the Windows taskbar stays on top of it. The phone is always on top anyway.
+[void](New-Object -ComObject WScript.Shell).AppActivate('Nibi Portal')
+$phone.WaitForExit()

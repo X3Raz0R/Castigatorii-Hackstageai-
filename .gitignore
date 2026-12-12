@@ -31,3 +31,6 @@ docs/nibiru/photos-src/
 app/public/samples/nibiru/
 
 portal/public/samples/nibiru-*
+
+# Body tracking models: portal/scripts/models.mjs fetches them
+portal/public/mp/

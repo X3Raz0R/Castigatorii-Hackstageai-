@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro">
+<html lang="ro" translate="no">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,7 +10,23 @@
   <body>
     <canvas id="stage"></canvas>
     <i id="phone"></i>
+    <canvas id="real"></canvas>
     <p id="label" aria-live="polite"></p>
+    <p id="sells"></p>
+    <p id="notice"></p>
+    <p class="tag" id="tag-real">Real</p>
+    <p class="tag" id="tag-changed">Schimbat</p>
+    <section id="numbers">
+      <h2>Raport pentru sponsor</h2>
+      <dl></dl>
+      <p>Doar cifre. Nicio imagine nu se salvează.</p>
+    </section>
+    <form id="brand" hidden>
+      <label>Numele brandului<input name="name" maxlength="24" autocomplete="off" spellcheck="false" value="Brandul tău" /></label>
+      <label>Culoare<input name="color" type="color" value="#6a3dff" /></label>
+      <label>Logo<input name="logo" type="file" accept="image/*" /></label>
+      <button>Gata</button>
+    </form>
     <aside id="leave">
       <div id="qr"></div>
       <p>Lasă o poză aici</p>
@@ -20,6 +36,12 @@
       <div><dt>1</dt><dd>Aruncă</dd></div>
       <div><dt>2</dt><dd>Create your moment</dd></div>
       <div><dt>3</dt><dd>Golf</dd></div>
+      <div><dt>4</dt><dd>Oglinda</dd></div>
+      <div class="only-glass"><dt>←→</dt><dd>Alt brand</dd></div>
+      <div class="only-glass"><dt>S</dt><dd>Real și schimbat</dd></div>
+      <div class="only-glass"><dt>B</dt><dd>Brandul tău</dd></div>
+      <div class="only-glass"><dt>N</dt><dd>Raport sponsor</dd></div>
+      <div class="only-glass"><dt>K</dt><dd>Altă cameră</dd></div>
       <div><dt>W</dt><dd>Schimbă lumea</dd></div>
       <div><dt>X</dt><dd>Scoate poza</dd></div>
       <div><dt>F</dt><dd>Ecran complet</dd></div>

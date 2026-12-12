@@ -6,6 +6,9 @@ import type { PortalNow, ServerMsg, Shot } from '../../shared/v2.ts';
 import { Golf } from './golf/golf.ts';
 import { RELAY_URL, connect } from './link.ts';
 import { Live } from './live.ts';
+import { custom } from './mirror/campaigns.ts';
+import type { CameraState } from './mirror/camera.ts';
+import { Mirror } from './mirror/mirror.ts';
 import { Mosaic } from './mosaic/mosaic.ts';
 import { getPhoto, initPhotos } from './photos.ts';
 import type { Photo } from './photos.ts';
@@ -17,7 +20,7 @@ import { Throws } from './throws.ts';
 import { Planet } from './worlds/planet.ts';
 import { Tokyo } from './worlds/tokyo.ts';
 
-type Mode = 'throw' | 'moment' | 'golf';
+type Mode = PortalNow['mode'];
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const gateId = DEMO_GATE_ID;
@@ -56,6 +59,8 @@ const golf = new Golf({
   celebrate: () => stage.impact(0, 0.2, 0.5),
 });
 
+const glass = new Mirror({ tokyo: places[0].world, planet: places[1].world });
+
 let mode: Mode = 'throw';
 let golfLabel = 'Golf';
 let showing: Photo | null = null;
@@ -68,7 +73,7 @@ let labelText = '';
 let labelTimer: ReturnType<typeof setTimeout> | undefined;
 
 function refreshLabel(): void {
-  const idle = mode === 'throw' ? places[placeIndex].name : mode === 'moment' ? 'Create your moment' : golfLabel;
+  const idle = { throw: places[placeIndex].name, moment: 'Create your moment', golf: golfLabel, mirror: glass.campaign.title }[mode];
   const text = showing ? showing.author || 'Cineva' : idle;
   if (text === labelText) return;
   labelText = text;
@@ -91,11 +96,123 @@ function tellNow(force = false): void {
   link.send({ t: 'portal.now', gateId, now });
 }
 
+// ── the mirror: camera, sponsors, real beside changed ──
+
+type Compare = 'off' | 'split' | 'two';
+let compare: Compare = 'off';
+let dragged: number | null = null;
+const realCanvas = $<HTMLCanvasElement>('real');
+const realInk = realCanvas.getContext('2d')!;
+
+const CAMERA_WORDS: Partial<Record<CameraState, string>> = {
+  starting: 'Pornesc camera',
+  refused: 'Dă voie camerei în Chrome, apoi apasă 4',
+  missing: 'Nu găsesc camera. Conecteaz-o și apasă 4',
+  broken: 'Lipsesc modelele: npm run models',
+};
+
+function refreshMirror(): void {
+  const on = mode === 'mirror';
+  if (compare === 'two' && mirror) compare = 'split'; // no room beside the phone
+  document.body.classList.toggle('glass', on);
+  document.body.classList.toggle('two', on && compare === 'two');
+  document.body.classList.toggle('split', on && compare === 'split');
+  stage.pair = on && compare === 'two';
+  const { r, left } = stage.twin;
+  document.documentElement.style.setProperty('--twin-r', `${r}px`);
+  document.documentElement.style.setProperty('--twin-left', `${left}px`);
+  glass.split = null;
+  dragged = null;
+  $('sells').textContent = on ? glass.campaign.sells : '';
+  $('notice').textContent = (on && CAMERA_WORDS[glass.cam.state]) || '';
+  refreshLabel();
+}
+glass.cam.onState = () => refreshMirror();
+Object.assign(window, { nibiMirror: glass }); // for a look from the console
+glass.onFrame = (frame) => {
+  if (compare !== 'two') return;
+  realCanvas.width = realCanvas.height = frame.width;
+  realInk.setTransform(-1, 0, 0, 1, frame.width, 0);
+  realInk.drawImage(frame, 0, 0);
+};
+
+function refreshNumbers(): void {
+  if (mode !== 'mirror') return;
+  const { people, seconds, raised } = glass.tally;
+  const time = seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+  const rows = [
+    ['Acum în față', String(glass.present)],
+    ['Au venit', String(people)],
+    ['Timp cu brandul', time],
+    ...(glass.campaign.item === 'none' ? [] : [['Mâini ridicate', String(raised)]]),
+  ];
+  $('numbers').querySelector('dl')!.replaceChildren(
+    ...rows.flatMap(([k, v]) => {
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = k;
+      dd.textContent = v;
+      return [dt, dd];
+    }),
+  );
+}
+setInterval(refreshNumbers, 500);
+
+const brand = $<HTMLFormElement>('brand');
+function showBrand(on: boolean): void {
+  brand.hidden = !on;
+  if (on) brand.querySelector<HTMLInputElement>('[name=name]')!.select();
+  else (document.activeElement as HTMLElement | null)?.blur();
+}
+brand.addEventListener('input', () => {
+  const data = new FormData(brand);
+  custom.name = String(data.get('name')).trim().slice(0, 24) || 'Brandul tău';
+  custom.color = String(data.get('color'));
+  const file = data.get('logo');
+  const draw = (): void => {
+    glass.rebrand();
+    if (glass.campaign.id !== 'brand') glass.pick('brand');
+    refreshMirror();
+  };
+  if (file instanceof File && file.size > 0) {
+    void createImageBitmap(file).then((b) => {
+      custom.logo = b;
+      draw();
+    }, draw);
+  } else {
+    custom.logo = null;
+    draw();
+  }
+});
+brand.addEventListener('submit', (e) => {
+  e.preventDefault();
+  showBrand(false);
+});
+
+function mirrorKey(key: string): boolean {
+  if (mode !== 'mirror') return false;
+  if (key === 'arrowright' || key === 'arrowleft') glass.choose(key === 'arrowright' ? 1 : -1);
+  else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
+  else if (key === 'n') document.body.classList.toggle('numbers');
+  else if (key === 'k') void glass.cam.next();
+  else if (key === 'b') {
+    glass.pick('brand');
+    showBrand(true);
+  } else return false;
+  refreshMirror();
+  return true;
+}
+
 function setMode(next: Mode, instant = false): void {
   mode = next;
+  // The camera works only while the mirror is up.
+  if (next === 'mirror') void glass.cam.start();
+  else glass.cam.stop();
+  showBrand(false);
+  refreshMirror();
   throws.release();
   tellNow();
-  stage.show(next === 'throw' ? places[placeIndex].world : next === 'moment' ? mosaic : golf, instant);
+  stage.show({ throw: places[placeIndex].world, moment: mosaic, golf, mirror: glass }[next], instant);
   refreshLabel();
 }
 
@@ -177,7 +294,7 @@ const throws = new Throws(stage, {
     mosaic.setPhotos(wall, mode !== 'moment');
   },
   // Alone in the ring it stays a minute; elsewhere the game or the mosaic goes on.
-  holdSeconds: () => (mode === 'throw' ? 60 : mode === 'golf' ? 3 : 6),
+  holdSeconds: () => (mode === 'throw' ? 60 : mode === 'moment' ? 6 : 3),
 });
 
 // ── relay ──
@@ -276,11 +393,19 @@ wake();
 addEventListener('keydown', (e) => {
   unlockSound();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!brand.hidden) {
+    if (e.key === 'Escape') showBrand(false);
+    return;
+  }
   if (golfKey(e)) {
     e.preventDefault();
     return;
   }
   if (e.repeat) return;
+  if (mirrorKey(e.key.toLowerCase())) {
+    e.preventDefault();
+    return;
+  }
   switch (e.key.toLowerCase()) {
     case '1':
       setMode('throw');
@@ -290,6 +415,9 @@ addEventListener('keydown', (e) => {
       break;
     case '3':
       setMode('golf');
+      break;
+    case '4':
+      setMode('mirror');
       break;
     case 'w':
       placeIndex = (placeIndex + 1) % places.length;
@@ -304,6 +432,7 @@ addEventListener('keydown', (e) => {
       break;
     case 'm':
       setMirror(!mirror);
+      refreshMirror();
       break;
     case 'h':
       helpOff = !helpOff;
@@ -322,6 +451,13 @@ addEventListener('keyup', (e) => {
   keyYaw = 0;
 });
 addEventListener('pointerdown', unlockSound);
+addEventListener('resize', () => refreshMirror());
+// The split follows a finger or the mouse; left alone it sways by itself.
+addEventListener('pointermove', (e) => {
+  if (mode !== 'mirror' || compare !== 'split' || !(e.buttons & 1)) return;
+  const { x, r } = stage.opening;
+  dragged = Math.max(-1, Math.min(1, (e.clientX * stage.renderer.getPixelRatio() - x) / r));
+});
 addEventListener('pointermove', (e) => {
   if (!helpOff && Math.hypot(e.movementX, e.movementY) > 2) wake();
 });
@@ -347,6 +483,7 @@ function draw(): void {
   time += dt;
   throws.update(dt);
   if (mode !== 'golf' && golf.playing) golf.play(dt);
+  if (mode === 'mirror' && compare === 'split') glass.split = dragged ?? Math.sin(time * 0.55) * 0.55;
   stage.render(dt);
   live.film(stage.renderer.domElement, stage.opening);
 }
@@ -378,7 +515,8 @@ ticker.onmessage = () => {
 
 setMode('throw', true);
 // Compile every world now, not in front of people.
-for (const w of [places[1].world, golf]) stage.warm(w);
+for (const w of [places[1].world, golf, glass]) stage.warm(w);
+glass.cam.warm();
 void loadSamples().then((s) => {
   mosaic.setSamples(s);
   stage.warm(mosaic);

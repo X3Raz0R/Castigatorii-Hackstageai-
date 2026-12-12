@@ -83,7 +83,7 @@ export interface PortalAnchor {
 
 /** What the portal's screen shows, in words; the picture travels as binary frames. */
 export interface PortalNow {
-  mode: 'throw' | 'moment' | 'golf';
+  mode: 'throw' | 'moment' | 'golf' | 'mirror';
   /** Author of the photo on screen, or of the last one thrown. Null: nothing yet. */
   author: string | null;
   /** A photo fills the ring right now. */

@@ -202,3 +202,229 @@ body.quiet #phone,
 body.nohelp #phone {
   opacity: 0;
 }
+
+/* ── the mirror: a sponsor's line, the report, real beside changed ── */
+
+#sells,
+#notice,
+.tag,
+#numbers,
+#real {
+  position: fixed;
+}
+
+#sells {
+  bottom: 4.4vh;
+  left: var(--edge);
+  width: 40vh;
+  color: var(--text-2);
+  font-size: 2vh;
+  line-height: 1.35;
+}
+
+.glass #label {
+  bottom: 11.5vh;
+  font-size: 3.6vh;
+}
+
+#notice {
+  top: 50%;
+  left: 50%;
+  width: 44vh;
+  transform: translate(-50%, -50%);
+  font-size: 2.8vh;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.mirror #notice {
+  left: calc(50% + var(--col) / 2);
+}
+
+.mirror #sells {
+  top: 20vh;
+  right: var(--edge);
+  bottom: auto;
+  left: auto;
+  width: 22vh;
+  font-size: 1.8vh;
+  text-align: right;
+}
+
+.mirror.glass #label {
+  bottom: auto;
+  font-size: 3.2vh;
+}
+
+.tag,
+#real {
+  display: none;
+}
+
+.tag {
+  font-size: 2.6vh;
+  font-weight: 600;
+}
+
+.two #real {
+  display: block;
+  top: 50%;
+  left: var(--twin-left);
+  width: calc(var(--twin-r) * 2);
+  height: calc(var(--twin-r) * 2);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 0.35vh #5b4f53;
+}
+
+.two .tag {
+  display: block;
+  top: 4vh;
+  left: var(--twin-left);
+  transform: translateX(-50%);
+}
+
+.two #tag-changed {
+  left: calc(100vw - var(--twin-left));
+}
+
+.two #leave {
+  display: none;
+}
+
+.two #label {
+  width: 60vh;
+  bottom: 7.4vh;
+  font-size: 3vh;
+}
+
+.two #sells {
+  bottom: 3.4vh;
+  width: 60vh;
+}
+
+#numbers {
+  display: none;
+  top: var(--edge);
+  right: var(--edge);
+  width: 27vh;
+  padding: 2vh;
+  border-radius: 2vh;
+  background: var(--surface);
+}
+
+.glass.numbers #numbers {
+  display: block;
+}
+
+.mirror #numbers {
+  top: auto;
+  right: auto;
+  bottom: 5vh;
+  left: calc(var(--col) + 1.5vh);
+  width: 23vh;
+}
+
+#numbers h2 {
+  margin-bottom: 1.2vh;
+  font-size: 1.8vh;
+  font-weight: 600;
+}
+
+#numbers dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.8vh 1vh;
+  font-size: 1.7vh;
+}
+
+#numbers dt,
+#numbers p {
+  color: var(--text-2);
+}
+
+#numbers dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+#numbers p {
+  margin-top: 1.4vh;
+  font-size: 1.4vh;
+  line-height: 1.35;
+}
+
+#brand {
+  position: fixed;
+  bottom: 4vh;
+  left: 50%;
+  display: flex;
+  align-items: flex-end;
+  gap: 2vh;
+  padding: 2vh;
+  border-radius: 2.4vh;
+  background: var(--surface);
+  transform: translateX(-50%);
+}
+
+#brand[hidden] {
+  display: none;
+}
+
+#brand label {
+  display: grid;
+  gap: 0.8vh;
+  color: var(--text-2);
+  font-size: 1.7vh;
+}
+
+#brand input,
+#brand button {
+  height: 5.4vh;
+  border: 0;
+  border-radius: 1.2vh;
+  background: #2c2427;
+  color: var(--text);
+  font: inherit;
+  font-size: 2.2vh;
+}
+
+#brand [name='name'] {
+  width: 30vh;
+  padding: 0 1.6vh;
+}
+
+#brand [name='color'] {
+  width: 8vh;
+  padding: 0.6vh;
+}
+
+#brand [name='logo'] {
+  width: 24vh;
+  padding: 1.5vh;
+  font-size: 1.6vh;
+}
+
+#brand button {
+  padding: 0 2.6vh;
+  background: #ff9ecb;
+  color: #2a0d1b;
+  font-weight: 600;
+}
+
+#brand :focus-visible {
+  outline: 2px solid #ff9ecb;
+  outline-offset: 2px;
+}
+
+body:not(.glass) .only-glass {
+  display: none;
+}
+
+#help dt {
+  width: auto;
+  min-width: 1.6vh;
+}

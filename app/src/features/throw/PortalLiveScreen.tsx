@@ -11,6 +11,7 @@ import './throw.css';
 
 function whatIsOn(now: PortalNow | null): string {
   if (now?.mode === 'golf') return 'Se joacă golf';
+  if (now?.mode === 'mirror') return 'Oglinda te schimbă';
   if (now?.mode === 'moment') return 'Pozele voastre, împreună';
   if (now?.showing) return now.author ? `Poză de la ${now.author}` : 'O poză nouă';
   if (now?.author) return `Ultima poză, de la ${now.author}`;

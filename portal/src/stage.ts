@@ -171,6 +171,7 @@ export class Stage {
   /** Half the window's width and height in stage units at z = 0, and how far right of its middle the ring stands. */
   view = { halfW: 2, halfH: 1.4, shiftX: 0 };
   private withPhone = false;
+  private withTwin = false;
 
   private readonly disc: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly ring = makeRing();
@@ -261,6 +262,19 @@ export class Stage {
     this.resize();
   }
 
+  /** Makes room at the left for a second, equal ring. */
+  set pair(on: boolean) {
+    if (on === this.withTwin) return;
+    this.withTwin = on;
+    this.resize();
+  }
+
+  /** Where that second opening goes, in page pixels. */
+  get twin(): { left: number; r: number } {
+    const r = innerHeight / 2 / this.view.halfH;
+    return { left: innerWidth / 2 - this.view.shiftX * r, r };
+  }
+
   get current(): World | null {
     return this.world;
   }
@@ -269,11 +283,13 @@ export class Stage {
     const w = innerWidth;
     const h = innerHeight;
     this.renderer.setSize(w, h, false);
-    const share = this.withPhone
+    const share = this.withTwin
+      ? Math.min(0.8, (w / h) * 0.48)
+      : this.withPhone
       ? Math.max(0.4, Math.min(MIRROR_SHARE, (w / h - PHONE_COLUMN) / MIRROR_ROOM))
       : Math.max(0.5, Math.min(RING_SHARE, w / h - SIDE * 2));
     const halfH = OUTER / share;
-    this.view = { halfW: (halfH * w) / h, halfH, shiftX: this.withPhone ? PHONE_COLUMN * halfH : 0 };
+    this.view = { halfW: (halfH * w) / h, halfH, shiftX: this.withTwin ? (halfH * w) / h / 2 : this.withPhone ? PHONE_COLUMN * halfH : 0 };
     const px = Math.min(1500, Math.round(((h * share) / OUTER) * this.renderer.getPixelRatio()));
     this.a.setSize(px, px);
     this.b.setSize(px, px);

@@ -61,6 +61,7 @@ const MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
   '.apk': 'application/vnd.android.package-archive',
 };
 
