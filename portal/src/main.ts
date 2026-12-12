@@ -290,6 +290,8 @@ function setRealistic(on: boolean): void {
 
 function mirrorKey(key: string): boolean {
   if (mode !== 'mirror') return false;
+  // Someone is at the keys: the realistic mirror need not rest.
+  if (realistic) real.touch();
   if (key === ' ') {
     startCountdown();
     return true;
@@ -331,7 +333,7 @@ function setMode(next: Mode, instant = false): void {
   refreshMirror();
   throws.release();
   tellNow();
-  stage.show({ throw: places[placeIndex].world, moment: mosaic, golf, mirror: glass }[next], instant);
+  stage.show({ throw: places[placeIndex].world, moment: mosaic, golf, mirror: realistic ? real : glass }[next], instant);
   refreshLabel();
 }
 

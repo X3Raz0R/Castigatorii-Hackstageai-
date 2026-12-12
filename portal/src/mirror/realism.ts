@@ -7,7 +7,7 @@
 import { CanvasTexture, Color, LinearFilter, Mesh, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, VideoTexture } from 'three';
 import type { Texture } from 'three';
 import type { Eye, World } from '../worlds/world.ts';
-import { asReference, keyReady, openModel, PRICE, Refused } from './model.ts';
+import { asReference, keyReady, openModel, PRICE, Refused, Unreached } from './model.ts';
 import type { Ask, Engine, Model } from './model.ts';
 
 export interface Look {
@@ -210,7 +210,6 @@ export class Realism implements World {
   choose(step: number): void {
     this.index = (this.index + step + this.looks.length) % this.looks.length;
     this.sweep = 0;
-    this.askedAt = performance.now();
     void this.say(true);
     this.onState();
   }
@@ -257,12 +256,17 @@ export class Realism implements World {
   }
 
   start(): void {
+    this.engine = 'lucy';
     this.retry();
   }
 
   stop(): void {
     this.hangUp();
     this.set('off');
+  }
+
+  touch(): void {
+    this.askedAt = performance.now();
   }
 
   /** The other model, when this one is slow or draws badly; after a pause or a top-up, the same one again. */
@@ -322,6 +326,11 @@ export class Realism implements World {
     this.hangUp();
     if (why instanceof Refused && why.noCredit) return this.set('nocredit');
     if (why instanceof Refused && ++this.refusals > 1) return this.set('refused');
+    if (why instanceof Unreached) {
+      this.set('failed');
+      this.retryAt = performance.now() + 5000;
+      return;
+    }
     // One that never showed anything: let the other try.
     if (!this.proven) this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';
     if (++this.fails >= MAX_FAILS) return this.set('paused');
@@ -367,7 +376,10 @@ export class Realism implements World {
       this.hangUp();
       this.set('paused');
     }
-    if (here && (this.state === 'waiting' || (this.retryAt && now > this.retryAt))) void this.connect();
+    if (here && this.state === 'waiting') {
+      this.touch();
+      void this.connect();
+    } else if (here && this.retryAt && now > this.retryAt) void this.connect();
     // A hand must stay up for a moment, and down for longer: every change of words costs the model half a second.
     const up = this.watch.raised();
     if (up === this.handUp) this.handSince = now;

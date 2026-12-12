@@ -800,8 +800,11 @@ export class Mirror implements World {
     // Never too small to read from the back of the room.
     const size0 = Math.max(0.4, Math.min(0.82, Math.hypot(...p.side) * 2 * 0.98));
     // Two hands together hold one product, not two grown into each other.
-    const [one, two] = p.hands;
-    const up = h.up && !(side === 1 && one.up && Math.hypot(one.x - two.x, one.y - two.y) < size0 * (held ? 0.6 : 0.8));
+    // The hand that had it first keeps it. Side 0 is already dt older this frame when side 1 asks.
+    const other = p.hands[1 - side];
+    const theirs = this.held.get(`${c.item}${p.slot}${1 - side}`);
+    const older = theirs && (!held || (side === 1 ? theirs.since - dt >= held.since : theirs.since > held.since));
+    const up = h.up && !(other.up && older && Math.hypot(h.x - other.x, h.y - other.y) < size0 * (held ? 0.6 : 0.8));
     if (!up && !held) return;
     const item = this.itemFor(c.item, key);
     const tint = new Color(c.accent);
