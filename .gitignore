@@ -25,3 +25,9 @@ app/android/capacitor-cordova-android-plugins
 
 # Rendered video output
 video/out
+
+# Venue photos, usage rights unconfirmed: never pushed
+docs/nibiru/photos-src/
+app/public/samples/nibiru/
+
+portal/public/samples/nibiru-*
