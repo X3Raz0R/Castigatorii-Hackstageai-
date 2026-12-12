@@ -64,6 +64,7 @@ export const sound = {
     tone(130, 42, 0.5, 0.75 + speed * 0.2);
     air({ from: 500, peak: 320, to: 90, seconds: 0.22, gain: 0.5, q: 0.7 });
   },
+  count: () => tone(660, 620, 0.11, 0.3, 0, 'triangle'),
   shuffle: () => air({ from: 900, peak: 2200, to: 700, seconds: 1.1, gain: 0.07, q: 0.6 }),
   putt: (power: number) => {
     tone(520, 240, 0.09, 0.35 + power * 0.3, 0, 'triangle');

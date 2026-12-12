@@ -13,7 +13,7 @@ import type { WebSocket } from 'ws';
 import { DEMO_GATE_ID } from '../../shared/v2.ts';
 import type { ClientMsg, Guest, MediaPart, PortalNow, ServerMsg, Shot } from '../../shared/v2.ts';
 import { lanAddresses } from './lan.ts';
-import { landingPage } from './landing.ts';
+import { landingPage, photoPage } from './landing.ts';
 import { MediaStore } from './media.ts';
 import { Store } from './store.ts';
 import { isId, parseClientMsg } from './validate.ts';
@@ -238,6 +238,13 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     }
     const code = /^\/([pj])\/([^/]{1,64})\/?$/.exec(path);
     if (code) return serveLanding(req, res, code[1] as 'p' | 'j', code[2]);
+    const photo = /^\/f\/([^/]{1,64})\/?$/.exec(path);
+    if (photo && isId(photo[1])) {
+      const there = !!(await media.get(photo[1], 'main'));
+      res.writeHead(there ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(req.method === 'HEAD' ? undefined : photoPage(there ? photo[1] : null));
+      return;
+    }
     if (path === '/nibi.apk' && opts.apk) {
       res.setHeader('Content-Disposition', 'attachment; filename="nibi.apk"');
       if (serveFile(req, res, dirname(opts.apk), basename(opts.apk), 'no-cache')) return;

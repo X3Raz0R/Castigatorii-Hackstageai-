@@ -8,6 +8,7 @@ import { RELAY_URL, connect } from './link.ts';
 import { Live } from './live.ts';
 import { custom } from './mirror/campaigns.ts';
 import type { CameraState } from './mirror/camera.ts';
+import { keepsake } from './mirror/keepsake.ts';
 import { Mirror } from './mirror/mirror.ts';
 import { Mosaic } from './mosaic/mosaic.ts';
 import { getPhoto, initPhotos } from './photos.ts';
@@ -145,6 +146,7 @@ function refreshNumbers(): void {
     ['Au venit', String(people)],
     ['Timp cu brandul', time],
     ...(glass.campaign.item === 'none' ? [] : [['Mâini ridicate', String(raised)]]),
+    ['Poze luate acasă', String(taken.get(glass.campaign.id) ?? 0)],
   ];
   $('numbers').querySelector('dl')!.replaceChildren(
     ...rows.flatMap(([k, v]) => {
@@ -189,8 +191,69 @@ brand.addEventListener('submit', (e) => {
   showBrand(false);
 });
 
+// ── a photo to take home ──
+
+const countEl = $('count');
+/** Seconds left before the photo, and seconds its code stays up. */
+let countdown = 0;
+let giveUntil = 0;
+/** Photos taken home, by sponsor. */
+const taken = new Map<string, number>();
+
+function startCountdown(): void {
+  if (countdown <= 0 && glass.cam.state === 'on') countdown = 3.2;
+}
+
+function countDown(dt: number): void {
+  if (giveUntil && performance.now() > giveUntil) showGift(null);
+  if (countdown <= 0) return;
+  countdown -= dt;
+  const text = countdown > 0.2 ? String(Math.ceil(countdown - 0.2)) : '';
+  if (countEl.textContent !== text) {
+    countEl.textContent = text;
+    countEl.classList.remove('beat');
+    void countEl.offsetWidth; // starts the beat again
+    countEl.classList.add('beat');
+    if (text) sound.count();
+  }
+  if (countdown > 0) return;
+  countdown = 0;
+  void takeHome();
+}
+
+/** In the frame that was just drawn. Nothing leaves this laptop until someone asks for the photo like this. */
+async function takeHome(): Promise<void> {
+  const shot = keepsake(stage.renderer.domElement, stage.opening, glass.campaign);
+  stage.impact(0, 0, 1);
+  sound.shuffle();
+  const id0 = glass.campaign.id;
+  taken.set(id0, (taken.get(id0) ?? 0) + 1);
+  try {
+    const blob = await shot;
+    if (!blob) throw new Error('no picture');
+    const id = crypto.randomUUID();
+    const res = await fetch(`${RELAY_URL}/media/${id}/main`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    showGift(`${new URL(qrText || RELAY_URL).origin}/f/${id}`);
+  } catch (err) {
+    console.error('[mirror] photo', err);
+  }
+}
+
+/** The corner's code: the photo just taken, or the portal's own again. */
+function showGift(url: string | null): void {
+  giveUntil = url ? performance.now() + 45_000 : 0;
+  document.body.classList.toggle('gift', !!url);
+  $('leave').querySelector('p')!.textContent = url ? 'Ia-ți poza' : 'Lasă o poză aici';
+  if (url ?? qrText) showQr($('qr'), url ?? qrText);
+}
+
 function mirrorKey(key: string): boolean {
   if (mode !== 'mirror') return false;
+  if (key === ' ') {
+    startCountdown();
+    return true;
+  }
   if (key === 'arrowright' || key === 'arrowleft') glass.choose(key === 'arrowright' ? 1 : -1);
   else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
   else if (key === 'n') document.body.classList.toggle('numbers');
@@ -209,6 +272,9 @@ function setMode(next: Mode, instant = false): void {
   if (next === 'mirror') void glass.cam.start();
   else glass.cam.stop();
   showBrand(false);
+  countdown = 0;
+  countEl.textContent = '';
+  if (giveUntil) showGift(null);
   refreshMirror();
   throws.release();
   tellNow();
@@ -348,7 +414,7 @@ async function refreshQr(): Promise<void> {
     const { urls } = (await (await fetch(`${RELAY_URL}/info`)).json()) as { urls: string[] };
     // A plain link: phone cameras ignore an app's own scheme. The page behind it opens the app.
     const text = `${urls[0] ?? RELAY_URL}/p/${gateId}`;
-    if (text !== qrText) showQr($('qr'), text);
+    if (text !== qrText && !giveUntil) showQr($('qr'), text);
     qrText = text;
   } catch {
     // the link state already tells
@@ -485,6 +551,7 @@ function draw(): void {
   if (mode !== 'golf' && golf.playing) golf.play(dt);
   if (mode === 'mirror' && compare === 'split') glass.split = dragged ?? Math.sin(time * 0.55) * 0.55;
   stage.render(dt);
+  countDown(dt);
   live.film(stage.renderer.domElement, stage.opening);
 }
 

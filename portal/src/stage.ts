@@ -284,7 +284,7 @@ export class Stage {
     const h = innerHeight;
     this.renderer.setSize(w, h, false);
     const share = this.withTwin
-      ? Math.min(0.8, (w / h) * 0.48)
+      ? Math.min(0.76, (w / h) * 0.46)
       : this.withPhone
       ? Math.max(0.4, Math.min(MIRROR_SHARE, (w / h - PHONE_COLUMN) / MIRROR_ROOM))
       : Math.max(0.5, Math.min(RING_SHARE, w / h - SIDE * 2));

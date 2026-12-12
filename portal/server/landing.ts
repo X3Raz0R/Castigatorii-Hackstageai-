@@ -107,3 +107,33 @@ ${
 </body>
 </html>`;
 }
+
+/** `/f/<id>`: the photo someone just took in front of the portal. Works on any phone, no app needed. */
+export function photoPage(id: string | null): string {
+  const src = id && `/media/${encodeURIComponent(id)}/main`;
+  return `<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0b0c">
+<title>Poza ta de la portal</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{display:flex;flex-direction:column;gap:18px;min-height:100svh;padding:max(18px,env(safe-area-inset-top)) 18px max(22px,env(safe-area-inset-bottom));background:#0e0b0c;color:#f7f0f2;font-family:system-ui,sans-serif}
+img{flex:1;min-height:0;width:100%;max-height:74svh;object-fit:contain;border-radius:18px}
+h1{font-size:26px;line-height:1.2}
+p{color:#b3a6aa;font-size:16px;line-height:24px}
+a{display:grid;place-items:center;min-height:54px;border-radius:27px;background:#ffa0d1;color:#2b0a1b;font-size:17px;font-weight:600;text-decoration:none}
+a:focus-visible{outline:2px solid #f7f0f2;outline-offset:3px}
+</style>
+</head>
+<body>
+${
+  src
+    ? `<img src="${src}" alt="Poza ta în portal"><a href="${src}" download="portal-nibi.jpg">Salvează poza</a><p>Pe iPhone, ține apăsat pe poză și alege salvarea. Merge cât ești pe Wi-Fi-ul portalului.</p>`
+    : '<h1>Poza nu mai e aici</h1><p>Fă încă una în fața portalului.</p>'
+}
+</body>
+</html>`;
+}
