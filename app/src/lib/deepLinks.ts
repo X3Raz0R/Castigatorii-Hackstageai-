@@ -93,11 +93,14 @@ export function followLink(link: NibiLink): Promise<string | null> {
 export function openLink(payload: string): boolean {
   const link = parseLink(payload);
   if (!link) return false;
-  const { toast } = useUi.getState();
+  const { toast, open, overlays } = useUi.getState();
   void followLink(link).then((problem) => {
     if (problem) toast(problem, 'warn');
     else if (link.kind === 'portal') toast(`Ești la ${portalName(link.gateId)}`, 'ok');
   });
+  // Like the button on the camera's card. Whoever was in the middle of something, say a photo to throw, stays there.
+  const gate = link.kind === 'portal' ? gateById(link.gateId) : undefined;
+  if (gate && !overlays.length) open({ kind: gate.game ? 'golf' : 'portalLive', gateId: gate.id });
   return true;
 }
 
