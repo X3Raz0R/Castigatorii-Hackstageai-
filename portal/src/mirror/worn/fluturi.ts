@@ -406,21 +406,22 @@ function face(out: Quaternion): Quaternion {
   return out.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
 }
 
-/** On the hair, a little turned towards the viewer so that the wings are seen. */
+/** On the hair, a little turned towards the viewer so that the wings are seen. Well inside the outline, or a nod leaves them in the air beside it. */
 const HAIR_SEATS: Seat[] = (
   [
-    [-0.55, 0.66, 0.5, -0.5],
-    [0.52, 0.7, 0.48, 0.55],
-    [0.08, 0.86, 0.5, -0.2],
-    [-0.78, 0.45, 0.4, -0.25],
-    [0.78, 0.5, 0.4, 0.2],
+    [-0.58, 1.97, -0.5],
+    [0.55, 2.02, 0.55],
+    [0.06, 2.2, -0.2],
+    [-1.12, 1.75, -0.25],
+    [1.12, 1.78, 0.2],
   ] as const
-).map(([x, y, z, twist]) => {
-  const u = new Vector3(x, y, z).normalize();
-  const out = u.clone().divide(HAIR.size).normalize();
+).map(([x, y, twist]) => {
+  const at = new Vector3(x, y, 0).sub(HAIR.at).divide(HAIR.size);
+  at.z = Math.sqrt(1 - at.x * at.x - at.y * at.y);
+  const out = at.clone().divide(HAIR.size).normalize();
   Y.set(Math.sin(twist), Math.cos(twist), 0);
   Z.copy(out).add(new Vector3(0, 0, 0.5));
-  return { turn: face(new Quaternion()), at: u.multiply(HAIR.size).add(HAIR.at).addScaledVector(out, 0.12).add(new Vector3(0, 0, 0.12)) };
+  return { turn: face(new Quaternion()), at: at.multiply(HAIR.size).add(HAIR.at).add(new Vector3(0, 0, 0.14)) };
 });
 
 /** On a hand, in lengths from wrist to knuckles: along it, across it towards the outside, and a turn. */
@@ -476,7 +477,12 @@ const spot = new Vector3();
 const wide = new Vector3();
 const place = new Matrix4();
 
+/** Where every wearer's face was last seen, in the mirror: a flock keeps off the neighbours' faces too. */
+const faces: { x: number; y: number; r: number; t: number }[] = [];
+
 export function makeFluturi(slot: number): Worn {
+  const mine = { x: 0, y: 0, r: 0.1, t: -9 };
+  faces[slot] = mine;
   const k = kitFor();
   const root = new Group();
   const head = new Mesh(k.head, k.hidden);
@@ -677,6 +683,14 @@ export function makeFluturi(slot: number): Worn {
       if (step > 0) rush += (Math.hypot(dx, dy) / step - rush) * (1 - Math.exp(-step / 0.2));
       eyeX = h.eyeX;
       eyeY = h.eyeY;
+      if (h.eyes > 0.5) {
+        mine.x = eyeX;
+        mine.y = eyeY;
+        mine.r = r;
+        mine.t = t;
+      }
+      // How far from the middle of the round glass a whole butterfly still shows.
+      const rim = Math.max(0.6, 0.95 - r * 0.9);
 
       for (let side = 0; side < 2; side++) {
         const hand = p.hands[side];
@@ -684,7 +698,8 @@ export function makeFluturi(slot: number): Worn {
         // Not on a hand before the face, and two hands together are one place to land.
         const clear = Math.hypot(hand.x - h.eyeX, hand.y - h.eyeY + r * 0.8) > r * (raised[side] > 0 ? 2.6 : 3.2);
         const alone = side === 0 || !other.up || Math.hypot(hand.x - other.x, hand.y - other.y) > hand.size;
-        const up = hand.up && clear && alone && Math.abs(hand.x) < 1.1 && Math.abs(hand.y) < 1.1;
+        const inside = Math.hypot(hand.x, hand.y) < (raised[side] > 0 ? 0.98 : 0.9);
+        const up = hand.up && clear && alone && inside;
         raised[side] = up ? raised[side] + step : 0;
         lowered[side] = up ? 0 : lowered[side] + step;
         // With both hands up one gets three and the other two, so some still fly.
@@ -732,8 +747,16 @@ export function makeFluturi(slot: number): Worn {
           f.speed.set(f.at.x * 0.8, 2.6, 1.2);
         }
 
-        if (f.state === AIR) ring(f, t);
-        else if (f.state <= ON_HAIR) {
+        if (f.state === AIR) {
+          ring(f, t);
+          const x = eyeX + goal.x * r;
+          const y = eyeY + goal.y * r;
+          const d = Math.hypot(x, y);
+          if (d > rim) {
+            goal.x = ((x * rim) / d - eyeX) / r;
+            goal.y = ((y * rim) / d - eyeY) / r;
+          }
+        } else if (f.state <= ON_HAIR) {
           const seat = HAIR_SEATS[f.seat];
           goal.copy(seat.at).applyQuaternion(root.quaternion);
           goalTurn.multiplyQuaternions(root.quaternion, seat.turn);
@@ -764,6 +787,20 @@ export function makeFluturi(slot: number): Worn {
             pull.copy(f.at).sub(HAIR.at).divide(HAIR.size);
             const deep = pull.length();
             if (deep < 1.12 && deep > 0.01) f.at.addScaledVector(pull.divideScalar(deep), (1.12 - deep) * Math.min(1, step * 9) * 1.8);
+            // A neighbour's face hides none of these, so there it counts at any depth, also on the way to a seat.
+            for (let n = 0; n < faces.length && (f.state === AIR || far > 1.6); n++) {
+              const o = faces[n];
+              if (!o || o === mine || Math.abs(t - o.t) > 0.3) continue;
+              const big = o.r / r;
+              const room = 1.4 * big + 1;
+              const ox = (f.at.x - (o.x - eyeX) / r) / room;
+              const oy = (f.at.y - (o.y - eyeY) / r + 0.5 * big) / room;
+              const by = Math.hypot(ox, oy);
+              if (by < 1 && by > 0.01) {
+                f.speed.x += (ox / by) * (1 - by) * 32 * room * step;
+                f.speed.y += (oy / by) * (1 - by) * 32 * room * step;
+              }
+            }
             if (f.state === AIR) {
               // Nobody's eyes or smile stay covered.
               const x = f.at.x / 2.4;

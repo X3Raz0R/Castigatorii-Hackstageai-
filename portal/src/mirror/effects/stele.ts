@@ -37,9 +37,9 @@ const calm = /* glsl */ `
       float d = length((p - h.xy) * vec2(1.15, 1.0)) / h.z;
       if (d < 1.5) kept = max(kept, (1.0 - smoothstep(0.7, 1.5, d)) * lost((at(h.xy) + at(h.xy + vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.4, 0.1) * h.z) + at(h.xy - vec2(0.0, 0.45) * h.z)) * 0.25));
       d = length(p - c.xy - c.zw * clamp(dot(p - c.xy, c.zw) / max(dot(c.zw, c.zw), 0.001), 0.12, 1.0)) / h.w;
-      if (d < 1.6) kept = max(kept, (1.0 - smoothstep(0.7, 1.6, d)) * lost((at(c.xy + c.zw * 0.15) + at(c.xy + c.zw * 0.4) + at(c.xy + c.zw * 0.65)) * 0.333));
+      if (d < 1.6) kept = max(kept, (1.0 - smoothstep(0.7, 1.6, d)) * lost(min(at(c.xy + c.zw * 0.15), at(c.xy + c.zw * 0.42))));
     }
-    kept = first > 0.5 ? kept : mix(was.b, kept, 1.0 - exp(-dt * (kept > was.b ? 45.0 : 2.2)));
+    kept = first > 0.5 ? kept : mix(was.b, kept, 1.0 - exp(-dt * (kept > was.b ? 45.0 : 3.6)));
     float off = abs(now - was.a);
     float body = first > 0.5 ? now : mix(was.a, now, 1.0 - exp(-dt * mix(9.0, 320.0, smoothstep(0.07, 0.34, off))));
     gl_FragColor = vec4(max(body, kept), first > 0.5 ? 0.0 : max(was.g * exp(-dt * 2.4), smoothstep(0.22, 0.7, off)), kept, body);

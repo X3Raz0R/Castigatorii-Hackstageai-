@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { Group } from 'three';
 import { ranked } from '../src/golf/best.ts';
-import { HOLES, LAWN_R, TEE } from '../src/golf/holes.ts';
-import { STEP, assisted, height, launch, lawn, play, step, toCup } from '../src/golf/physics.ts';
+import type { GolfState, Guest } from '../../shared/v2.ts';
+import { Golf } from '../src/golf/golf.ts';
+import { HOLES, LAWN_R, TEE, moonAt } from '../src/golf/holes.ts';
+import { BALL_R, STEP, assisted, clearOfMoon, height, launch, lawn, play, step, toCup } from '../src/golf/physics.ts';
 import { seeded } from '../src/worlds/kit.ts';
+
+const roll = vi.hoisted(() => vi.fn());
+// The rules run without a screen.
+vi.mock('../src/golf/hud.ts', () => ({ Hud: class { show() {} big() {} best() {} card() {} } }));
+vi.mock('../src/golf/course.ts', async (real) => ({ ...(await real<object>()), Course: class { planet = new Group(); parts = [] } }));
+vi.mock('../src/worlds/kit.ts', async (real) => ({ ...(await real<object>()), painted: () => null }));
+vi.mock('../src/golf/tones.ts', () => ({ tones: { roll, boing() {}, fall() {}, miss() {}, final() {} } }));
 
 describe.each(HOLES.map((h) => [h.name, h] as const))('%s', (_, hole) => {
   it('can be sunk from the tee, whatever the moon does', () => {
@@ -95,6 +105,73 @@ describe('the ball', () => {
     const ms = (performance.now() - t) / 10;
     console.log('help takes', ms.toFixed(1), 'ms');
     expect(ms).toBeLessThan(120);
+  });
+});
+
+it('a resting ball waits where the moon never comes, still on the lawn', () => {
+  const hole = HOLES[2];
+  const edge = LAWN_R - BALL_R;
+  for (let x = -3; x <= 2; x += 0.1) {
+    for (let y = 4.4; y <= 6.4; y += 0.1) {
+      if (lawn(hole, x, y).d > edge) continue;
+      const at = clearOfMoon(hole, { x, y });
+      expect(lawn(hole, at.x, at.y).d).toBeLessThanOrEqual(edge + 0.001);
+      const gaps = Array.from({ length: 70 }, (_, i) => moonAt(hole, i / 10)).map((m) => Math.hypot(at.x - m.x, at.y - m.y));
+      expect(Math.min(...gaps), `${x} ${y}`).toBeGreaterThan(hole.moon!.r + BALL_R);
+    }
+  }
+});
+
+it('only the first hole allows four strokes: phones know a new game by it (turn.ts)', () => {
+  expect(HOLES.map((h) => h.shots === 4)).toEqual([true, false, false]);
+});
+
+describe('leaving', () => {
+  const ana: Guest = { id: 'ana', name: 'Ana', hue: 0 };
+  const dan: Guest = { id: 'dan', name: 'Dan', hue: 0 };
+  function start(): { golf: Golf; now(): GolfState; run(seconds: number): void; finish(): void } {
+    let state!: GolfState;
+    const golf = new Golf({ state: (s) => (state = s), label() {}, celebrate() {} });
+    const run = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 30) golf.play(1 / 30);
+    };
+    const phase = (): GolfState['phase'] => state.phase;
+    golf.phone(ana, { e: 'join' });
+    /** Plays, badly, to the end of the third hole. */
+    const finish = (): void => {
+      for (let hole = 0; hole < 3; hole++) {
+        if (hole) golf.phone(ana, { e: 'join' });
+        run(2.1);
+        while (phase() === 'aim') {
+          golf.phone(ana, { e: 'swing', power: 0.04, yaw: 70 });
+          while (phase() === 'rolling') run(0.1);
+        }
+      }
+    };
+    return { golf, now: () => state, run, finish };
+  }
+
+  it.each([[null], [dan]])('after the last hole keeps the total, then hands the course on', (waiting) => {
+    const { golf, now, run, finish } = start();
+    finish();
+    if (waiting) golf.phone(waiting, { e: 'join' });
+    golf.phone(ana, { e: 'leave' });
+    run(8);
+    expect(now().playerId).toBe('ana');
+    run(5);
+    expect(now().playerId).toBe(waiting?.id ?? null);
+    expect(golf.playing).toBe(waiting !== null);
+  });
+
+  it('while the ball rolls gives the course back at once, silent', () => {
+    const { golf, now, run } = start();
+    run(2.1);
+    golf.phone(ana, { e: 'swing', power: 0.6, yaw: 0 });
+    run(0.5);
+    expect(roll.mock.lastCall![0]).toBeGreaterThan(0);
+    golf.phone(ana, { e: 'leave' });
+    expect(now().phase).toBe('waiting');
+    expect(roll.mock.lastCall![0]).toBe(0);
   });
 });
 

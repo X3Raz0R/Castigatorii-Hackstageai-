@@ -27,15 +27,19 @@ const CALM = /* glsl */ `
       if (h.w <= 0.0) continue;
       vec2 q = p - h.xy, a = necks[i].xy - h.xy;
       float neck = length(q - a * clamp(dot(q, a) / max(dot(a, a), 1e-4), 0.0, 0.85));
-      m = max(m, h.w * smoothstep(1.0, 0.8, min(length(q / vec2(0.84, 0.95)), neck / 0.52) / h.z));
+      // A head that is all there keeps its own edge: the known one is a little late and would bulge out of it.
+      float bare = 1.0 - smoothstep(0.7, 0.98, (there(h.xy) + there(h.xy + vec2(0.5 * h.z, 0.0)) + there(h.xy - vec2(0.5 * h.z, 0.0)) + there(h.xy + vec2(0.0, 0.6 * h.z))) * 0.25);
+      m = max(m, h.w * bare * smoothstep(1.0, 0.8, min(length(q / vec2(0.84, q.y > 0.0 ? 1.06 : 0.95)), neck / 0.52) / h.z));
       // And under it a body, where the cut-out has no chest: the tube runs down the shoulders instead of closing under the chin.
       vec2 top = necks[i].xy, side = bodies[i].xy, down = bodies[i].zw;
-      float gap = 1.0 - smoothstep(0.6, 0.95, (there(top + down * 0.2) + there(top + down * 0.25 + side * 0.55) + there(top + down * 0.25 - side * 0.55)) / 3.0);
+      float gap = 1.0 - smoothstep(0.6, 0.95, (there(top + down * 0.2) + there(top + down * 0.15 + side * 0.8) + there(top + down * 0.15 - side * 0.8)) / 3.0);
       if (gap <= 0.0) continue;
       q = p - top;
-      float arm = length(q - side * clamp(dot(q, side) / max(dot(side, side), 1e-4), -1.0, 1.0)) / 0.42;
-      float tall = max(length(down), 0.01), u = dot(q, down) / (tall * tall), v = abs(q.x * down.y - q.y * down.x) / tall;
-      float trunk = u > 0.0 ? h.z + (v - max(length(side), 0.6 * h.z) * mix(1.08, 0.9, min(u, 1.0))) * 2.0 : 9.0;
+      float tall = max(length(down), 0.01), along = clamp(dot(q, side) / max(dot(side, side), 1e-4), -1.0, 1.0);
+      // Shoulders slope.
+      float arm = length(q - side * along - down / tall * h.z * 0.42 * abs(along)) / 0.42;
+      float u = dot(q, down) / (tall * tall), v = abs(q.x * down.y - q.y * down.x) / tall;
+      float trunk = u > 0.0 && u * tall > 0.42 * v ? h.z + (v - max(length(side), 0.6 * h.z) * mix(1.08, 0.9, min(u, 1.0))) * 2.0 : 9.0;
       m = max(m, h.w * gap * smoothstep(1.0, 0.8, min(arm, trunk) / h.z));
     }
     float was = texture2D(past, vUv).r;

@@ -632,6 +632,11 @@ export class Mirror implements World {
     return campaigns[this.index];
   }
 
+  /** The camera still sends pictures. */
+  private get live(): boolean {
+    return this.lastSeen > 0 && performance.now() - this.lastSeen < 5000;
+  }
+
   /** People in front right now. */
   get present(): number {
     return this.people.list.length;
@@ -735,6 +740,13 @@ export class Mirror implements World {
     spot.skin = skin;
   }
 
+  /** The hand where its skin is in this picture; not up when there is none. */
+  private handOf(p: Person, side: number): Person['hands'][number] {
+    const palm = this.palms.get(`${p.slot}${side}`);
+    const h = p.hands[side];
+    return palm?.skin ? { ...h, x: palm.x, y: palm.y, up: h.up && palm.skin > 0.2 } : { ...h, up: false };
+  }
+
   update(dt: number, t: number, eye: Eye): void {
     this.cam.tick();
     if (this.keepOld === 'ask') {
@@ -745,7 +757,7 @@ export class Mirror implements World {
     this.t = t;
     this.eye.x = eye.x;
     this.eye.y = eye.y;
-    const live = this.lastSeen > 0 && performance.now() - this.lastSeen < 5000;
+    const live = this.live;
     const c = (this.shown = this.campaign);
     this.sinceDrawn += dt;
     const u = this.wall.material.uniforms;
@@ -792,6 +804,7 @@ export class Mirror implements World {
     const used = new Set<object>();
     // Whoever looks larger stands nearer, so two heads side by side never grow into each other.
     let z = 0;
+    let front = 0;
     for (const p of live ? [...this.people.list].sort((a, b) => a.head.r - b.head.r) : []) {
       const here = Math.max(0, 1 - p.missing / 0.45);
       bodyA[p.slot].set(...p.top, ...p.side);
@@ -817,12 +830,15 @@ export class Mirror implements World {
         const worn = c.wear === 'shades' ? null : this.wornFor(c.wear, p.slot);
         const root = (shades ?? worn)!.root;
         used.add(root);
-        const k = 1 - 1 / DISTANCE;
-        root.position.set(p.head.eyeX * k, p.head.eyeY * k, 1);
+        // In front of everything the person behind wears, invisible head included.
+        const at = front ? Math.min(3.4, front + p.head.eyeR * 3.7) : 1;
+        front = at + p.head.eyeR * 0.4;
+        const k = 1 - at / DISTANCE;
+        root.position.set(p.head.eyeX * k, p.head.eyeY * k, at);
         root.rotation.set(p.head.pitch, p.head.yaw, p.head.roll, 'YXZ');
         root.scale.setScalar(p.head.eyeR * k);
         shades?.act(Math.floor(this.look) + p.slot);
-        worn?.act(p, t, dt);
+        worn?.act({ ...p, hands: [this.handOf(p, 0), this.handOf(p, 1)] }, t, dt);
       }
       if (c.item !== 'none' && this.scan >= 1) for (const i of [0, 1]) this.hold(p, i, c, dt, used);
     }
@@ -839,7 +855,7 @@ export class Mirror implements World {
 
   /** The stage draws every world once before the show: let it meet all the materials then, not in front of people. */
   private rehearse(): void {
-    const all = [...(['planet', 'disco', 'helmet', 'tv'] as const).flatMap((k) => [0, 1].map((s) => this.headFor(k, s)!.root)), ...(['can', 'perfume'] as const).map((k) => this.itemFor(k, `${k}00`)), this.shadesFor(0).root, ...(['flori', 'casti', 'fluturi', 'coroana'] as const).map((k) => this.wornFor(k, 0).root)];
+    const all = [...(['planet', 'disco', 'helmet', 'tv'] as const).flatMap((k) => [0, 1].map((s) => this.headFor(k, s)!.root)), ...(['can', 'perfume'] as const).map((k) => this.itemFor(k, `${k}00`)), this.shadesFor(0).root, ...(['flori', 'casti', 'fluturi', 'coroana'] as const).map((k) => this.wornFor(k, 0).root), ...[1, 2, 3].map((s) => this.wornFor('casti', s).root)];
     for (const root of all) {
       root.visible = true;
       root.position.set(0, 0, 0.3);
@@ -1073,7 +1089,7 @@ export class Mirror implements World {
   private affect(renderer: WebGLRenderer, out: WebGLRenderTarget, split: number): void {
     const c = this.shown;
     const line = this.wall.material.uniforms.line.value as number;
-    this.effects.run(renderer, c.effect!, { lens: this.lens!.texture, size: this.size, t: this.t, dt: this.sinceDrawn, people: this.people.list, line, split, accent: c.accent }, out);
+    this.effects.run(renderer, c.effect!, { lens: this.lens!.texture, size: this.size, t: this.t, dt: this.sinceDrawn, people: this.people.list.map((p) => ({ ...p, hands: [this.handOf(p, 0), this.handOf(p, 1)] as Person['hands'] })), line, split, accent: c.accent }, out);
     this.sinceDrawn = 0;
   }
 
@@ -1137,7 +1153,7 @@ export class Mirror implements World {
     if (this.lens.width !== this.size) this.lens.setSize(this.size, this.size);
     renderer.setRenderTarget(this.lens);
     renderer.render(this.inner, this.camera);
-    const affected = this.shown.effect && this.lastSeen > 0;
+    const affected = this.shown.effect && this.live;
     if (!affected) this.effects.use(null);
     if (affected) {
       this.effected ??= target(this.size, 0);

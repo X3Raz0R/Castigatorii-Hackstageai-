@@ -177,8 +177,9 @@ function inset(edge: Vector2[], by: number): Vector2[] {
 }
 
 function stand(g: BufferGeometry, d: Design, side: number): BufferGeometry {
-  const foot = onBand(d.at * side, 0);
-  return g.rotateY(side * 0.2).rotateX(0.04).rotateZ(-side * d.lean).translate(foot.x, foot.y, foot.z);
+  // Set back a little: turned outwards, the inner foot would come through the front edge of the band.
+  const foot = onBand(d.at * side, 0, -0.06);
+  return g.rotateY(side * 0.12).rotateX(0.04).rotateZ(-side * d.lean).translate(foot.x, foot.y, foot.z);
 }
 
 /** The frame of an ear: a thick rounded bar that follows the outline, open in the middle. */
@@ -407,7 +408,7 @@ const music = /* glsl */ `
   float beat() { return exp(-fract(now * 1.95) * 3.6); }
   float loud(float i) {
     float s = 0.5 + 0.3 * sin(now * (4.1 + 3.0 * fract(i * 0.371)) + i * 2.4) + 0.2 * sin(now * (9.0 + 4.0 * fract(i * 0.617)) + i * 5.1);
-    return clamp(s * (0.62 + 0.45 * beat()) + sing * 0.3, 0.06, 1.0);
+    return clamp(s * (0.4 + 0.85 * beat()) + sing * 0.25, 0.04, 1.0);
   }
 `;
 
@@ -451,11 +452,14 @@ const lampFragment = /* glsl */ `
       c += vec3(0.4) * pow(max(dot(n, normalize(vec3(-0.25, 0.62, 0.74))), 0.0), 60.0);
     } else if (vPart < 2.5) {
       float r = length(vUv), turn = atan(vUv.y, vUv.x) / 6.28318 + 0.5;
-      float i = min(floor(turn * 30.0), 29.0), across = abs(fract(turn * 30.0) - 0.5);
-      float far = 0.34 + 0.31 * loud(min(i, 29.0 - i));
-      float aa = fwidth(r) + 0.004, ab = 4.8 * aa / r;
-      float on = smoothstep(far + aa, far - aa, r) * smoothstep(0.32 - aa, 0.32 + aa, r) * smoothstep(0.31 + ab, 0.31 - ab, across);
-      c = mix(low, high, smoothstep(0.34, 0.6, r)) * on * 1.35;
+      float i = min(floor(turn * 20.0), 19.0), across = abs(fract(turn * 20.0) - 0.5);
+      float far = 0.37 + 0.31 * pow(loud(min(i, 19.0 - i)), 0.75);
+      float aa = fwidth(r) + 0.004, ab = 3.2 * aa / r;
+      float lane = smoothstep(0.32 - aa, 0.32 + aa, r) * smoothstep(0.33 + ab, 0.33 - ab, across);
+      float on = smoothstep(far + aa, far - aa, r) * lane;
+      vec3 hue = mix(low, high, smoothstep(0.36, 0.62, r));
+      // The unlit rest of a bar glimmers, so the lit part reads as a level.
+      c = hue * (on * 1.35 + 0.1 * lane * smoothstep(0.685, 0.685 - aa * 2.0, r));
       a = on;
     } else {
       float run = 0.5 + 0.5 * sin(vUv.x * 12.5664 - now * 3.2);
@@ -541,7 +545,7 @@ const soundFragment = /* glsl */ `
   void main() {
     #include <clipping_planes_fragment>
     float age = vHow.y, r = length(vP);
-    float fade = smoothstep(0.0, vHow.x < 0.5 ? 0.22 : 0.12, age) * smoothstep(1.0, 0.5, age);
+    float fade = smoothstep(0.0, vHow.x < 0.5 ? 0.22 : 0.17, age) * smoothstep(1.0, 0.5, age);
     vec3 c; float a;
     if (vHow.x < 0.5) {
       float turn = atan(vP.y, vP.x);
@@ -609,6 +613,8 @@ const EYE_Z = 7;
 const swing = (v: number): number => Math.max(-0.085, Math.min(0.085, v));
 
 export function makeCasti(slot: number): Worn {
+  // All designs are built with the first, before the show: a second person must not cost frames.
+  for (let v = 0; v < DESIGNS.length; v++) kitFor(v);
   const kit = kitFor(slot % DESIGNS.length);
   const shared = (common ??= {
     // The second ball is the face: without cheeks the far cushion would lie over a turned one.
@@ -679,18 +685,17 @@ export function makeCasti(slot: number): Worn {
     const i = next;
     next = (next + 1) % SOUNDS;
     count++;
-    // Rings go one way, notes mostly the same, a few the other.
-    const to = note && count % 4 === 0 ? -side : side;
     const wild = Math.sin(count * 12.9898) * 0.5 + 0.5;
     const o = i * 6;
     live[o] = 0;
     live[o + 1] = note ? 2.1 + wild * 0.5 : 1.25;
-    live[o + 2] = to * (note ? 1.15 + wild * 0.6 : 3.1) * unit;
-    live[o + 3] = (note ? 0.75 + (1 - wild) * 0.6 : 0.9) * unit;
+    // Thrown clear of the face first; then notes rise beside it, above the flat path of the rings.
+    live[o + 2] = side * (note ? 3.1 + wild * 0.9 : 3.1) * unit;
+    live[o + 3] = (note ? 1.15 + (1 - wild) * 0.5 : 0.25) * unit;
     live[o + 4] = (note ? 0.62 + wild * 0.18 : 1.05) * unit;
     live[o + 5] = wild * 6.28;
     at.setXYZW(i, mouth.x, mouth.y, mouth.z, 0);
-    how.setXYZW(i, note ? (count % 3 === 0 ? 2 : 1) : 0, 0, note ? 0 : Math.atan2(0.9, to * 3.1), note ? 1 : 0.5);
+    how.setXYZW(i, note ? (count % 3 === 0 ? 2 : 1) : 0, 0, note ? 0 : Math.atan2(0.25, side * 3.1), note ? 1 : 0.5);
     const c = kit.tones[count % 3];
     tone.setXYZ(i, c.r, c.g, c.b);
     tone.needsUpdate = true;
@@ -732,7 +737,7 @@ export function makeCasti(slot: number): Worn {
         ringIn -= dt;
         noteIn -= dt;
         if (open && h.eyes > 0.5) {
-          mouth.set(side * 0.45, -1.6 - Math.min(0.35, h.mouth * 0.4), 0.3).applyQuaternion(root.quaternion).multiplyScalar(unit).add(root.position);
+          mouth.set(side * 0.55, -1.6 - Math.min(0.35, h.mouth * 0.4), 0.3).applyQuaternion(root.quaternion).multiplyScalar(unit).add(root.position);
           if (ringIn <= 0) {
             ringIn = 0.42;
             send(false, unit);
@@ -756,10 +761,10 @@ export function makeCasti(slot: number): Worn {
           const note = how.getX(i) > 0.5;
           const sway = live[o + 5] + s * 3.1;
           // Quick out of the mouth, then carried by the air.
-          const slow = Math.exp(-s * (note ? 0.5 : 1.1)) * dt;
+          const slow = Math.exp(-s * (note ? 1.3 : 1.1)) * dt;
           at.setX(i, at.getX(i) + live[o + 2] * slow + (note ? Math.cos(sway) * 0.28 * unit * dt : 0));
           at.setY(i, at.getY(i) + live[o + 3] * (note ? dt : slow));
-          at.setW(i, live[o + 4] * (note ? Math.min(1, 0.3 + k * 4) : 0.3 + 0.95 * Math.sqrt(k)));
+          at.setW(i, live[o + 4] * (note ? Math.min(1, 0.2 + k * 3) : 0.3 + 0.95 * Math.sqrt(k)));
           how.setY(i, k);
           if (note) how.setZ(i, Math.sin(sway) * 0.24);
         }

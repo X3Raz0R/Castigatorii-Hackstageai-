@@ -47,10 +47,10 @@ const apart = /* glsl */ `
       vec2 q = p - b.xy;
       float far = length(q - b.zw * clamp(dot(q, b.zw) / max(dot(b.zw, b.zw), 0.0001), 0.0, 1.25));
       float face = smoothstep(1.15, 0.85, length((p - h.xy) * vec2(1.25, 1.0)) / h.z) * lost(h.xy);
-      // Holes are often on one side or at the belly only: the worst of five points counts.
-      vec2 middle = b.xy + b.zw * 0.45, side = vec2(built[i] * 0.4, 0.0);
-      float gone = max(max(lost(b.xy + b.zw * 0.25), lost(b.xy + b.zw * 0.6)), max(lost(b.xy + b.zw * 0.85), max(lost(middle + side), lost(middle - side))));
-      float chest = smoothstep(0.95, 0.65, far / built[i]) * gone;
+      // Holes are often on one side or at the belly only: the worst point counts. The head too: somebody in front may cover all the others.
+      vec2 middle = b.xy + b.zw * 0.45, side = vec2(built[i] * 0.32, 0.0);
+      float gone = max(max(lost(h.xy), max(lost(b.xy + b.zw * 0.25), lost(b.xy + b.zw * 0.6))), max(lost(b.xy + b.zw * 0.85), max(lost(middle + side), lost(middle - side))));
+      float chest = smoothstep(1.2, 0.9, far / built[i]) * gone;
       float inside = max(face, chest);
       clear *= 1.0 - inside * h.w;
     }
@@ -186,7 +186,7 @@ export function makeEcou(inputs: Inputs): Effect {
       heads[i].set(q.head.x, q.head.y, Math.max(0.01, q.head.r), 1);
       trunks[i].set(q.top[0], q.top[1], q.down[0], q.down[1]);
       // Sideways the shoulder line shrinks, the body does not.
-      built[i] = Math.max(0.01, q.head.r * 1.15, Math.hypot(q.side[0], q.side[1]));
+      built[i] = Math.max(0.01, q.head.r * 1.4, Math.hypot(q.side[0], q.side[1]));
     }
     // Whoever the trackers just lost is kept clear for as long as their own copies last.
     for (let i = 0; i < MAX_PEOPLE; i++) heads[i].w = Math.min(1, Math.max(0, 1 - (t - seen[i])) * 4);

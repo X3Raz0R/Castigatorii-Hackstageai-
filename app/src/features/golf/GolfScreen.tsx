@@ -8,7 +8,8 @@ import { useUi } from '@/state/ui';
 import { Button, haptic } from '@/ui';
 import { isIos, readMotion } from './motionSensor';
 import { createSwing, slingshot } from './swing';
-import { HOLES, useGolf } from './useGolf';
+import { HOLES } from './turn';
+import { useGolf } from './useGolf';
 import '@/features/throw/throw.css';
 import './golf.css';
 
@@ -18,7 +19,7 @@ const REACH = 150;
 /** The phone is the club: hold the button, swing, and the portal's ball goes. */
 export function GolfScreen({ gateId }: { gateId: string }) {
   const { close, open } = useUi.getState();
-  const { state, mine, result, scores, trouble, send, again } = useGolf(gateId);
+  const { state, mine, result, scores, queued, trouble, send, again } = useGolf(gateId);
   const sensor = useMotionPermission();
   const [holding, setHolding] = useState(false);
   /** The button was let go without a swing. */
@@ -171,7 +172,7 @@ export function GolfScreen({ gateId }: { gateId: string }) {
     if (!state) return { title: 'Golf', line: 'Caut portalul' };
     if (!mine) {
       if (state.phase === 'waiting') return { title: 'Golf', line: 'Terenul e liber' };
-      return { title: 'Urmezi tu', line: state.playerName ? `Acum joacă ${state.playerName}` : 'Acum joacă altcineva' };
+      return { title: queued ? 'Urmezi tu' : 'Ți-a trecut rândul', line: state.playerName ? `Acum joacă ${state.playerName}` : 'Acum joacă altcineva' };
     }
     if (state.phase === 'rolling')
       return { title: felt === null ? 'Uită-te la minge' : `Putere ${Math.round(felt * 100)}%`, line: felt === null ? 'E pe ecranul mare' : `${felt > 0.75 ? 'Tare!' : felt < 0.25 ? 'Ușor.' : 'Bună lovitură.'} Uită-te la portal.` };
@@ -238,7 +239,7 @@ export function GolfScreen({ gateId }: { gateId: string }) {
               {scores.length >= HOLES || !mine ? 'Încă un joc' : 'Gaura următoare'}
             </Button>
           </>
-        ) : state && !mine && state.phase === 'waiting' ? (
+        ) : state && !mine && (state.phase === 'waiting' || !queued) ? (
           <Button block size="lg" onClick={again}>
             Joacă
           </Button>

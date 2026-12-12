@@ -46,6 +46,24 @@ export function lawn(hole: Hole, x: number, y: number): { d: number; px: number;
 
 export const toCup = (hole: Hole, b: Vec2): number => Math.hypot(hole.cup.x - b.x, hole.cup.y - b.y);
 
+/**
+ * Where a ball that came to rest may wait for the next stroke: the moon never
+ * stops, so out of its lane, to the nearer side. The margin is for the ball
+ * being drawn larger than it rolls.
+ */
+export function clearOfMoon(hole: Hole, at: Vec2): Vec2 {
+  const { moon } = hole;
+  if (!moon) return at;
+  const gap = moon.r + BALL_R + 0.06;
+  const dy = at.y - moon.y;
+  if (Math.abs(dy) >= gap || Math.abs(at.x - moon.x) >= moon.swing + gap) return at;
+  const y = moon.y + (dy < 0 ? -gap : gap);
+  const l = lawn(hole, at.x, y);
+  // The lawn bends: not over the kerb.
+  const k = Math.min(1, (LAWN_R - BALL_R) / (l.d || 1));
+  return { x: l.px + (at.x - l.px) * k, y: l.py + (y - l.py) * k };
+}
+
 export interface Ball extends Vec2 {
   vx: number;
   vy: number;

@@ -32,7 +32,7 @@ import { Course, PLANET_R, THIRD, UP, makeNeighbour, makeSky, wrap } from './cou
 import { HOLES, LAWN_R, PAR, TEE } from './holes.ts';
 import type { Hole } from './holes.ts';
 import { Hud } from './hud.ts';
-import { BALL_R, LONGEST, STEP, assisted, height, launch, lawn, resting, step, toCup } from './physics.ts';
+import { BALL_R, LONGEST, STEP, assisted, clearOfMoon, height, launch, lawn, resting, step, toCup } from './physics.ts';
 import type { Ball, Rest } from './physics.ts';
 import { tones } from './tones.ts';
 
@@ -290,6 +290,7 @@ export class Golf implements World {
     this.ball = resting(TEE);
     this.from = { ...TEE };
     this.track.length = 0;
+    tones.roll(0); // whoever left may have left a rolling ball
     this.confettiAge = 99;
     this.say('');
   }
@@ -323,6 +324,8 @@ export class Golf implements World {
     if (ev.e === 'leave') {
       const i = this.line.findIndex((g) => g.id === guest.id);
       if (i >= 0) this.line.splice(i, 1);
+      // A finished game keeps its total on the ring; next() hands the course on by itself.
+      if (mine && this.last && (this.phase === 'sunk' || this.phase === 'over')) return;
       if (mine) this.begin(this.line.shift() ?? null);
       else this.refreshPanel();
       return;
@@ -390,7 +393,7 @@ export class Golf implements World {
       tones.miss();
       this.say('Aproape', this.last ? 'Gata jocul' : 'Mergem la gaura următoare');
     } else {
-      const left = toCup(hole, this.ball);
+      const left = toCup(hole, clearOfMoon(hole, this.ball));
       const way = Math.hypot(this.ball.x - this.from.x, this.ball.y - this.from.y);
       const tooFar = felt !== null && rest === 'stopped' && this.ball.y > hole.cup.y + 0.2;
       this.shot++;
@@ -473,6 +476,12 @@ export class Golf implements World {
     }
     if (this.phase === 'waiting' && !this.swing && this.travel === 1) this.demo(dt);
     if (this.swing) this.roll(dt, this.swing);
+    else if (this.sinking === 0) {
+      const to = clearOfMoon(this.hole, this.ball);
+      const k = 1 - Math.exp(-dt * 8);
+      this.ball.x += (to.x - this.ball.x) * k;
+      this.ball.y += (to.y - this.ball.y) * k;
+    }
     if (this.sinking > 0 && this.sinking < 1) {
       this.sinking = Math.min(1, this.sinking + dt * (this.lost ? 1.4 : 4));
       const to = this.lost ? this.hole.crater! : this.hole.cup;

@@ -3,19 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GolfPhoneEvent, GolfState } from '@shared/v2';
 import { onRelay, sendRelay, useRelay } from '@/lib/relay';
 import { useGuest } from '@/state/guest';
-
-/** A game goes over this many holes; holes.ts on the portal has the same three. */
-export const HOLES = 3;
+import { HOLES, START, complete, heard, joined } from './turn';
+import type { Turn } from './turn';
 
 export type GolfTrouble = 'noRelay' | 'noPortal' | null;
 
 export interface GolfView {
   state: GolfState | null;
   mine: boolean;
-  /** My last hole, until the next one starts. After the third it stays: the portal has long moved on by then. */
-  result: { sunk: boolean; shot: number } | null;
-  /** Strokes on each hole of this game that I finished. */
+  result: Turn['result'];
   scores: number[];
+  /** I play or stand in the line; false once my turn was given away. */
+  queued: boolean;
   trouble: GolfTrouble;
   send(ev: GolfPhoneEvent): void;
   again(): void;
@@ -25,49 +24,33 @@ export function useGolf(gateId: string): GolfView {
   const me = useGuest((s) => s.me.id);
   const online = useRelay((s) => s.status === 'online');
   const here = useRelay((s) => s.portals.includes(gateId));
-  const [state, setState] = useState<GolfState | null>(null);
-  const [result, setResult] = useState<GolfView['result']>(null);
-  const [scores, setScores] = useState<number[]>([]);
+  const [turn, setTurn] = useState(START);
+  /** The same, at once: two messages can come before React draws. */
+  const now = useRef(START);
+  const change = useCallback((t: Turn) => {
+    now.current = t;
+    setTurn(t);
+  }, []);
   const [settled, setSettled] = useState(false);
-  const finished = useRef(false);
-  finished.current = result !== null;
-  /** Last thing heard from the game; null before the first. */
-  const lastPhase = useRef<GolfState['phase'] | null>(null);
 
   const send = useCallback((ev: GolfPhoneEvent) => void sendRelay({ t: 'golf', gateId, ev }), [gateId]);
 
   useEffect(
     () =>
       onRelay((m) => {
-        if (m.t !== 'golf.state' || m.gateId !== gateId) return;
-        const before = lastPhase.current;
-        setState(m.state);
-        lastPhase.current = m.state.phase;
-        const { phase, playerId, shot, shots } = m.state;
-        if (playerId !== me) {
-          // Somebody else plays: a game of mine that stopped half way is over.
-          setScores((s) => (s.length < HOLES ? [] : s));
-          return;
-        }
-        const ended = phase === 'sunk' || phase === 'over';
-        // The same end is told again whenever somebody joins the line.
-        if (ended && before !== phase) {
-          setResult({ sunk: phase === 'sunk', shot });
-          setScores((s) => [...(s.length >= HOLES ? [] : s), phase === 'sunk' ? shot : shots + 1]);
-        } else if (phase === 'aim' && (before === 'sunk' || before === 'over')) {
-          setResult(null);
-          setScores((s) => (s.length >= HOLES ? [] : s));
-        }
+        if (m.t === 'golf.state' && m.gateId === gateId) change(heard(now.current, m.state, me));
       }),
-    [gateId, me],
+    [gateId, me, change],
   );
 
-  // Join when the portal is there, and again if it or the relay came back.
+  // Join when the portal is there, and again if it or the relay came back, between two holes too.
   useEffect(() => {
-    // Not from the result page or an empty course: a phone left on a table would pull the
-    // portal back to golf. There a button starts the game.
-    if (online && here && !finished.current && lastPhase.current !== 'waiting') send({ e: 'join' });
-  }, [online, here, send]);
+    // Not from the final result or after my turn was given away: a phone left on a table would pull
+    // the portal back to golf. There a button starts the game.
+    if (!online || !here || complete(now.current) || !now.current.queued) return;
+    change(joined(now.current));
+    send({ e: 'join' });
+  }, [online, here, send, change]);
   useEffect(() => () => send({ e: 'leave' }), [send]);
 
   // A connection in progress is not trouble yet.
@@ -77,15 +60,16 @@ export function useGolf(gateId: string): GolfView {
   }, []);
 
   return {
-    state,
-    mine: state !== null && state.playerId === me,
-    result,
-    scores,
+    state: turn.state,
+    mine: turn.state !== null && turn.state.playerId === me,
+    result: turn.result,
+    scores: turn.scores,
+    queued: turn.queued,
     trouble: !settled ? null : !online ? 'noRelay' : !here ? 'noPortal' : null,
     send,
     again: () => {
-      setResult(null);
-      setScores((s) => (s.length >= HOLES || state?.playerId !== me ? [] : s));
+      const t = now.current;
+      change({ ...joined(t), result: null, scores: t.scores.length >= HOLES || t.state?.playerId !== me ? [] : t.scores });
       send({ e: 'join' });
     },
   };
