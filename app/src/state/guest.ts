@@ -3,7 +3,7 @@ import type { Guest } from '@shared/v2';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { uuid } from '@/lib/ids';
-import { persisted } from '@/lib/storage';
+import { persisted, readJson, writeJson } from '@/lib/storage';
 
 interface GuestState {
   me: Guest;
@@ -19,6 +19,10 @@ export const useGuest = create<GuestState>()(
     persisted<GuestState, Pick<GuestState, 'me'>>('nibi2:guest', (s) => ({ me: s.me })),
   ),
 );
+
+/** This phone's secret: the relay gives my albums only to whoever knows it. Never shown, never shared. */
+export const guestKey: string = readJson<string | null>('nibi2:key', null) ?? uuid();
+writeJson('nibi2:key', guestKey);
 
 // `persist` writes only on change; keep the first generated id too.
 useGuest.setState({ me: useGuest.getState().me });

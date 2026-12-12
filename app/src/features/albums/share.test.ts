@@ -3,7 +3,7 @@ import type { Shot } from '@shared/v2';
 
 const fake = vi.hoisted(() => {
   vi.stubGlobal('location', new URL('http://localhost:5173/'));
-  return { files: new Map<string, unknown>(), sent: [] as string[], upload: vi.fn<(id: string) => Promise<void>>() };
+  return { files: new Map<string, unknown>(), sent: [] as string[], unconfirmed: 0, upload: vi.fn<(id: string) => Promise<void>>() };
 });
 
 vi.mock('@/lib/relay', async () => {
@@ -13,16 +13,17 @@ vi.mock('@/lib/relay', async () => {
     onRelay: () => () => {},
     remoteMediaUrl: () => null,
     uploadMedia: (id: string) => fake.upload(id),
-    sendRelay: (m: { t: string; shot?: Shot }) => {
-      if (m.t === 'shot' && m.shot) fake.sent.push(m.shot.id);
-      return true;
+    sendRelay: () => true,
+    sendConfirmed: async (m: { shot: Shot }) => {
+      if (fake.unconfirmed-- > 0) throw new Error('relay did not confirm');
+      fake.sent.push(m.shot.id);
     },
   };
 });
 
 vi.mock('@/lib/storage', async (original) => ({
   ...(await original<typeof import('@/lib/storage')>()),
-  idbGet: async (key: string) => [...fake.files].find(([id]) => key.includes(id))?.[1],
+  idbMustGet: async (key: string) => [...fake.files].find(([id]) => key.includes(id))?.[1],
   idbSet: async () => {},
   idbDel: async () => {},
 }));
@@ -46,6 +47,7 @@ const shot = (id: string): Shot => ({
 beforeEach(() => {
   vi.useFakeTimers();
   fake.sent.length = 0;
+  fake.unconfirmed = 0;
   fake.files = new Map([['aa', {}], ['bb', {}]]);
   fake.upload.mockReset().mockResolvedValue();
   useShots.setState({ shots: [shot('aa'), shot('bb')], outbox: [], uploaded: [] });
@@ -79,5 +81,15 @@ test('a photo whose file is gone does not block the queue', async () => {
   useShots.getState().share('bb');
   await vi.advanceTimersByTimeAsync(10);
   expect(fake.sent).toEqual(['bb']);
+  expect(useShots.getState().outbox).toEqual([]);
+});
+
+test('a photo the relay did not confirm stays in line and is sent again', async () => {
+  fake.unconfirmed = 1;
+  useShots.getState().share('aa');
+  await vi.advanceTimersByTimeAsync(10);
+  expect(useShots.getState().outbox).toEqual(['aa']);
+  await vi.advanceTimersByTimeAsync(3100);
+  expect(fake.sent).toEqual(['aa']);
   expect(useShots.getState().outbox).toEqual([]);
 });

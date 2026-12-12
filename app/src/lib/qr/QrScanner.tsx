@@ -9,8 +9,8 @@ import './qr.css';
 export type ScannerErrorCode = 'denied' | 'no_camera' | 'insecure' | 'busy' | 'unknown';
 
 export interface QrScannerProps {
-  /** Raw text of a decoded QR. Fires once per code: again only after it left the frame. */
-  onResult(text: string): void;
+  /** Raw text of a decoded QR. Fires once per code: again only after it left the frame. False: not for us. */
+  onResult(text: string): boolean | void;
   onError?(code: ScannerErrorCode): void;
   /** Keep the camera on but stop reading (the parent is showing a result). */
   paused?: boolean;
@@ -24,10 +24,9 @@ export interface QrScannerProps {
   className?: string;
 }
 
-/** ~8 frames a second: plenty for a code held still, light on battery and heat. */
-const FRAME_MS = 125;
-/** Side of the square the frame is downscaled to before decoding. */
-const DECODE_PX = 420;
+/** Pause between two readings; one reading takes 10 to 60 ms on a phone. */
+const PAUSE_MS = 60;
+const CAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 /** A code must be out of sight this long before it can fire again. */
 const REARM_MS = 1500;
 const HIT_FLASH_MS = 700;
@@ -83,23 +82,37 @@ export function stopStream(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
 }
 
+/**
+ * Where jsQR looks, one after the other. A code on a screen a few steps away is
+ * small, so the centre is read at full detail; the wider looks find a big or an
+ * off-centre one. `part`: share of the short side, 0 = the whole frame.
+ */
+const LOOKS: readonly { part: number; px: number; invert: boolean }[] = [
+  { part: 0.55, px: 640, invert: false },
+  { part: 1, px: 800, invert: false },
+  { part: 0.55, px: 640, invert: true },
+  { part: 0, px: 1100, invert: false },
+  { part: 0.3, px: 480, invert: false },
+  { part: 1, px: 800, invert: true },
+];
+
 type Phase = 'starting' | 'live' | ScannerErrorCode;
 type Torch = 'none' | 'off' | 'on';
 
 /**
- * Live QR scanner: back camera, native decoder when the platform has one, jsQR
- * on a downscaled centre crop otherwise. The video is `object-fit: cover` in a
- * square, so what is decoded is exactly what the viewfinder shows.
+ * Live QR scanner: back camera with continuous focus, the platform's decoder when
+ * there is one, and jsQR beside it (Android's WebView has no decoder of its own).
  */
 export function QrScanner({ onResult, onError, paused = false, busy = false, hint, onManual, manualLabel, className }: QrScannerProps) {
   const t = useStrings(qrStrings);
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
+  const focuses = useRef(false);
   const [phase, setPhase] = useState<Phase>('starting');
   const [torch, setTorch] = useState<Torch>('none');
   const [attempt, setAttempt] = useState(0);
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
-  const [hit, setHit] = useState(false);
+  const [hit, setHit] = useState<'ok' | 'foreign' | null>(null);
 
   // Latest props for the long-lived decode loop.
   const live = useRef({ onResult, onError, blocked: paused || busy });
@@ -134,32 +147,41 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
     let detector: BarcodeDetectorLike | null = null;
     let lastText = '';
     let lastSeen = 0;
+    let look = 0;
+    void loadJsQr();
 
     const readFrame = async (source: HTMLVideoElement): Promise<string | null> => {
       if (detector) {
         try {
           const codes = await detector.detect(source);
-          return codes[0]?.rawValue || null;
+          // Nothing found is no proof: some decoders skip inverted codes, or miss a module they need.
+          if (codes[0]?.rawValue) return codes[0].rawValue;
         } catch {
-          detector = null; // e.g. the vision module is not downloaded: use jsQR from now on
+          detector = null;
         }
       }
       if (!ctx) return null;
-      const side = Math.min(source.videoWidth, source.videoHeight);
-      const out = Math.min(DECODE_PX, side);
-      if (canvas.width !== out) {
-        canvas.width = out;
-        canvas.height = out;
+      const { videoWidth: w, videoHeight: h } = source;
+      const { part, px, invert } = LOOKS[look++ % LOOKS.length];
+      const side = Math.min(w, h) * part;
+      const [sw, sh] = part ? [side, side] : [w, h];
+      const k = Math.min(1, px / Math.max(sw, sh));
+      const [dw, dh] = [Math.round(sw * k), Math.round(sh * k)];
+      if (canvas.width !== dw || canvas.height !== dh) {
+        canvas.width = dw;
+        canvas.height = dh;
       }
-      ctx.drawImage(source, (source.videoWidth - side) / 2, (source.videoHeight - side) / 2, side, side, 0, 0, out, out);
-      const image = ctx.getImageData(0, 0, out, out);
+      ctx.drawImage(source, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, dw, dh);
+      const image = ctx.getImageData(0, 0, dw, dh);
       const jsQR = await loadJsQr();
-      return jsQR(image.data, out, out, { inversionAttempts: 'dontInvert' })?.data || null;
+      // Not 'onlyInvert': jsQR 1.4 throws on it.
+      return jsQR(image.data, dw, dh, { inversionAttempts: invert ? 'invertFirst' : 'dontInvert' })?.data || null;
     };
 
     const tick = async () => {
       if (cancelled) return;
-      const started = performance.now();
+      // Still in front of the lens while the parent deals with it: not a new sighting.
+      if (live.current.blocked) lastSeen = Date.now();
       if (video && !live.current.blocked && video.readyState >= 2 && video.videoWidth > 0) {
         let text: string | null = null;
         try {
@@ -174,15 +196,15 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
           lastText = text;
           lastSeen = now;
           if (rearmed && !live.current.blocked) {
-            haptic('medium');
-            setHit(true);
+            const ours = live.current.onResult(text) !== false;
+            haptic(ours ? 'medium' : 'warning');
+            setHit(ours ? 'ok' : 'foreign');
             clearTimeout(hitTimer);
-            hitTimer = setTimeout(() => setHit(false), HIT_FLASH_MS);
-            live.current.onResult(text);
+            hitTimer = setTimeout(() => setHit(null), HIT_FLASH_MS);
           }
         }
       }
-      timer = setTimeout(tick, Math.max(0, FRAME_MS - (performance.now() - started)));
+      timer = setTimeout(tick, PAUSE_MS);
     };
 
     const start = async () => {
@@ -194,7 +216,7 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: 'environment' }, ...CAMERA },
         });
       } catch (err) {
         fail(classifyCameraError(err));
@@ -214,8 +236,10 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
 
       const track = stream.getVideoTracks()[0] ?? null;
       trackRef.current = track;
-      const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+      const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] }) | undefined;
       setTorch(caps?.torch ? 'off' : 'none');
+      focuses.current = !!caps?.focusMode?.includes('continuous');
+      if (track && focuses.current) void tune(track, false).catch(() => {});
       // The OS can take the camera away (another app, a call).
       track?.addEventListener('ended', () => fail('busy'));
       detector = await nativeDetector();
@@ -236,12 +260,19 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
     };
   }, [attempt, hidden]);
 
+  /** Every call replaces the previous constraints, so it names them all. */
+  const tune = (track: MediaStreamTrack, light: boolean): Promise<void> =>
+    track.applyConstraints({
+      ...CAMERA,
+      advanced: [{ ...(focuses.current ? { focusMode: 'continuous' } : {}), ...(torch !== 'none' || light ? { torch: light } : {}) } as MediaTrackConstraintSet],
+    });
+
   const toggleTorch = async () => {
     const track = trackRef.current;
     if (!track) return;
     const next = torch !== 'on';
     try {
-      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      await tune(track, next);
       setTorch(next ? 'on' : 'off');
     } catch {
       setTorch('none');
@@ -277,7 +308,7 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
         </div>
       ) : (
         <>
-          <div className={cx('qr-scan__frame', hit && 'is-hit', (busy || paused) && 'is-held')} aria-hidden="true">
+          <div className={cx('qr-scan__frame', hit && 'is-hit', hit === 'foreign' && 'is-foreign', (busy || paused) && 'is-held')} aria-hidden="true">
             <span className="qr-scan__corner qr-scan__corner--tl" />
             <span className="qr-scan__corner qr-scan__corner--tr" />
             <span className="qr-scan__corner qr-scan__corner--br" />

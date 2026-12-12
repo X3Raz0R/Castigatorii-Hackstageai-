@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Shot } from '@shared/v2';
 import { connectRelay, onRelay, sendRelay, uploadMedia, useRelay } from '@/lib/relay';
 import { useGuest } from '@/state/guest';
-import { ensureUploaded, useShots } from '@/state/shots';
+import { ensureUploaded } from '@/state/shots';
 import { haptic } from '@/ui';
 
 export type ThrowPhase =
@@ -26,6 +26,8 @@ const PATIENCE_MS = 2600;
 /** A throw is repeated until the portal confirms it; the portal ignores repeats. */
 const REPEAT_MS = 1100;
 const LOST_MS = 11_000;
+/** An upload that takes longer will not make it: the photo comes back into the hand. */
+const UPLOAD_MS = 45_000;
 /** A phone that changed Wi-Fi holds a socket that looks open and is dead. Silence this long means a new one. */
 const SILENCE_MS = 2500;
 
@@ -37,7 +39,6 @@ async function bringToRelay(shot: Shot): Promise<void> {
 }
 
 export interface Throw {
-  shot: Shot | undefined;
   phase: ThrowPhase;
   trouble: ThrowTrouble;
   /** Gesture → pixels on the portal, in ms. */
@@ -45,8 +46,8 @@ export interface Throw {
   fire(speed: number): void;
 }
 
-export function useThrow(shotId: string, gateId: string): Throw {
-  const shot = useShots((s) => s.shots.find((x) => x.id === shotId));
+export function useThrow(shot: Shot, gateId: string): Throw {
+  const shotId = shot.id;
   const status = useRelay((s) => s.status);
   const hasPortal = useRelay((s) => s.portals.includes(gateId));
   const [armed, setArmed] = useState(false);
@@ -66,7 +67,7 @@ export function useThrow(shotId: string, gateId: string): Throw {
 
   // Upload and arm, again after every reconnect: the relay may have changed.
   useEffect(() => {
-    if (!shot || !online) {
+    if (!online) {
       armedRef.current = false;
       setArmed(false);
       return;
@@ -92,7 +93,7 @@ export function useThrow(shotId: string, gateId: string): Throw {
         console.warn('[nibi] upload for the portal failed', err);
         if (!live) return;
         setUploadFailed(true);
-        retry = setTimeout(() => void go(), 1500);
+        retry = setTimeout(() => void go(), 600);
       }
     };
     void go();
@@ -100,7 +101,7 @@ export function useThrow(shotId: string, gateId: string): Throw {
       live = false;
       clearTimeout(retry);
     };
-  }, [shot?.id, online, gateId]);
+  }, [shotId, online, gateId]);
 
   // Missing relay or portal becomes a message only when it lasts.
   const missing = !online || !hasPortal;
@@ -112,8 +113,10 @@ export function useThrow(shotId: string, gateId: string): Throw {
   }, [missing]);
 
   const fire = useCallback(
-    (speed: number) => {
+    (strength: number) => {
       if (thrown.current) return;
+      // Portal and relay know repeats by their number, so no two gestures may share one.
+      const speed = strength * 0.99 + Math.random() * 0.01;
       const now = performance.now();
       thrown.current = { speed, at: now, sent: armedRef.current ? now : null };
       heard.current = now;
@@ -152,13 +155,14 @@ export function useThrow(shotId: string, gateId: string): Throw {
       const connected = useRelay.getState().status === 'online';
       // While the photo is still uploading the clock stands still: the gesture is kept.
       const since = t.sent ?? (connected ? now : t.at);
-      if (now - since > LOST_MS) {
+      if (now - since > LOST_MS || (t.sent === null && now - t.at > UPLOAD_MS)) {
         // Back into the hand: it never left the phone's album anyway.
         thrown.current = null;
         setLost(true);
         setPhase('holding');
         haptic('warning');
-      } else if (now - heard.current > SILENCE_MS) {
+      } else if (armedRef.current && now - heard.current > SILENCE_MS) {
+        // Not during an upload: a new connection would start it from zero.
         heard.current = now;
         connectRelay(); // arming again sends the throw again
       } else {
@@ -173,7 +177,6 @@ export function useThrow(shotId: string, gateId: string): Throw {
     phase === 'landed' ? null : waited && !online ? 'noRelay' : waited && !hasPortal ? 'noPortal' : uploadFailed ? 'upload' : lost ? 'lost' : null;
 
   return {
-    shot,
     phase: phase === 'holding' ? (armed && hasPortal ? 'ready' : 'sending') : phase,
     trouble,
     took,

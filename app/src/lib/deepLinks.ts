@@ -1,59 +1,103 @@
-/** nibi:// payloads, from the in-app scanner or from the system camera opening the app. */
+/**
+ * What the portal's and the groups' QR codes say, from the in-app scanner, typed,
+ * or from the system camera opening the app. The printed form is a plain link,
+ * so any camera can open it: `http://<relay>/p/<gateId>` and `http://<relay>/j/<code>`.
+ */
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { QR_GROUP_PREFIX, QR_PORTAL_PREFIX } from '@shared/v2';
-import { normaliseRelayUrl, onRelay, useRelay } from '@/lib/relay';
+import { gateById } from '@/data/gates';
+import { connectRelay, normaliseRelayUrl, onRelay, useRelay } from '@/lib/relay';
 import { useCrew } from '@/state/crew';
+import { markPortalScanned } from '@/state/nearby';
 import { useUi } from '@/state/ui';
 
 export type NibiLink = { kind: 'portal'; gateId: string; relay: string | null } | { kind: 'group'; code: string; relay: string | null };
 
-export function parseLink(payload: string): NibiLink | null {
-  const text = payload.trim();
-  const prefix = [QR_PORTAL_PREFIX, QR_GROUP_PREFIX].find((p) => text.toLowerCase().startsWith(p));
-  if (!prefix) return null;
-  const [id, query = ''] = text.slice(prefix.length).split('?');
-  if (!id) return null;
-  const r = new URLSearchParams(query).get('r');
-  const relay = r ? normaliseRelayUrl(r) : null;
-  return prefix === QR_PORTAL_PREFIX
-    ? { kind: 'portal', gateId: decodeURIComponent(id), relay }
-    : { kind: 'group', code: decodeURIComponent(id).toUpperCase(), relay };
+function linkOf(kind: string, id: string, relay: string | null): NibiLink | null {
+  try {
+    const name = decodeURIComponent(id);
+    if (!name) return null;
+    return kind === 'p' ? { kind: 'portal', gateId: name, relay } : { kind: 'group', code: name.toUpperCase(), relay };
+  } catch {
+    return null; // a broken %-escape
+  }
 }
 
-/** Says "connected" only once the relay really answered. */
-function announceWhenOnline(): void {
-  const late = setTimeout(() => {
-    off();
-    useUi.getState().toast('Portalul nu răspunde. Verifică să fii pe aceeași rețea.', 'warn');
-  }, 8000);
-  const off = onRelay((msg) => {
-    if (msg.t !== 'welcome') return;
-    clearTimeout(late);
-    off();
-    useUi.getState().toast('Portal conectat', 'ok');
+export function parseLink(payload: string): NibiLink | null {
+  const text = payload.trim();
+  const old = /^nibi:\/\/([pj])\/([^/?#]+)\/?(?:\?([^#]*))?/i.exec(text);
+  if (old) {
+    const r = new URLSearchParams(old[3] ?? '').get('r');
+    return linkOf(old[1].toLowerCase(), old[2], r ? normaliseRelayUrl(r) : null);
+  }
+  // The port is required: other sites have /p/ addresses too.
+  const web = /^http:\/\/[^/?#:]+:\d+\/([pj])\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(text);
+  return web && linkOf(web[1].toLowerCase(), web[2], normaliseRelayUrl(text));
+}
+
+const REACH_MS = 7000;
+
+function online(ms: number): Promise<boolean> {
+  if (useRelay.getState().status === 'online') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => end(false), ms);
+    const off = useRelay.subscribe((s) => s.status === 'online' && end(true));
+    const end = (ok: boolean): void => {
+      clearTimeout(timer);
+      off();
+      resolve(ok);
+    };
   });
 }
 
-/** Pairs with the relay when the link carries one, then acts. Returns false for a foreign QR. */
+/** Connects, to this address first when there is one. Null when it worked, otherwise what to tell the person. */
+export async function reachRelay(relay: string | null): Promise<string | null> {
+  if (relay) useRelay.getState().setUrl(relay);
+  else if (useRelay.getState().status !== 'online') connectRelay();
+  const tried = (relay ?? useRelay.getState().url).replace(/^https?:\/\//, '');
+  if (await online(REACH_MS)) return null;
+  if (!navigator.onLine) return 'Telefonul nu e conectat la nicio rețea. Pornește Wi-Fi și încearcă din nou.';
+  return `Telefonul nu e pe aceeași rețea cu portalul. Am încercat ${tried}.`;
+}
+
+/** "Portal Tokyo". */
+export const portalName = (gateId: string): string => `Portal ${gateById(gateId)?.name ?? ''}`.trim();
+
+/** Codes asked for and not answered yet. */
+const joining = new Map<string, () => void>();
+
+/** Asks again after every reconnect until the relay answers: the first try may go into a dead socket. */
+function join(code: string): void {
+  joining.get(code)?.();
+  const ask = (): void => void useCrew.getState().joinGroup(code);
+  const off = onRelay((msg) => {
+    if (msg.t === 'welcome') ask();
+    else if ((msg.t === 'group' && msg.group.code === code) || (msg.t === 'group.notFound' && msg.code === code)) {
+      off();
+      joining.delete(code);
+    }
+  });
+  joining.set(code, off);
+  ask();
+}
+
+/** Acts on a link. Resolves like `reachRelay`; a group answers on its own (a toast, or `group.notFound`). */
+export function followLink(link: NibiLink): Promise<string | null> {
+  if (link.kind === 'portal') markPortalScanned(link.gateId);
+  const reached = reachRelay(link.relay);
+  if (link.kind === 'group') join(link.code);
+  return reached;
+}
+
+/** A link that opened the app. Returns false for a foreign one. */
 export function openLink(payload: string): boolean {
   const link = parseLink(payload);
   if (!link) return false;
-  const changed = link.relay !== null && link.relay !== useRelay.getState().url;
-  if (changed) useRelay.getState().setUrl(link.relay);
-  if (link.kind === 'portal') {
-    if (!changed && useRelay.getState().status === 'online') useUi.getState().toast('Portal conectat', 'ok');
-    else announceWhenOnline();
-    return true;
-  }
-  const { code } = link;
-  if (changed || !useCrew.getState().joinGroup(code)) {
-    const off = onRelay((msg) => {
-      if (msg.t !== 'welcome') return;
-      off();
-      useCrew.getState().joinGroup(code);
-    });
-  }
+  const { toast } = useUi.getState();
+  void followLink(link).then((problem) => {
+    if (problem) toast(problem, 'warn');
+    else if (link.kind === 'portal') toast(`Ești la ${portalName(link.gateId)}`, 'ok');
+  });
   return true;
 }
 

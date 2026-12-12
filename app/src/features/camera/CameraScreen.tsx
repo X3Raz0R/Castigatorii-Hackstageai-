@@ -30,12 +30,13 @@ const DOUBLE_TAP_MS = 300;
 /** The home screen: the live picture, and only what is needed to take one. */
 export function CameraScreen({ active }: { active: boolean }) {
   const { open, toast } = useUi.getState();
-  const cam = useCamera(active);
   const target = useCrew((s) => s.target);
   const name = useCrew((s) => targetName(s.target, s));
   const last = useShots((s) => s.shots[0]);
   const [mode, setMode] = useState<Mode>('photo');
   const [double, setDouble] = useState(false);
+  const pairMode = double && mode === 'photo';
+  const cam = useCamera(active, pairMode);
   const [job, setJob] = useState<Job>(null);
   const [seconds, setSeconds] = useState(0);
   const discRef = useRef<HTMLSpanElement>(null);
@@ -45,7 +46,6 @@ export function CameraScreen({ active }: { active: boolean }) {
   const silentTold = useRef(false);
 
   const failed = cam.phase !== 'live' && cam.phase !== 'starting' ? cam.phase : null;
-  const pairMode = double && mode === 'photo';
 
   useEffect(() => {
     void loadSamples();
@@ -119,14 +119,16 @@ export function CameraScreen({ active }: { active: boolean }) {
         const done = await clip;
         if (done) await keep('video', done.w, done.h, done.blob);
         else {
-          toast('Filmarea nu a ieșit. Mai încearcă.', 'warn');
+          const ui = useUi.getState();
+          if (ui.face === 'camera' && !ui.overlays.length) toast('Filmarea nu a ieșit. Mai încearcă.', 'warn');
           cam.retry();
         }
         return;
       }
       feedback();
       if (pairMode) {
-        setJob('pair');
+        // Both live: one moment. Taking turns: the phone has to be held still.
+        setJob(cam.dual ? 'photo' : 'pair');
         const two = await cam.pair();
         if (!two) return;
         const inset = two.inset ? await two.inset.blob : undefined;
@@ -173,10 +175,11 @@ export function CameraScreen({ active }: { active: boolean }) {
       {failed ? <CameraProblem phase={failed} onRetry={cam.retry} /> : null}
 
       {pairMode && !failed ? (
-        <button type="button" className={cx('cm-inset', cam.pairing && 'is-live')} aria-label="Schimbă camera principală" data-chrome="" disabled={!!job} onClick={cam.flip}>
-          {cam.facing === 'user' ? <Image size={34} strokeWidth={1.3} /> : <UserRound size={34} strokeWidth={1.3} />}
+        <button type="button" className={cx('cm-inset', (cam.dual || cam.pairing) && 'is-live', !cam.alone && !cam.dual && !cam.remembered && 'is-waiting')} aria-label="Schimbă camera principală" data-chrome="" disabled={!!job} onClick={cam.flip}>
+          {!cam.alone || cam.dual || cam.remembered ? null : cam.facing === 'user' ? <Image size={34} strokeWidth={1.3} /> : <UserRound size={34} strokeWidth={1.3} />}
+          <canvas ref={cam.insetStillRef} className={cx(cam.remembered && 'is-shown')} aria-hidden="true" />
           <video ref={cam.insetVideoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} poster={BLANK_POSTER} playsInline muted aria-hidden="true" />
-          {cam.demo ? <canvas ref={cam.insetDemoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} aria-hidden="true" /> : null}
+          {cam.demo ? <canvas ref={cam.insetDemoRef} className={cx('is-shown', cam.facing === 'environment' && 'is-mirrored')} aria-hidden="true" /> : null}
           {cam.pairing ? <FillRing ms={PAIR_MS} /> : null}
         </button>
       ) : null}
@@ -214,7 +217,7 @@ export function CameraScreen({ active }: { active: boolean }) {
               Nu mișca
             </p>
           ) : failed ? null : (
-            <ModeSwitch mode={mode} onChange={setMode} />
+            <ModeSwitch mode={mode} onChange={(m) => !job && setMode(m)} />
           )}
         </div>
 

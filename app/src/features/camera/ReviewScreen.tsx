@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEMO_GATE_ID } from '@shared/v2';
 import type { Shot } from '@shared/v2';
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { ArrowUpFromLine, RotateCcw, X } from 'lucide-react';
 import { DoubleFrame } from '@/features/albums/DoubleFrame';
 import { FullBleed } from '@/features/albums/FullBleed';
 import { NameSheet } from '@/features/crew/NameSheet';
+import { gateById } from '@/data/gates';
 import { useRelay } from '@/lib/relay';
 import { targetName } from '@/state/crew';
 import { useGuest } from '@/state/guest';
+import { useNearbyPortal } from '@/state/nearby';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
 import { Button, haptic, reducedTween, spring, useViewportHeight } from '@/ui';
@@ -31,6 +32,7 @@ export function ReviewScreen({ shotId }: { shotId: string }) {
   const [naming, setNaming] = useState<Next | null>(null);
   const h = useViewportHeight();
   const reduced = useReducedMotion();
+  const near = useNearbyPortal();
   const y = useMotionValue(0);
   const controls = useTransform(y, [-160, 0], [0, 1]);
 
@@ -53,7 +55,7 @@ export function ReviewScreen({ shotId }: { shotId: string }) {
     // "Pentru" holds for a throw as well: the group gets every shot made for it.
     useShots.getState().share(shot.id);
     if (next === 'throw') {
-      replace({ kind: 'throw', shotId: shot.id, gateId: DEMO_GATE_ID });
+      replace({ kind: 'throw', shotId: shot.id, gateId: near?.gateId ?? '' });
       return true;
     }
     haptic('success');
@@ -106,11 +108,9 @@ export function ReviewScreen({ shotId }: { shotId: string }) {
 
       <motion.div className="rv-deck" style={{ opacity: controls }}>
         <div className="rv-row">
-          <Button variant="secondary" size="lg" className="rv-soft" icon={<RotateCcw />} onClick={retake}>
-            Refă
-          </Button>
-          <Button variant="secondary" size="lg" className="rv-soft rv-throw" icon={<ArrowUpFromLine />} onClick={() => go('throw')}>
-            Aruncă pe portal
+          <Button variant="secondary" size="lg" className="rv-soft rv-again" icon={<RotateCcw />} aria-label="Refă" onClick={retake} />
+          <Button variant="secondary" size="lg" className="rv-soft rv-throw" icon={near ? undefined : <ArrowUpFromLine />} onClick={() => go('throw')}>
+            {near ? `Aruncă pe Portal ${gateById(near.gateId)?.name ?? ''}` : 'Aruncă pe portal'}
           </Button>
         </div>
         <Button size="lg" block onClick={() => go('send')}>

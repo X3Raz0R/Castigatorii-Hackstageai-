@@ -7,8 +7,8 @@ import { targetKey } from '@shared/v2';
 import type { MediaPart, Shot } from '@shared/v2';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { onRelay, remoteMediaUrl, sendRelay, uploadMedia, useRelay } from '@/lib/relay';
-import { idbDel, idbGet, idbSet, persisted } from '@/lib/storage';
+import { onRelay, remoteMediaUrl, sendConfirmed, uploadMedia, useRelay } from '@/lib/relay';
+import { idbDel, idbGet, idbMustGet, idbSet, persisted } from '@/lib/storage';
 import { useGuest } from './guest';
 
 interface ShotsState {
@@ -102,7 +102,7 @@ export function ensureUploaded(shot: Shot): Promise<void> {
   if (running) return running;
   const job = (async () => {
     for (const part of shot.double ? (['main', 'inset'] as const) : (['main'] as const)) {
-      const blob = await idbGet<Blob>(blobKey(shot.id, part));
+      const blob = await idbMustGet<Blob>(blobKey(shot.id, part));
       if (!blob) throw new MissingMedia(`missing ${part} of ${shot.id}`);
       await inTime(uploadMedia(shot.id, part, blob));
     }
@@ -127,7 +127,8 @@ export async function flushShots(): Promise<void> {
     try {
       if (shot) {
         await ensureUploaded(shot);
-        if (!sendRelay({ t: 'shot', shot })) throw new Error('relay closed');
+        // A repeat is harmless: the relay and the phones key shots by id.
+        await sendConfirmed({ t: 'shot', shot });
       }
     } catch (err) {
       console.warn('[nibi] share postponed', err);

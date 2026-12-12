@@ -21,6 +21,8 @@ export type Overlay =
   | { kind: 'friend'; guestId: string }
   | { kind: 'throw'; shotId: string; gateId: string }
   | { kind: 'golf'; gateId: string }
+  /** What the portal's screen shows right now. */
+  | { kind: 'portalLive'; gateId: string }
   | { kind: 'newGroup' }
   | { kind: 'invite'; groupId: string }
   /** Scans portal, group and relay QR codes. */

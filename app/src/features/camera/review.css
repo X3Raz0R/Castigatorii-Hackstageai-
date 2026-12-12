@@ -48,6 +48,18 @@
 
 .rv-throw {
   flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Only its icon, so the portal's name fits next to it on a 360 px phone. */
+.nb-btn.rv-again {
+  flex: none;
+  width: 52px;
+  padding: 0;
+}
+
+.nb-btn.rv-throw {
+  padding-inline: 12px;
 }
 
 /* Secondary actions over a photo need their own ground. */

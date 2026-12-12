@@ -1,0 +1,56 @@
+/* Brushed steel in small, the same cones of light as on the real ring (portal/src/stage.ts). */
+.pl-ring {
+  --steel: 9.5%;
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    #5a5654,
+    #77716d 6%,
+    #55514f 11%,
+    #cdae95 18%,
+    #6b6663 25%,
+    #4f4c4a 31%,
+    #b9aea6 38%,
+    #5b5755 44%,
+    #93816f 49%,
+    #5a5654 55%,
+    #c3bab3 62%,
+    #615c5a 69%,
+    #575351 77%,
+    #8a817b 81%,
+    #f0cba9 86%,
+    #8a7f77 91%,
+    #5a5654
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 240 225 / 0.35),
+    0 0 0 1px rgb(0 0 0 / 0.5);
+}
+
+.pl-glass {
+  position: absolute;
+  inset: var(--steel);
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-1);
+  box-shadow: 0 0 0 1.5px rgb(20 14 12 / 0.9);
+}
+
+.pl-glass > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pl-glass > canvas {
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.pl-glass > canvas.is-live {
+  opacity: 1;
+}

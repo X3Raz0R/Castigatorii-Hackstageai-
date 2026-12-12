@@ -1,5 +1,6 @@
 package ro.nibi.app;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Build;
@@ -14,6 +15,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Android brings a killed app back with the link that first opened it. That QR
+        // code was dealt with long ago; new links arrive in a new intent.
+        boolean again = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (savedInstanceState != null || again) getIntent().setData(null);
         super.onCreate(savedInstanceState);
         // Edge-to-edge with fully transparent bars and light icons in both system
         // themes: the page draws its own near-black background under them and pads

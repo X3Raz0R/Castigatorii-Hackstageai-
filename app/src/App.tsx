@@ -15,6 +15,7 @@ import { FriendSheet } from '@/features/map/FriendSheet';
 import { PlaceSheet } from '@/features/map/PlaceSheet';
 import { ZoneSheet } from '@/features/map/ZoneSheet';
 import { SettingsSheet } from '@/features/settings/SettingsSheet';
+import { PortalLiveScreen } from '@/features/throw/PortalLiveScreen';
 import { ThrowScreen } from '@/features/throw/ThrowScreen';
 import { wireDeepLinks } from '@/lib/deepLinks';
 import { startRelay } from '@/lib/relay';
@@ -46,6 +47,8 @@ function renderOverlay(o: Overlay): ReactNode {
       return <FriendSheet guestId={o.guestId} />;
     case 'throw':
       return <ThrowScreen shotId={o.shotId} gateId={o.gateId} />;
+    case 'portalLive':
+      return <PortalLiveScreen gateId={o.gateId} />;
     case 'golf':
       return <GolfScreen gateId={o.gateId} />;
     case 'newGroup':

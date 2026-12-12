@@ -105,6 +105,10 @@
   border-color: var(--ok);
 }
 
+.qr-scan__frame.is-foreign .qr-scan__corner {
+  border-color: var(--warn);
+}
+
 .qr-scan__corner--tl {
   top: 0;
   left: 0;

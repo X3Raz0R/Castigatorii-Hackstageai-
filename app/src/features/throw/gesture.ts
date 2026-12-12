@@ -31,7 +31,7 @@ export const FLICK = {
   /** A push longer than this is the phone being carried, not thrown. */
   pushMs: 480,
   /** The brake must take back at least this share of the push, and no more than a stop would. */
-  stop: [0.35, 1.4],
+  stop: [0.35, 1.8],
   /** A wind-up may be this strong next to the push; more is the other half of a shake. */
   windUp: 0.6,
   /** Two throws are never closer than this. */

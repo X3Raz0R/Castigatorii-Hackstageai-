@@ -20,6 +20,10 @@ export interface ShotImageProps {
   alt?: string;
 }
 
+/** One lost request during a Wi-Fi hiccup must not leave the tile empty. */
+const RETRY_MS = 1500;
+const MAX_RETRIES = 4;
+
 /** A shot's photo or video, filling its box. Finds the bytes on the phone first, then on the relay. */
 export function ShotImage({ shot, part = 'main', className, eager = false, playing = false, sound = false, alt = '' }: ShotImageProps) {
   // A remote photo that failed while offline is tried again when the relay returns.
@@ -28,6 +32,7 @@ export function ShotImage({ shot, part = 'main', className, eager = false, playi
   const [loaded, setLoaded] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const failed = useRef(false);
+  const again = useRef<ReturnType<typeof setTimeout>>(undefined);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -47,6 +52,17 @@ export function ShotImage({ shot, part = 'main', className, eager = false, playi
     }
   }, [online]);
 
+  const fail = () => {
+    failed.current = true;
+    if (!online || attempt >= MAX_RETRIES) return;
+    clearTimeout(again.current);
+    again.current = setTimeout(() => {
+      failed.current = false;
+      setAttempt((n) => n + 1);
+    }, RETRY_MS);
+  };
+  useEffect(() => () => clearTimeout(again.current), []);
+
   const isVideo = shot.media === 'video' && part === 'main';
   const [poster, setPoster] = useState(() => (isVideo ? cachedPoster(shot.id) : null));
 
@@ -54,7 +70,9 @@ export function ShotImage({ shot, part = 'main', className, eager = false, playi
     if (!isVideo || !url || poster) return;
     let live = true;
     void posterOf(shot.id, url).then((p) => {
-      if (live && p) setPoster(p);
+      if (!live) return;
+      if (p) setPoster(p);
+      else fail();
     });
     return () => {
       live = false;
@@ -70,10 +88,6 @@ export function ShotImage({ shot, part = 'main', className, eager = false, playi
       v.play().catch(() => {});
     });
   }, [playing, url]);
-
-  const fail = () => {
-    failed.current = true;
-  };
 
   if (isVideo && playing && url) {
     return (

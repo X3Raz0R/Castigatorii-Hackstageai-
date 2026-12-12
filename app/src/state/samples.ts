@@ -1,9 +1,10 @@
 /**
- * Demo photos bundled with the app (`public/samples/manifest.json`), so albums
+ * Demo photos bundled with the app (see MANIFESTS), so albums
  * and map zones look lived in. Everything made here is marked `sample: true`
- * and never leaves the phone by itself. No manifest: nothing happens.
+ * and never leaves the phone by itself. Each manifest is optional.
  */
 import type { Group, Guest, Shot } from '@shared/v2';
+import { create } from 'zustand';
 import { useCrew } from './crew';
 import { useGuest } from './guest';
 import { useShots } from './shots';
@@ -18,7 +19,15 @@ export interface SampleEntry {
   hour: number;
   /** Group name, or null for a photo that is in no group. */
   group?: string | null;
+  /** Who took the real photo. */
+  credit?: string;
 }
+
+/** The Nibiru photos are not in git, so that folder may be missing. */
+const MANIFESTS = ['/samples/manifest.json', '/samples/nibiru/manifest.json'];
+
+/** Photographers to name in Settings. */
+export const useCredits = create<{ names: string[] }>()(() => ({ names: [] }));
 
 const slug = (s: string): string =>
   s
@@ -26,6 +35,9 @@ const slug = (s: string): string =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-');
+
+/** Demo people and groups can be looked at, never sent to: the relay does not know them. */
+export const isSampleId = (id: string): boolean => id.startsWith('sample:');
 
 /** `author: "me"` stands for whoever holds the phone. */
 const isMe = (author: string): boolean => /^(me|eu)$/i.test(author.trim());
@@ -70,25 +82,37 @@ export function buildSamples(entries: readonly SampleEntry[], me: Guest, now: nu
   return { shots, people: [...people.values()], groups: [...groups.values()] };
 }
 
+/** "Name / Site (EXIF: Photographer)" is how the photos were catalogued, not how people write it. */
+export const creditLine = (credit: string | undefined): string | undefined =>
+  credit?.trim().replace(/\s*\(EXIF: ([^)]+)\)/, ', foto $1') || undefined;
+
+async function readManifest(url: string): Promise<SampleEntry[]> {
+  try {
+    const res = await fetch(url);
+    // The dev server answers a missing file with index.html.
+    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return [];
+    const entries = (await res.json()) as SampleEntry[];
+    return Array.isArray(entries) ? entries : [];
+  } catch {
+    return [];
+  }
+}
+
 let loaded = false;
 
 /** Safe to call more than once. */
 export async function loadSamples(): Promise<void> {
   if (loaded) return;
   loaded = true;
-  let entries: SampleEntry[];
-  try {
-    const res = await fetch('/samples/manifest.json');
-    // The dev server answers a missing file with index.html.
-    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return;
-    entries = (await res.json()) as SampleEntry[];
-  } catch {
-    return;
-  }
+  const entries = (await Promise.all(MANIFESTS.map(readManifest))).flat();
+  if (!entries.length) return;
+  useCredits.setState({ names: [...new Set(entries.flatMap((e) => creditLine(e.credit) ?? []))].sort((a, b) => a.localeCompare(b, 'ro')) });
   const { shots, people, groups } = buildSamples(entries, useGuest.getState().me, Date.now());
   useCrew.setState((s) => ({
-    people: { ...Object.fromEntries(people.map((p) => [p.id, p])), ...s.people },
-    groups: [...s.groups.filter((g) => !groups.some((x) => x.id === g.id)), ...groups],
+    // The stored ones may come from an older manifest.
+    people: Object.fromEntries([...Object.values(s.people).filter((p) => !isSampleId(p.id)), ...people].map((p) => [p.id, p])),
+    groups: [...s.groups.filter((g) => !g.sample), ...groups],
+    target: s.target.kind !== 'me' && isSampleId(s.target.id) ? { kind: 'me' } : s.target,
   }));
   useShots.setState((s) => ({
     shots: [...s.shots.filter((x) => !x.sample), ...shots].sort((a, b) => b.takenAt - a.takenAt),

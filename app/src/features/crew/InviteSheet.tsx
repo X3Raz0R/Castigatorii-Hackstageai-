@@ -1,10 +1,11 @@
+import { useEffect } from 'react';
 import { QrCode } from '@/lib/qr';
-import { useRelay } from '@/lib/relay';
+import { learnLan, useRelay } from '@/lib/relay';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
 import { useUi } from '@/state/ui';
 import { Button, Sheet, useViewportHeight } from '@/ui';
-import { inviteLink } from './links';
+import { inviteLink, reachableRelay } from './links';
 import { RoundFace, useMembers } from './TargetCover';
 import './crew.css';
 
@@ -12,10 +13,12 @@ export function InviteSheet({ groupId }: { groupId: string }) {
   const close = useUi.getState().close;
   const group = useCrew((s) => s.groups.find((g) => g.id === groupId));
   const myId = useGuest((s) => s.me.id);
-  const relay = useRelay((s) => s.url);
+  // Over USB this phone says "localhost"; the laptop knows the address others can use.
+  const relay = useRelay((s) => reachableRelay(s.url) ?? s.lan[0] ?? null);
   const connected = useRelay((s) => s.status === 'online');
   const members = useMembers(groupId);
   const tall = useViewportHeight() > 700;
+  useEffect(() => void learnLan(), [connected]);
   if (!group) return null;
 
   return (

@@ -109,6 +109,59 @@
   color: var(--text);
 }
 
+/* Nobody to send to yet: one face, two empty seats, one clear thing to do. */
+.cw-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 13px var(--margin) 0;
+  padding-top: 21px;
+  border-top: 1px solid var(--hairline);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.cw-start > p {
+  max-width: 280px;
+  margin-top: 4px;
+}
+
+.cw-start > .cw-actions {
+  align-self: stretch;
+  margin-top: 21px;
+}
+
+.cw-seats {
+  display: flex;
+  align-items: center;
+  margin-bottom: 13px;
+}
+
+.cw-seats > .cw-round {
+  z-index: 1;
+  box-shadow: 0 0 0 4px var(--surface-1);
+}
+
+.cw-seat {
+  width: 55px;
+  height: 55px;
+  border: 1.5px dashed var(--text-3);
+  border-radius: 50%;
+}
+
+.cw-seat:first-child {
+  margin-right: -8px;
+}
+
+.cw-seat:last-child {
+  margin-left: -8px;
+}
+
+/* The button is the pink thing here. */
+.is-alone .cw-check {
+  color: var(--text);
+}
+
 /* ── forms ── */
 /* Focusing a field while the sheet is still rising would scroll the clipped sheet layer. */
 .nb-sheet:has(.nb-field) {
@@ -198,4 +251,38 @@
   max-width: 420px;
   margin: 0 auto;
   padding-top: 8px;
+}
+
+.cw-scan__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0;
+  color: var(--text);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.cw-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 21px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.cw-done__mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 89px;
+  height: 89px;
+  margin-bottom: 13px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--bg);
 }

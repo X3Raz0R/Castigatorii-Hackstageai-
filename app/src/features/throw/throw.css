@@ -1,74 +1,68 @@
-/* Above the phone waits the portal: its lower rim hangs from the top edge, and fills as the photo travels. */
+/* The portal's ring waits at the top; the photo is thrown into it. */
 .th {
-  --rim: calc(var(--safe-top) + 89px);
+  --lens: 18.5vh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
 }
 
-.th-gate {
-  position: absolute;
-  bottom: calc(100% - var(--rim));
-  left: 50%;
-  width: 178vmax;
-  max-width: 900px;
-  aspect-ratio: 1;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: var(--surface-1);
+.th-lens {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: var(--lens);
+  margin: calc(var(--safe-top) + 21px) auto 0;
+  transform-origin: 50% 0;
 }
 
-.th-gate svg {
-  width: 100%;
-  height: 100%;
+/* A thin line round the ring closes while the photo travels, and turns pink when it may be thrown. */
+.th-lens > svg {
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  max-width: none;
+  height: calc(100% + 16px);
   overflow: visible;
-  /* the stroke starts at the lowest point */
   transform: rotate(90deg);
 }
 
-.th-gate circle {
+.th-lens > svg circle {
   fill: none;
-  stroke-width: 0.9;
-}
-
-.th-gate__rim {
-  stroke: var(--hairline-strong);
-}
-
-.th-gate__fill {
   stroke: var(--text);
   stroke-linecap: round;
-  stroke-dasharray: 0.07 0.93;
-  stroke-dashoffset: 0.035;
+  stroke-width: 4;
+  stroke-dasharray: 0.14 0.86;
+  stroke-dashoffset: 0.07;
   transition:
     stroke-dasharray 480ms var(--ease-out),
     stroke-dashoffset 480ms var(--ease-out),
+    opacity 240ms ease,
     stroke 200ms ease;
 }
 
-.th-gate.is-ready .th-gate__fill,
-.th-gate.is-thrown .th-gate__fill,
-.th-gate.is-landed .th-gate__fill {
-  stroke-dasharray: 0.5 0.5;
-  stroke-dashoffset: 0.25;
+.th-lens:not(.is-sending) > svg circle {
+  stroke-dasharray: 1 0;
+  stroke-dashoffset: 0.5;
 }
 
-.th-gate.is-ready .th-gate__fill {
+.th-lens.is-ready > svg circle {
   stroke: var(--pink);
 }
 
-.th-gate span {
-  position: absolute;
-  right: 0;
-  bottom: 24px;
-  left: 0;
+.th-lens.is-landed > svg circle {
+  opacity: 0;
+}
+
+.th-place {
+  margin-top: 16px;
   color: var(--text);
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.014em;
-  line-height: 26px;
+  letter-spacing: -0.012em;
+  line-height: 21px;
   text-align: center;
+  transition: opacity 160ms ease;
 }
 
 .th-close {
@@ -94,7 +88,6 @@
   flex: 1 1 auto;
   place-items: center;
   min-height: 0;
-  margin-top: var(--rim);
   perspective: 900px;
 }
 
@@ -146,21 +139,24 @@
   border-radius: 50%;
 }
 
-/* After it lands the photo is round: it is inside the portal now. */
-.th-done {
-  grid-area: 1 / 1;
-  width: min(55vw, 34vh);
-  aspect-ratio: 1;
-  overflow: hidden;
-  border: 8px solid var(--surface-3);
-  outline: 2px solid var(--text);
-  border-radius: 50%;
+/* No portal near: the photo waits, large and still. */
+.th-wait {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 0;
+  padding-top: calc(var(--safe-top) + 55px);
 }
 
-.th-done .al-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.th-wait .th-float {
+  width: min(58vw, 30vh);
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+
+.th-alone {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 
 .th-text {
@@ -168,18 +164,19 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 152px;
+  min-height: 118px;
   padding: 0 var(--margin);
 }
 
 .th-text h1 {
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 700;
   letter-spacing: -0.024em;
-  line-height: 40px;
+  line-height: 38px;
 }
 
 .th-text p {
+  text-wrap: balance;
   color: var(--text-2);
   font-size: 17px;
   line-height: 24px;
@@ -196,12 +193,80 @@
 .th-foot {
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   min-height: 52px;
   padding: 13px var(--margin) calc(var(--safe-bottom) + 21px);
   box-sizing: content-box;
 }
 
+.th-stack {
+  flex-direction: column;
+}
+
 .th-grow {
   flex: 1 1 auto;
+}
+
+/* ── the portal, live ── */
+
+.lv-top {
+  padding: calc(var(--safe-top) + 16px) calc(var(--margin) + var(--tap)) 0 var(--margin);
+}
+
+.lv-top h1,
+.lv .th-text h2 {
+  font-weight: 700;
+  letter-spacing: -0.024em;
+}
+
+.lv-top h1 {
+  font-size: 28px;
+  line-height: 34px;
+}
+
+.lv .th-text h2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.lv .th-text {
+  min-height: 60px;
+}
+
+.lv-top p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.lv-top i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.lv-top .is-live i {
+  background: var(--ok);
+}
+
+.lv-stage {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 0;
+}
+
+.lv-stage .pl-ring {
+  width: min(100vw - 26px, 56vh);
+  transition: filter 400ms ease;
+}
+
+.lv-stage .is-closed {
+  filter: brightness(0.5) saturate(0.6);
 }

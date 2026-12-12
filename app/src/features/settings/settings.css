@@ -25,6 +25,13 @@
   background: var(--ok);
 }
 
+.st__credits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
 .st__address {
   margin-left: auto;
   color: var(--text-3);

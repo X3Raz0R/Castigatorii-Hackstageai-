@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { DEMO_GATE_ID } from '@shared/v2';
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { ArrowUpFromLine, ChevronLeft, Download } from 'lucide-react';
+import { gateById } from '@/data/gates';
+import { useNearbyPortal } from '@/state/nearby';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
 import { Button, IconButton, haptic, reducedTween, springFirm, useViewportWidth } from '@/ui';
@@ -19,6 +20,7 @@ export function ViewerScreen({ shotIds, index }: { shotIds: string[]; index: num
   const [saving, setSaving] = useState(false);
   const w = useViewportWidth();
   const reduced = useReducedMotion();
+  const near = useNearbyPortal();
   const x = useMotionValue(-index * w);
   const y = useMotionValue(0);
   const tween = reduced ? reducedTween : springFirm;
@@ -104,8 +106,8 @@ export function ViewerScreen({ shotIds, index }: { shotIds: string[]; index: num
           </IconButton>
         </header>
         <footer className="al-chrome__foot">
-          <Button size="lg" block icon={<ArrowUpFromLine />} onClick={() => open({ kind: 'throw', shotId: shot.id, gateId: DEMO_GATE_ID })}>
-            Aruncă pe portal
+          <Button size="lg" block icon={<ArrowUpFromLine />} onClick={() => open({ kind: 'throw', shotId: shot.id, gateId: near?.gateId ?? '' })}>
+            {near ? `Aruncă pe Portal ${gateById(near.gateId)?.name ?? ''}` : 'Aruncă pe portal'}
           </Button>
         </footer>
       </motion.div>

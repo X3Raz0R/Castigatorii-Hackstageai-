@@ -123,8 +123,25 @@
   opacity: 0;
 }
 
+/* The other camera is starting. */
+.cm-inset.is-waiting {
+  animation: cm-breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes cm-breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-inset.is-waiting {
+    animation: none;
+  }
+}
+
 .cm-inset.is-live > video,
-.cm-inset.is-live > canvas {
+.cm-inset > canvas.is-shown {
   opacity: 1;
 }
 
@@ -146,6 +163,10 @@
 
 .cm-deck button {
   pointer-events: auto;
+}
+
+.cm-deck .is-away {
+  pointer-events: none;
 }
 
 .cm-deck__mode {

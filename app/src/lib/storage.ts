@@ -75,28 +75,33 @@ export function removeKey(key: string, kv: KV = safeLocalStorage()): void {
 
 // ───────────────────────────── IndexedDB ─────────────────────────────
 
+/** Holds what one failed write could not store. A single error says nothing about the next call. */
 const idbFallback = new Map<string, unknown>();
-let idbBroken = typeof indexedDB === 'undefined';
+const noIdb = typeof indexedDB === 'undefined';
+
+/** Like `idbGet`, but a failed read throws: "cannot read now" is not "does not exist". */
+export async function idbMustGet<T>(key: string): Promise<T | undefined> {
+  if (noIdb || idbFallback.has(key)) return idbFallback.get(key) as T | undefined;
+  return idbRead<T>(key);
+}
 
 /** Reads a structured-cloneable value (Blobs included). Never throws. */
 export async function idbGet<T>(key: string): Promise<T | undefined> {
-  if (!idbBroken) {
-    try {
-      return await idbRead<T>(key);
-    } catch {
-      idbBroken = true;
-    }
+  try {
+    return await idbMustGet<T>(key);
+  } catch {
+    return undefined;
   }
-  return idbFallback.get(key) as T | undefined;
 }
 
 export async function idbSet(key: string, value: unknown): Promise<void> {
-  if (!idbBroken) {
+  if (!noIdb) {
     try {
       await idbWrite(key, value);
+      idbFallback.delete(key);
       return;
     } catch {
-      idbBroken = true;
+      // kept in memory below
     }
   }
   idbFallback.set(key, value);
@@ -104,11 +109,11 @@ export async function idbSet(key: string, value: unknown): Promise<void> {
 
 export async function idbDel(key: string): Promise<void> {
   idbFallback.delete(key);
-  if (idbBroken) return;
+  if (noIdb) return;
   try {
     await idbDelete(key);
   } catch {
-    idbBroken = true;
+    // an orphan blob does no harm
   }
 }
 

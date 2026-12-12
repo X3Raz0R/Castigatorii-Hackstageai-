@@ -6,9 +6,10 @@ import { Check, Plus } from 'lucide-react';
 import { countRo } from '@/features/albums/layout';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
+import { isSampleId } from '@/state/samples';
 import { useUi } from '@/state/ui';
-import { ListRow, Sheet, cx } from '@/ui';
-import { AvatarStack, useMembers } from './TargetCover';
+import { Button, ListRow, Sheet, cx } from '@/ui';
+import { AvatarStack, RoundFace, useMembers } from './TargetCover';
 import './crew.css';
 
 /** "Pentru": who the next shot is for. Choosing closes it. */
@@ -16,9 +17,18 @@ export function TargetSheet() {
   const { close, replace } = useUi.getState();
   const me = useGuest((s) => s.me);
   const target = useCrew((s) => s.target);
-  const groups = useCrew((s) => s.groups);
+  const everyGroup = useCrew((s) => s.groups);
   const people = useCrew((s) => s.people);
-  const friends = useMemo(() => Object.values(people).sort((a, b) => a.name.localeCompare(b.name, 'ro')), [people]);
+  // Demo groups and people are only for looking at: nothing sent to them would arrive.
+  const groups = useMemo(() => everyGroup.filter((g) => !g.sample), [everyGroup]);
+  const friends = useMemo(
+    () =>
+      Object.values(people)
+        .filter((p) => !isSampleId(p.id))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ro')),
+    [people],
+  );
+  const alone = groups.length === 0 && friends.length === 0;
   const selected = targetKey(target);
 
   const row = (t: Target, leading: ReactNode, title: string, subtitle?: string) => {
@@ -43,22 +53,42 @@ export function TargetSheet() {
 
   return (
     <Sheet title="Pentru" padded={false} detents={friends.length + groups.length > 6 ? ['62%', '92%'] : ['auto']}>
-      <div className="cw-list">
+      <div className={cx('cw-list', alone && 'is-alone')}>
       <div role="listbox" aria-label="Pentru cine e următoarea poză">
         {row({ kind: 'me' }, <AvatarStack guests={[me]} />, 'Doar eu', 'Rămâne pe telefonul tău')}
         {groups.map((g) => row({ kind: 'group', id: g.id }, <GroupFaces id={g.id} />, g.name, countRo(g.memberIds.length, 'om', 'oameni')))}
         {friends.map((p) => row({ kind: 'person', id: p.id }, <AvatarStack guests={[p]} />, p.name || 'Prieten'))}
       </div>
-      <ListRow
-        leading={
-          <span className="cw-plus" aria-hidden="true">
-            <Plus size={22} strokeWidth={2} />
+      {alone ? (
+        <div className="cw-start">
+          <span className="cw-seats" aria-hidden="true">
+            <span className="cw-seat" />
+            <RoundFace guest={me} size={76} />
+            <span className="cw-seat" />
           </span>
-        }
-        title="Grup nou"
-        chevron={false}
-        onPress={() => replace({ kind: 'newGroup' })}
-      />
+          <h3 className="t-headline">Pozele voastre, la un loc</h3>
+          <p className="t-callout t-2">Fă un grup și arată-le prietenilor codul. Ce trimiți în grup ajunge la toți.</p>
+          <div className="cw-actions">
+            <Button size="lg" block icon={<Plus />} onClick={() => replace({ kind: 'newGroup' })}>
+              Grup nou
+            </Button>
+            <Button variant="ghost" block className="cw-quiet" onClick={() => replace({ kind: 'scan' })}>
+              Am primit un cod
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <ListRow
+          leading={
+            <span className="cw-plus" aria-hidden="true">
+              <Plus size={22} strokeWidth={2} />
+            </span>
+          }
+          title="Grup nou"
+          chevron={false}
+          onPress={() => replace({ kind: 'newGroup' })}
+        />
+      )}
       </div>
     </Sheet>
   );
