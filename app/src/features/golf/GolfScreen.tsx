@@ -25,6 +25,11 @@ export function GolfScreen({ gateId }: { gateId: string }) {
   const [missed, setMissed] = useState(false);
   const canHit = mine && state?.phase === 'aim' && !result && !trouble;
 
+  // The button can vanish under the finger (the Wi-Fi blinks, the turn ends): then nobody holds the club.
+  useEffect(() => {
+    if (!canHit) setHolding(false);
+  }, [canHit]);
+
   // Drawn straight from motion values: sixty updates a second, no React renders.
   const power = useMotionValue(0);
   const shown = useSpring(power, { stiffness: 900, damping: 60 });

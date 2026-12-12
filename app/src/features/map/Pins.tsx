@@ -21,6 +21,8 @@ export interface Pin {
   z?: number;
   /** Space it needs, CSS pixels. */
   size: [number, number];
+  /** From `from` zoom steps on it wants this much instead (`data-wide` on the element); falls back to `size` where there is no room. */
+  wide?: { from: number; size: [number, number] };
   /** `bottom`: stands on its point. `center`: lies on it. */
   anchor: 'bottom' | 'center';
   /** Zoom steps past the opening view from which it shows / up to which it shows. */
@@ -59,37 +61,53 @@ export function Pins({ engine, pins, homeZoom }: { engine: MapEngine; pins: read
       for (const pin of live.current) {
         const el = els.current.get(pin.id);
         if (!el) continue;
+        const showing = el.dataset.off === undefined;
+        const inRange = zoom >= (pin.from ?? -9) && zoom < (pin.until ?? 9);
+        if (!inRange && !showing) continue;
         const target = typeof pin.at === 'function' ? pin.at(now) : pin.at;
         const was = shownAt.current.get(pin.id);
         const gap = was ? Math.hypot(target[0] - was[0], target[1] - was[1]) : 0;
-        const xy: XY = was && gap > 2 && gap < 120 ? [was[0] + (target[0] - was[0]) * FOLLOW, was[1] + (target[1] - was[1]) * FOLLOW] : target;
+        const xy: XY = was && gap > 0.3 && gap < 120 ? [was[0] + (target[0] - was[0]) * FOLLOW, was[1] + (target[1] - was[1]) * FOLLOW] : target;
         shownAt.current.set(pin.id, xy);
         const p = world.project(xy[0], xy[1], pin.z ?? 0);
-        const [pw, ph] = pin.size;
-        let left = p.x - pw / 2;
-        let top = pin.anchor === 'bottom' ? p.y - ph : p.y - ph / 2;
-        if (pin.keep) {
-          left = Math.max(EDGE, Math.min(w - pw - EDGE, left));
-          top = Math.max(EDGE * 5, Math.min(h - ph - CORNER_PX, top));
-        }
-        const showing = el.dataset.off === undefined;
         const g = showing ? GRACE : 0;
-        const off =
-          zoom < (pin.from ?? -9) ||
-          zoom >= (pin.until ?? 9) ||
-          // More than half outside is not worth showing.
-          left + pw / 2 < 0 ||
-          left + pw / 2 > w ||
-          top + ph / 2 < 0 ||
-          top + ph / 2 > h ||
-          Math.hypot(w - (left + pw / 2), h - (top + ph / 2)) < CORNER_PX + pw * 0.3 ||
-          taken.some(([l, t, r, b]) => left + g < r && left + pw - g > l && top + g < b && top + ph - g > t);
-        if (!off) taken.push([left, top, left + pw, top + ph]);
+        let [left, top, off] = [0, 0, true];
+        let wide = false;
+        if (inRange) {
+          for (const size of pin.wide && zoom >= pin.wide.from ? [pin.wide.size, pin.size] : [pin.size]) {
+            const [pw, ph] = size;
+            left = p.x - pw / 2;
+            top = pin.anchor === 'bottom' ? p.y - ph : p.y - ph / 2;
+            if (pin.keep) {
+              left = Math.max(EDGE, Math.min(w - pw - EDGE, left));
+              top = Math.max(EDGE * 5, Math.min(h - ph - CORNER_PX, top));
+            }
+            off =
+              // More than half outside is not worth showing.
+              left + pw / 2 < 0 ||
+              left + pw / 2 > w ||
+              top + ph / 2 < 0 ||
+              top + ph / 2 > h ||
+              Math.hypot(w - (left + pw / 2), h - (top + ph / 2)) < CORNER_PX + pw * 0.3 ||
+              taken.some(([l, t, r, b]) => left + g < r && left + pw - g > l && top + g < b && top + ph - g > t);
+            if (off) continue;
+            taken.push([left, top, left + pw, top + ph]);
+            wide = size !== pin.size;
+            break;
+          }
+        }
+        if (pin.wide && !off && wide !== (el.dataset.wide !== undefined)) {
+          if (wide) el.dataset.wide = '';
+          else delete el.dataset.wide;
+          const [pw, ph] = wide ? pin.wide.size : pin.size;
+          el.style.width = `${pw}px`;
+          el.style.height = `${ph}px`;
+        }
         if (off === showing) {
           if (off) el.dataset.off = '';
           else delete el.dataset.off;
         }
-        if (!off || showing) el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+        if (!off) el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       }
     };
     map.on('render', place);
@@ -100,7 +118,8 @@ export function Pins({ engine, pins, homeZoom }: { engine: MapEngine; pins: read
 
   // maplibre tells taps from pans for us; a pin under the finger takes the tap.
   useEffect(() => {
-    const onClick = (e: { originalEvent: Event }): void => {
+    const onClick = (e: { originalEvent: MouseEvent }): void => {
+      if (e.originalEvent.detail === 0) return; // keyboard, handled on the button
       const id = (e.originalEvent.target as Element | null)?.closest?.<HTMLElement>('[data-pin]')?.dataset.pin;
       if (id) live.current.find((p) => p.id === id)?.onTap?.();
     };
@@ -119,7 +138,10 @@ export function Pins({ engine, pins, homeZoom }: { engine: MapEngine; pins: read
             key={pin.id}
             ref={(el: HTMLElement | null) => {
               if (el) els.current.set(pin.id, el);
-              else els.current.delete(pin.id);
+              else {
+                els.current.delete(pin.id);
+                shownAt.current.delete(pin.id);
+              }
             }}
             className="mp-pin"
             data-pin={pin.id}
@@ -127,6 +149,8 @@ export function Pins({ engine, pins, homeZoom }: { engine: MapEngine; pins: read
             data-off=""
             aria-label={pin.label}
             style={{ width: pin.size[0], height: pin.size[1], zIndex: pin.priority }}
+            // maplibre drops clicks made from a keyboard: they have no position.
+            onClick={pin.onTap && ((e: { detail: number }) => void (e.detail === 0 && pin.onTap?.()))}
             {...(pin.onTap ? { type: 'button' as const } : { role: 'img' })}
           >
             {pin.node}

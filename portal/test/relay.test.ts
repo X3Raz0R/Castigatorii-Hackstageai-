@@ -31,7 +31,9 @@ class Client {
   constructor() {
     this.ws = new WebSocket(`ws://127.0.0.1:${relay.port}/ws`);
     open.push(this.ws);
-    this.ws.on('message', (d) => this.inbox.push(JSON.parse(d.toString()) as ServerMsg));
+    this.ws.on('message', (d, binary) => {
+      if (!binary) this.inbox.push(JSON.parse(d.toString()) as ServerMsg);
+    });
   }
   send(msg: ClientMsg): void {
     this.ws.send(JSON.stringify(msg));
@@ -241,4 +243,109 @@ test('picks the Wi-Fi address', () => {
   ];
   expect(rankAddresses(nics)).toEqual(['172.20.10.2', '192.168.1.5']);
   expect(rankAddresses([...nics, { name: 'Local Area Connection* 10', address: '192.168.137.1' }])[0]).toBe('192.168.137.1');
+});
+
+test('the live picture reaches watchers only, newest first, and never piles up', async () => {
+  const screen = await portal();
+  const [ana, bob] = await Promise.all([phone('ana'), phone('bob')]);
+  const frames: number[] = [];
+  let strangers = 0;
+  ana.ws.on('message', (d, binary) => {
+    if (binary) frames.push((d as Buffer)[0]);
+  });
+  bob.ws.on('message', (_, binary) => {
+    if (binary) strangers++;
+  });
+  screen.ws.send(Buffer.alloc(1000, 99)); // nobody watches yet
+  await screen.settle();
+  ana.send({ t: 'portal.watch', gateId: GATE, on: true });
+  expect(await ana.next('portal.watchers')).toMatchObject({ count: 1 });
+  await screen.next('portal.watchers'); // 0, with the welcome
+  expect(await screen.next('portal.watchers')).toMatchObject({ count: 1 });
+
+  screen.send({ t: 'portal.now', gateId: GATE, now: { mode: 'throw', author: 'Ana', showing: true } });
+  expect(await ana.next('portal.now')).toMatchObject({ now: { author: 'Ana', showing: true } });
+
+  // Ana confirms nothing: three arrive, the rest are dropped, not queued.
+  for (let i = 1; i <= 10; i++) screen.ws.send(Buffer.alloc(60_000, i));
+  await new Promise((r) => setTimeout(r, 150));
+  expect(frames).toEqual([1, 2, 3]);
+  for (let i = 0; i < 3; i++) ana.send({ t: 'portal.seen' });
+  await new Promise((r) => setTimeout(r, 50));
+  screen.ws.send(Buffer.alloc(60_000, 11));
+  await new Promise((r) => setTimeout(r, 80));
+  expect(frames).toEqual([1, 2, 3, 11]);
+
+  ana.ws.terminate();
+  expect(await screen.next('portal.watchers')).toMatchObject({ count: 0 });
+  expect(strangers).toBe(0);
+});
+
+test('a portal measured by one phone is known to all, also after a restart', async () => {
+  const [ana, bob] = await Promise.all([phone('ana'), phone('bob')]);
+  await bob.settle();
+  ana.send({ t: 'portal.anchor', gateId: GATE, lng: 26.1, lat: 44.4, accuracy: 120 }); // too vague
+  ana.send({ t: 'portal.anchor', gateId: GATE, lng: 26.2, lat: 44.5, accuracy: 12 });
+  expect(await bob.next('portal.anchor')).toMatchObject({ anchor: { gateId: GATE, lng: 26.2, lat: 44.5 } });
+  await relay.close();
+  relay = await createRelay({ port: 0, dataDir: dir });
+  const eve = await phone('eve');
+  expect(await eve.next('welcome')).toMatchObject({ anchors: [{ gateId: GATE, lng: 26.2, lat: 44.5 }] });
+});
+
+test('X holds against a late repeat of the same gesture, but a new gesture works', async () => {
+  const screen = await portal();
+  const ana = await phone('ana');
+  ana.send({ t: 'portal.arm', gateId: GATE, shot: shot('s1') });
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.41 });
+  await screen.next('portal.throw');
+  screen.send({ t: 'portal.landed', gateId: GATE, shotId: 's1' });
+  await ana.next('portal.landed');
+  screen.send({ t: 'portal.remove', gateId: GATE, shotId: 's1' });
+  await screen.settle();
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.41 });
+  await ana.next('portal.landed'); // so the phone stops repeating
+  expect(screen.inbox.some((m) => m.t === 'portal.throw')).toBe(false);
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.7 });
+  expect(await screen.next('portal.throw')).toMatchObject({ speed: 0.7 });
+});
+
+test('knowing a guest id is not enough to be that guest', async () => {
+  const hello = (key?: string): ClientMsg => ({ t: 'hello', role: 'phone', guest: guest('ana'), key });
+  const ana = await connect(hello('secret-1'));
+  await ana.next('welcome');
+  ana.send({ t: 'shot', shot: shot('private', { target: { kind: 'me' } }) });
+  await ana.settle();
+  for (const key of [undefined, 'secret-2']) {
+    const eve = await connect(hello(key));
+    expect((await eve.next('welcome')).shots).toEqual([]);
+  }
+  expect((await (await connect(hello('secret-1'))).next('welcome')).shots).toHaveLength(1);
+  // A stranger can still throw, and hears that it landed.
+  const screen = await portal();
+  const eve = await connect(hello('secret-2'));
+  eve.send({ t: 'portal.arm', gateId: GATE, shot: shot('s2') });
+  eve.send({ t: 'portal.throw', gateId: GATE, shotId: 's2', speed: 0.5 });
+  await screen.next('portal.throw');
+  screen.send({ t: 'portal.landed', gateId: GATE, shotId: 's2' });
+  expect(await eve.next('portal.landed')).toMatchObject({ shotId: 's2' });
+});
+
+test('nobody is put into a group by somebody else', async () => {
+  const [ana, eve] = await Promise.all([phone('ana'), phone('eve')]);
+  await ana.settle();
+  ana.send({ t: 'loc', lng: 26, lat: 44 });
+  await ana.settle();
+  eve.send({ t: 'group.create', group: group({ id: 'trap', code: 'TRAP1', memberIds: ['eve', 'ana'] }) });
+  expect((await eve.next('group')).group.memberIds).toEqual(['eve']);
+  await eve.settle();
+  expect(eve.inbox.some((m) => m.t === 'loc')).toBe(false);
+});
+
+test('a scanned code gets a page, and the app file only when it is there', async () => {
+  const page = await fetch(url(`/p/${GATE}`));
+  expect(page.headers.get('content-type')).toContain('text/html');
+  expect(await page.text()).toContain(encodeURIComponent(url('')));
+  expect((await fetch(url('/j/%3Cb%3E'))).status).toBe(200);
+  expect((await fetch(url('/nibi.apk'))).status).toBe(404);
 });

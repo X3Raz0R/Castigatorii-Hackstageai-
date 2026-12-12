@@ -30,7 +30,9 @@ const SURE = 520;
 /** Below this the hand is aiming, not hitting. */
 const AIMING = 70;
 /** After one slow stroke, how long to wait for the real one coming back, ms. */
-const RETURN_MS = 480;
+const RETURN_MS = 900;
+/** A stroke that nothing follows counts from here up; slower ones are the arm being lowered. */
+const LONE = 320;
 
 export const powerOf = (dps: number): number => Math.min(1, Math.max(0.04, (dps - STROKE) / (HARD - STROKE)));
 
@@ -73,7 +75,10 @@ export function createSwing(): (s: SwingSample) => SwingRead {
       if (ended.peak >= SURE || back) return read(powerOf(ended.peak));
       if (!windUp || ended.peak > windUp.peak) windUp = ended;
     }
-    if (windUp && peak === 0 && s.t - windUp.at > RETURN_MS) return read(powerOf(windUp.peak));
+    if (windUp && peak === 0 && s.t - windUp.at > RETURN_MS) {
+      if (windUp.peak >= LONE) return read(powerOf(windUp.peak));
+      windUp = null;
+    }
     return read(null);
   };
 }

@@ -4,13 +4,15 @@
  * by it, and nothing casts a real shadow.
  */
 import * as THREE from 'three';
-import { mulberry32 } from '../geometry';
-import { ARENA, LAWNS, PLANETS, PORTALS, STAGES, WHEEL, duneX, scenePlan, shoreX } from '../layout';
+import { mix, mulberry32 } from '../geometry';
+import { AREAS, BEACH, PLANETS, PORTALS, STAGES, STANDS, WHEEL, coast, scenePlan } from '../layout';
 
-/** Half the side of the painted square, in metres. */
-export const BAKE_HALF = 520;
+/** Half the side of the painted square, and its middle. */
+export const BAKE_HALF = 215;
+export const BAKE_X = 4;
+export const BAKE_Y = -34;
 /** How bright unlit ground is (0.5 = the ground's own colour, see materials.ts). */
-const NIGHT = 0.2;
+const NIGHT = 0.17;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -21,7 +23,7 @@ function canvas(size: number): { el: HTMLCanvasElement; ctx: Ctx; px: (m: number
   if (!ctx) throw new Error('no 2d canvas');
   const k = size / (BAKE_HALF * 2);
   // Row 0 is north; textures are uploaded unflipped, so v grows southwards.
-  return { el, ctx, px: (m) => m * k, x: (e) => (e + BAKE_HALF) * k, y: (n) => (BAKE_HALF - n) * k };
+  return { el, ctx, px: (m) => m * k, x: (e) => (e - BAKE_X + BAKE_HALF) * k, y: (n) => (BAKE_HALF + BAKE_Y - n) * k };
 }
 
 function soft(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number, core = 0): void {
@@ -69,60 +71,59 @@ export function bakeLight(): Baked {
   ctx.fillStyle = `rgb(${night + 2},${night},${night})`;
   ctx.fillRect(0, 0, size, size);
 
-  // Wear: big soft patches, so no lawn or square is one flat colour.
-  for (let i = 0; i < 1500; i++) {
-    const r = 8 + rand() * 34;
-    const dark = rand() < 0.5;
-    soft(ctx, rand() * size, rand() * size, r * 2, dark ? '#000000' : '#6b5d50', dark ? 0.2 : 0.14);
-  }
-  // Mown stripes on the lawns.
-  ctx.save();
-  ctx.beginPath();
-  for (const lawn of LAWNS) lawn.forEach(([e, n], i) => (i ? ctx.lineTo(G.x(e), G.y(n)) : ctx.moveTo(G.x(e), G.y(n))));
-  ctx.clip();
-  ctx.strokeStyle = 'rgba(255,236,200,0.035)';
-  ctx.lineWidth = G.px(3.2);
-  for (let d = -size; d < size * 2; d += G.px(6.4)) {
-    ctx.beginPath();
-    ctx.moveTo(d, 0);
-    ctx.lineTo(d + size * 0.5, size);
-    ctx.stroke();
-  }
-  ctx.restore();
-  // Wet, darker sand along the water, and dune shadow along the grass.
-  for (let n = -BAKE_HALF; n < BAKE_HALF; n += 5) {
-    soft(ctx, G.x(shoreX(n) - 1), G.y(n), G.px(11), '#000000', 0.34);
-    soft(ctx, G.x(duneX(n) - 2), G.y(n), G.px(8), '#000000', 0.22);
-  }
-  // Footprints on the sand.
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  // Wear: soft patches, so no clearing is one flat colour.
   for (let i = 0; i < 2600; i++) {
-    const n = -300 + rand() * 560;
-    const e = duneX(n) + 4 + rand() * (shoreX(n) - duneX(n) - 14);
-    ctx.fillRect(G.x(e), G.y(n), 1 + rand() * 1.4, 1 + rand() * 1.4);
+    const r = 5 + rand() * 26;
+    const dark = rand() < 0.5;
+    soft(ctx, rand() * size, rand() * size, r * 2, dark ? '#000000' : '#6b5d50', dark ? 0.12 : 0.08);
+  }
+  // Wet, darker sand along the water, and the shade of the trees along the beach.
+  for (let c = -320; c < 320; c += 2.5) {
+    const [w, t] = [coast(c, 0), coast(c, -BEACH - 1.5)];
+    soft(ctx, G.x(w[0]), G.y(w[1]), G.px(3), '#000000', 0.25);
+    soft(ctx, G.x(t[0]), G.y(t[1]), G.px(5), '#000000', 0.2);
   }
 
   // Lamps.
   ctx.globalCompositeOperation = 'lighter';
-  for (const l of plan.lamps) soft(ctx, G.x(l.x), G.y(l.y), G.px(l.r), l.color, l.power * 0.58);
+  for (const l of plan.lamps) soft(ctx, G.x(l.x), G.y(l.y), G.px(l.r), mix(l.color, '#ffe9d2', 0.3), l.power * 0.4);
 
-  // Contact shadows last, so they also bite into the light pools.
+  // Scuffs and footprints on everything people walk on.
   ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 18000; i++) {
+    const r = 1.5 + rand() * 2.4;
+    soft(ctx, G.x(-130 + rand() * 260), G.y(-190 + rand() * 310), r, '#000000', 0.06 + rand() * 0.1);
+  }
+  // Contact shadows last, so they also bite into the light pools.
   const shade = (e: number, n: number, r: number, a: number): void => soft(ctx, G.x(e), G.y(n), G.px(r), '#000000', a, 0.25);
-  for (const t of plan.trees) shade(t.x, t.y, t.s * 3.6, 0.62);
-  for (const b of plan.buildings) shade(b.x, b.y, Math.max(b.w, b.d) * 0.82, 0.7);
-  for (const p of PLANETS) shade(p.x, p.y, p.r * 1.25, 0.6);
-  for (const s of STAGES) shade(s.x, s.y, s.width * 0.6, 0.75);
-  for (const p of PORTALS) shade(p.x, p.y, p.radius * 0.7, 0.4);
-  for (const p of plan.parasols) shade(p.x, p.y, p.s * 4, 0.5);
-  for (const p of plan.camping) shade(p.x, p.y, 4, 0.5);
-  shade(WHEEL.x, WHEEL.y, 16, 0.4);
-  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = G.px(1.6);
-  ctx.beginPath();
-  ARENA.forEach(([e, n], i) => (i ? ctx.lineTo(G.x(e), G.y(n)) : ctx.moveTo(G.x(e), G.y(n))));
-  ctx.closePath();
-  ctx.stroke();
+  for (const t of plan.trees) shade(t.x, t.y, t.s * 3.1, 0.66);
+  for (const b of STANDS) shade(b.x, b.y, b.w * 0.62, 0.4);
+  for (const b of plan.blocks) shade(b.x, b.y, b.w * 0.75, 0.6);
+  for (const p of PLANETS) shade(p.x, p.y, p.r * 1.15, 0.7);
+  for (const s of STAGES) shade(s.x, s.y, s.width * 0.42, 0.7);
+  for (const p of PORTALS) shade(p.x, p.y, p.radius * 0.8, 0.4);
+  shade(WHEEL.x, WHEEL.y, 7, 0.4);
+  for (const p of plan.people) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(G.x(p.x) - 2, G.y(p.y) - 1, 4, 2.4);
+  }
+  // Lawns keep a little green of their own.
+  for (const a of AREAS) {
+    if (a.kind !== 'lawn') continue;
+    const xs = a.points.map((p) => p[0]);
+    const ys = a.points.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    ctx.save();
+    ctx.beginPath();
+    a.points.forEach(([e, n], i) => (i ? ctx.lineTo(G.x(e), G.y(n)) : ctx.moveTo(G.x(e), G.y(n))));
+    ctx.closePath();
+    ctx.clip();
+    for (let i = 0; i < (x1 - x0) * (y1 - y0) * 1.6; i++) {
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(210,230,120,0.06)';
+      ctx.fillRect(G.x(x0 + rand() * (x1 - x0)), G.y(y0 + rand() * (y1 - y0)), 1.6, 3);
+    }
+    ctx.restore();
+  }
 
   return { light: texture(L.el, false), ground: texture(G.el, true) };
 }

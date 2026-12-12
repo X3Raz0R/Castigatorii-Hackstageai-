@@ -3,33 +3,31 @@ import type { LngLat, Pov, Stage } from '@shared/contracts';
 import { metresToLngLat, rectFootprint } from '@/lib/geo';
 import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
 
+/** Real positions, from docs/nibiru/places.json. */
 interface StageSpec {
   id: string;
   name: string;
   color: string;
-  /** Metres from the venue centre. */
+  /** Metres from the centre. */
   east: number;
   north: number;
-  /** Length of the face the crowd looks at, in metres. */
+  /** Length of the face the crowd looks at, metres. */
   width: number;
-  /** Front to back, in metres. */
+  /** Front to back. */
   depth: number;
   /** Compass bearing the stage faces (where the crowd stands), degrees clockwise from north. */
   facing: number;
+  /** Taller than in reality, so it reads from the air. */
   height: number;
 }
 
-// Positions and sizes: docs/venue-research.md §3 (official map GeoJSON).
 const specs: StageSpec[] = [
-  // Arena main stage: south side of the arena. The real one faces due north; ours is turned a
-  // little towards the sea so the opening view looks at its front.
-  { id: 'main', name: 'Scena Galaxia', color: '#EC93C1', east: -70, north: -166, width: 66, depth: 34, facing: 50, height: 30 },
-  // Central Stage: east side by the sea, facing west onto the promenade.
-  { id: 'essence', name: 'The Essence', color: '#93ECCD', east: 184, north: 36, width: 44, depth: 24, facing: 270, height: 18 },
-  // Beer Garden stage: small, plays into the garden to its north.
-  { id: 'garden', name: 'Beer Garden', color: '#ECB393', east: -202, north: 119, width: 16, depth: 9, facing: 0, height: 8 },
-  // Outdoor screen east of the central block, seats in front of it.
-  { id: 'space', name: 'Space Theater', color: '#A7EC93', east: 52, north: -46, width: 30, depth: 5, facing: 90, height: 14 },
+  { id: 'main', name: 'NIBIRU Arena', color: '#EC93C1', east: -70, north: -166, width: 66, depth: 21, facing: 20, height: 38 },
+  { id: 'essence', name: 'NIBIRU Central Stage', color: '#93ECCD', east: 179, north: 36, width: 46, depth: 19, facing: 235, height: 30 },
+  { id: 'garden', name: 'Beer Garden', color: '#ECB393', east: -202, north: 131, width: 18, depth: 9, facing: 20, height: 14 },
+  { id: 'space', name: 'NIBIRU Space Theater', color: '#A7EC93', east: 52, north: -48, width: 39, depth: 4, facing: 110, height: 20 },
+  // Which way it faces is not published.
+  { id: 'fool', name: 'The Fool', color: '#9993EC', east: 40, north: -83, width: 26, depth: 13, facing: 20, height: 13 },
 ];
 
 function povsFor(stageId: string): Pov[] {

@@ -1,7 +1,8 @@
 /**
- * The places inside the portals, painted in code on one canvas atlas: no
- * photos, no real brands. Every painter gets a 512 × 512 square; the ring shows
- * the circle in the middle of it.
+ * The places inside the portals, on one canvas atlas. All are painted in code,
+ * in 512 × 512 squares whose middle the ring shows; the three big portals swap
+ * theirs for the pictures of the approved drawing (map-portals.webp) once that
+ * file has loaded.
  */
 import { mulberry32 } from '../geometry';
 
@@ -479,6 +480,29 @@ export function portalCell(gateId: string): [number, number] {
   return [i % PORTAL_CELLS, Math.floor(i / PORTAL_CELLS)];
 }
 
+/** The generated pictures, side by side in this order; null when the file is missing. */
+const PICTURED = ['gate-tokyo', 'gate-rio', 'gate-vantor'];
+let pictures: Promise<HTMLImageElement | null> | null = null;
+
+export function portalPictures(): Promise<HTMLImageElement | null> {
+  pictures ??= new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = '/map-portals.webp';
+  });
+  return pictures;
+}
+
+/** Puts a generated picture over a painted one. False when the place has none. */
+export function drawPicture(c: Ctx, img: HTMLImageElement | null, gateId: string, x: number, y: number, size: number): boolean {
+  const i = PICTURED.indexOf(gateId);
+  if (!img || i < 0) return false;
+  const h = img.naturalHeight;
+  c.drawImage(img, i * h, 0, h, h, x, y, size, size);
+  return true;
+}
+
 /** Paints one place on its own canvas (the place sheet shows it as a round window). */
 export function paintPortal(gateId: string, size: number): HTMLCanvasElement {
   const el = document.createElement('canvas');
@@ -492,7 +516,8 @@ export function paintPortal(gateId: string, size: number): HTMLCanvasElement {
   return el;
 }
 
-export function portalAtlas(): HTMLCanvasElement {
+/** The painted atlas at once; `onChange` when the generated pictures have been drawn into it. */
+export function portalAtlas(onChange: () => void): HTMLCanvasElement {
   const el = document.createElement('canvas');
   el.width = el.height = S * PORTAL_CELLS;
   const c = el.getContext('2d');
@@ -501,6 +526,13 @@ export function portalAtlas(): HTMLCanvasElement {
       const [x, y] = portalCell(id);
       c.drawImage(paintPortal(id, S), x * S, y * S);
     }
+    void portalPictures().then((img) => {
+      const drawn = ORDER.filter((id) => {
+        const [x, y] = portalCell(id);
+        return drawPicture(c, img, id, x * S, y * S, S);
+      });
+      if (drawn.length) onChange();
+    });
   }
   return el;
 }

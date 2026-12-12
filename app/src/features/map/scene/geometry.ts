@@ -18,49 +18,12 @@ export function collection<F extends Feature>(features: F[]): FeatureCollection<
 
 // ─────────────────────────────── shapes ──────────────────────────────
 
-/** Rectangle centred on (cx, cy), `w` wide (east–west before rotation), rotated clockwise. */
-export function rect(cx: number, cy: number, w: number, h: number, rotationDeg = 0): XY[] {
-  const hw = w / 2;
-  const hh = h / 2;
-  const θ = (rotationDeg * Math.PI) / 180;
-  const cos = Math.cos(θ);
-  const sin = Math.sin(θ);
-  const corners: XY[] = [
-    [-hw, -hh],
-    [hw, -hh],
-    [hw, hh],
-    [-hw, hh],
-  ];
-  return corners.map(([x, y]) => [cx + x * cos + y * sin, cy - x * sin + y * cos]);
-}
-
 /** Regular n-gon approximating a circle (or an ellipse when `ry` is given). */
 export function disc(cx: number, cy: number, r: number, sides = 20, ry = r, phase = 0): XY[] {
   const out: XY[] = [];
   for (let i = 0; i < sides; i++) {
     const a = phase + (i / sides) * Math.PI * 2;
     out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * ry]);
-  }
-  return out;
-}
-
-/** Rectangle with quarter-circle corners. */
-export function roundedRect(cx: number, cy: number, w: number, h: number, radius: number, steps = 5): XY[] {
-  const r = Math.min(radius, w / 2, h / 2);
-  const hw = w / 2 - r;
-  const hh = h / 2 - r;
-  const centres: [number, number, number][] = [
-    [hw, hh, 0],
-    [-hw, hh, Math.PI / 2],
-    [-hw, -hh, Math.PI],
-    [hw, -hh, (3 * Math.PI) / 2],
-  ];
-  const out: XY[] = [];
-  for (const [ox, oy, start] of centres) {
-    for (let i = 0; i <= steps; i++) {
-      const a = start + (i / steps) * (Math.PI / 2);
-      out.push([cx + ox + Math.cos(a) * r, cy + oy + Math.sin(a) * r]);
-    }
   }
   return out;
 }

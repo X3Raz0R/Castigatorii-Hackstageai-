@@ -8,11 +8,13 @@ const vertexShader = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormalView;
   varying vec3 vView;
+  varying vec2 vStage;
   void main() {
     vUv = uv;
     vec4 p = modelViewMatrix * vec4(position, 1.0);
     vNormalView = normalize(normalMatrix * normal);
     vView = -p.xyz;
+    vStage = (modelMatrix * vec4(position, 1.0)).xy;
     gl_Position = projectionMatrix * p;
   }
 `;
@@ -20,12 +22,13 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D map;
   uniform sampler2D insetMap;
-  uniform float mapAspect, insetAspect, hasInset, radius, border, opacity, bright, video;
+  uniform float mapAspect, insetAspect, hasInset, radius, border, opacity, bright, video, flat2d, clip;
   uniform vec2 size;
   uniform vec3 paper, back;
   varying vec2 vUv;
   varying vec3 vNormalView;
   varying vec3 vView;
+  varying vec2 vStage;
 
   float box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -34,13 +37,15 @@ const fragmentShader = /* glsl */ `
   vec3 cover(sampler2D t, float ta, vec2 uv, float a) {
     vec2 s = a > ta ? vec2(1.0, ta / a) : vec2(a / ta, 1.0);
     vec2 p = (uv - 0.5) * s + 0.5;
-    return texture2D(t, vec2(p.x, 1.0 - p.y)).rgb;
+    return texture2D(t, vec2(p.x, 1.0 - p.y), -0.6).rgb; // a touch sharper than the safe choice
   }
   void main() {
     vec2 p = (vUv - 0.5) * size;
     float d = box(p, size * 0.5, radius);
     float aa = fwidth(d);
     float alpha = (1.0 - smoothstep(-aa, 0.0, d)) * opacity;
+    // Inside the ring: cut by the opening itself.
+    if (clip > 0.5) alpha *= 1.0 - smoothstep(0.998, 1.002, length(vStage));
     if (alpha < 0.004) discard;
 
     vec3 col;
@@ -69,8 +74,9 @@ const fragmentShader = /* glsl */ `
     vec3 v = normalize(vView);
     float facing = abs(dot(n, v));
     float gloss = pow(max(dot(reflect(-v, n), normalize(vec3(0.25, 0.75, 0.6))), 0.0), 26.0);
-    col = col * mix(0.38, 1.0, smoothstep(0.15, 0.95, facing)) * bright + gloss * 0.3 * (1.0 - smoothstep(0.97, 1.0, facing));
-    gl_FragColor = vec4(col, alpha);
+    vec3 lit = col * mix(0.38, 1.0, smoothstep(0.15, 0.95, facing)) * bright + gloss * 0.3 * (1.0 - smoothstep(0.97, 1.0, facing));
+    // At rest the photo is shown exactly as it was taken.
+    gl_FragColor = vec4(mix(lit, col, flat2d), alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -98,6 +104,8 @@ export class Card extends Mesh<PlaneGeometry, ShaderMaterial> {
           insetAspect: { value: 1 },
           hasInset: { value: 0 },
           video: { value: 0 },
+          flat2d: { value: 0 },
+          clip: { value: 0 },
           radius: { value: look.radius },
           border: { value: look.border },
           opacity: { value: 1 },
@@ -126,7 +134,7 @@ export class Card extends Mesh<PlaneGeometry, ShaderMaterial> {
     (this.material.uniforms.size.value as Vector2).set(w, h);
   }
 
-  set(name: 'opacity' | 'bright' | 'radius' | 'border', value: number): void {
+  set(name: 'opacity' | 'bright' | 'radius' | 'border' | 'flat2d' | 'clip', value: number): void {
     this.material.uniforms[name].value = value;
   }
 

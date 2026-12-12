@@ -1,27 +1,27 @@
 /**
- * Who and what is where on the map, in metres around the venue centre, and the
+ * Who and what is where on the map, in miniature units around the centre, and the
  * walk between two places. No React, no maplibre.
  */
 import type { LngLat } from '@shared/contracts';
 import type { Guest, GuestLocation } from '@shared/v2';
-import { NIBIRU_CENTER, NIBIRU_ID, gateById, pathLength, routeBetween, stageById, stageFront, walkGraphOf } from '@/data';
+import { NIBIRU_CENTER, NIBIRU_ID, UNIT_M, gateById, pathLength, placeById, routeBetween, stageById, stageFront, walkGraphOf } from '@/data';
 import { haversine, metresToLngLat, walkMinutes } from '@/lib/geo';
 import { useMyLocation } from '@/lib/location';
 import { useCrew } from '@/state/crew';
 import type { MapTarget } from '@/state/map';
-import { toXY } from './scene/layout';
+import { STANDS, toLngLat, toXY } from './scene/layout';
 import type { XY } from './scene/geometry';
 
 /** Within this distance of the target the walk is over. */
 export const ARRIVAL_M = 15;
+const MAX_REACH_M = 60;
 /** The whole site, beach included, fits in this circle. */
 const ON_SITE_M = 560;
-/** Where a phone that is not at the festival stands: on the path to the beach, six minutes from Tokyo. */
-export const DEMO_START: XY = [125, -85];
+/** Where a phone that is not at the festival stands: just inside the north gate, at the bottom of the opening view. */
+export const DEMO_START: XY = [-150 / UNIT_M, 176 / UNIT_M];
 /** A position older than this is not "now". */
 const FRESH_MS = 20 * 60_000;
 
-export const toLngLat = ([x, y]: XY): LngLat => metresToLngLat(NIBIRU_CENTER, x, y);
 export const onSite = (p: LngLat): boolean => haversine(p, NIBIRU_CENTER) <= ON_SITE_M;
 
 export interface Spot {
@@ -51,16 +51,17 @@ export interface MapPerson {
 
 /** SAMPLE people: shown only while no real friend shares a position, always labelled "simulat". */
 const SAMPLE_NAMES = ['Mara', 'Vlad', 'Ioana', 'Andrei'];
-const SAMPLE_WALKS = [
-  ['prom2', 'foodRow', 'prom4', 'lumoBar'],
-  ['arenaIn', 'arenaGate', 'west', 'lumo'],
-  ['beachGate', 'beach', 'beachSouth'],
-  ['fool', 'east2', 'spaceFront', 'east1'],
+/** Each walks between these two spots (metres from the centre), spread over the opening view. */
+const SAMPLE_WALKS: [XY, XY][] = [
+  [[-76, 19], [-168, -3]],
+  [[-135, 120], [-58, 40]],
+  [[-62, 118], [20, 95]],
+  [[116, -110], [78, -205]],
 ];
-const STROLL_MPS = 0.7;
+const STROLL_UPS = 0.35;
 
 const graph = walkGraphOf(NIBIRU_ID);
-const node = (id: string): XY => graph.points[graph.ids.indexOf(id)];
+const real = ([east, north]: XY): LngLat => metresToLngLat(NIBIRU_CENTER, east, north);
 
 /** Back and forth along a polyline. */
 function stroll(points: XY[], metres: number): XY {
@@ -87,7 +88,7 @@ function hash(s: string): number {
 /** A friend whose phone is not at the festival stands at a fixed point of some path. */
 function standIn(id: string): XY {
   const h = hash(id);
-  const [a, b] = graph.edges[h % graph.edges.length].map((i) => graph.points[i]);
+  const [a, b] = graph.edges[h % graph.edges.length].map((i) => toXY(real(graph.points[i])));
   const t = 0.25 + ((h >>> 8) % 100) / 200;
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
@@ -104,11 +105,11 @@ export function peopleOnMap(people: Record<string, Guest>, locations: Record<str
   if (live.length > 0) return live;
 
   const known = Object.values(people).filter((p) => p.id.startsWith('sample:'));
-  return SAMPLE_WALKS.map((ids, i) => {
-    const walk = ids.map(node);
+  return SAMPLE_WALKS.map(([from, to], i) => {
+    const walk = routeBetween(NIBIRU_ID, real(from), real(to)).map(toXY);
     const name = SAMPLE_NAMES[i];
     const guest = known[i] ?? { id: `sample:${name.toLowerCase()}`, name, hue: Math.round((i * 137.5 + 330) % 360) };
-    return { guest, simulated: true, seenAt: null, at: (t) => stroll(walk, (t / 1000) * STROLL_MPS + i * 83) };
+    return { guest, simulated: true, seenAt: null, at: (t) => stroll(walk, (t / 1000) * STROLL_UPS + i * 21) };
   });
 }
 
@@ -129,15 +130,22 @@ export interface Walk {
   arrived: boolean;
 }
 
-export function targetSpot(target: MapTarget, now = Date.now()): { label: string; at: LngLat; simulated: boolean } | null {
+export function targetSpot(target: MapTarget, now = Date.now()): { label: string; at: LngLat; simulated: boolean; /** Metres from its middle to its edge, for big things. */ reach?: number } | null {
   if (target.kind === 'stage') {
     const at = stageFront(target.id);
     const stage = stageById(target.id);
-    return at && stage ? { label: stage.name, at, simulated: false } : null;
+    if (at && stage) return { label: stage.name, at, simulated: false };
+    const place = placeById(target.id);
+    if (!place) return null;
+    // To a stand's counter, or to the middle of anything else.
+    const stand = STANDS.find((s) => s.id === place.id);
+    const reach = stand ? stand.d / 2 + 0.8 : 0;
+    const θ = ((stand?.facing ?? 0) * Math.PI) / 180;
+    return { label: place.name, at: stand ? toLngLat([stand.x + Math.sin(θ) * reach, stand.y + Math.cos(θ) * reach]) : metresToLngLat(NIBIRU_CENTER, place.east, place.north), simulated: false, reach: stand ? 0 : Math.min(MAX_REACH_M, Math.max(place.w, place.d) / 2) };
   }
   if (target.kind === 'gate') {
     const gate = gateById(target.id);
-    return gate ? { label: `Portal ${gate.name}`, at: gate.position, simulated: false } : null;
+    return gate ? { label: `Portal ${gate.name}`, at: gate.position, simulated: false, reach: gate.radius * UNIT_M } : null;
   }
   const person = personOnMap(target.id, now);
   return person ? { label: person.guest.name || 'Prieten', at: toLngLat(person.at(now)), simulated: person.simulated } : null;
@@ -156,6 +164,6 @@ export function walkTo(target: MapTarget, now = Date.now()): Walk | null {
     metres,
     minutes: walkMinutes(metres),
     simulated: me.simulated || to.simulated,
-    arrived: !me.simulated && haversine(from, to.at) <= ARRIVAL_M,
+    arrived: !me.simulated && haversine(from, to.at) <= ARRIVAL_M + (to.reach ?? 0),
   };
 }

@@ -38,10 +38,20 @@ describe('the club', () => {
     expect(hits[0].power).toBeGreaterThan(0.75);
   });
 
-  it('accepts one gentle stroke, after waiting for its return', () => {
-    const { hits } = run(1800, (t) => bump(t, 300, 400, 240));
+  it('does not take lowering the phone for a hit', () => {
+    expect(run(2600, (t) => bump(t, 300, 600, 236)).hits).toHaveLength(0);
+  });
+
+  it('waits at the top of a slow backswing', () => {
+    const { hits } = run(3000, (t) => bump(t, 300, 500, -224) + bump(t, 1300, 260, 640));
     expect(hits).toHaveLength(1);
-    expect(hits[0].power).toBeLessThan(0.2);
+    expect(hits[0].at).toBeGreaterThan(1380);
+    expect(hits[0].power).toBeGreaterThan(0.5);
+  });
+
+  it('plays a firm stroke that has no backswing', () => {
+    const { hits } = run(2600, (t) => bump(t, 300, 300, 420));
+    expect(hits).toHaveLength(1);
   });
 
   it('a harder swing is more power', () => {

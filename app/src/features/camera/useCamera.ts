@@ -120,6 +120,8 @@ export function useCamera(active: boolean, double: boolean): Camera {
   const mainSize = useRef<Size>(FULL);
   /** Trying things out: a main camera that dies now is an answer, not an accident. */
   const probing = useRef(false);
+  /** The main camera was stopped to start a pair or to peek, and is not back in view yet. */
+  const torn = useRef(false);
   /** Both ran together at least once, so a later refusal is worth another try. */
   const everBoth = useRef(false);
   /** Last picture of each camera, as shown (selfies mirrored). */
@@ -184,6 +186,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
 
   const release = useCallback(() => {
     turn.current += 1;
+    torn.current = false;
     setReady(0);
     stopBeside();
     if (recorder.current?.state === 'recording') recorder.current.stop();
@@ -350,6 +353,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
         const running = stream.current?.getVideoTracks()[0]?.readyState === 'live' && facing === 'environment' && mainSize.current === size;
         if (!running || pause) {
           hold();
+          torn.current = true;
           stopStream(stream.current);
           stopStream(extra.current);
           await wait(pause || CLOSE_MS);
@@ -373,6 +377,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
       const other = otherFacing(facing);
       if (!inset) return;
       hold();
+      torn.current = true;
       stopStream(stream.current);
       try {
         const s = await openStream(other, FULL);
@@ -418,6 +423,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
             everBoth.current = true;
             besideRef.current = true;
             setBeside(true);
+            torn.current = false;
             setPhase('live');
             setHeld(false);
             return;
@@ -442,6 +448,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
         stopStream(stream.current);
         if (!(await openMain(facing, FULL))) return;
       }
+      torn.current = false;
       setPhase('live');
       setHeld(false);
     } catch (err) {
@@ -470,8 +477,8 @@ export function useCamera(active: boolean, double: boolean): Camera {
   useEffect(() => {
     if (demo || !ready || !wanted) return;
     if (!double) {
-      // A smaller main picture was only for running two.
-      if (mainSize.current !== FULL) void open(facing);
+      // A smaller main picture was only for running two; a torn one was switched off halfway through starting them.
+      if (mainSize.current !== FULL || torn.current || !stream.current) void open(facing);
       return;
     }
     void startBeside();

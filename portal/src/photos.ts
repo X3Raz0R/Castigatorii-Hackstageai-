@@ -18,10 +18,10 @@ export interface Photo {
   sample: boolean;
 }
 
-const FULL = 1600;
+const FULL = 2560;
 const THUMB = 512;
 /** Large copies kept; older ones fall back to the small copy. */
-const KEEP_FULL = 10;
+const KEEP_FULL = 5;
 
 let renderer: WebGLRenderer;
 const cache = new Map<string, Promise<Photo>>();
@@ -92,7 +92,8 @@ const VIDEO_PATIENCE_MS = 700;
  * all, and a phone may record something this browser cannot play. The card flies
  * anyway; the moving picture joins it as soon as there is one.
  */
-async function videoTexture(url: string, shape: number): Promise<{ tex: Texture; aspect: number }> {
+async function videoTexture(id: string, shape: number): Promise<{ tex: Texture; aspect: number }> {
+  const url = remoteUrl(id, 'main');
   const v = document.createElement('video');
   v.crossOrigin = 'anonymous';
   v.muted = true;
@@ -115,6 +116,7 @@ async function videoTexture(url: string, shape: number): Promise<{ tex: Texture;
     return { tex: texture(await unplayable(shape), true), aspect: shape };
   }
   playing.push(() => {
+    cache.delete(id);
     document.removeEventListener('visibilitychange', play);
     v.pause();
     v.removeAttribute('src');
@@ -146,7 +148,7 @@ async function load(shot: Shot, sharp: boolean): Promise<Photo> {
   let out: Photo;
   if (shot.media === 'video') {
     await fetchBlob(remoteUrl(shot.id, 'main')); // waits for the upload; the element then streams it
-    const { tex, aspect } = await videoTexture(remoteUrl(shot.id, 'main'), shot.w / shot.h || 0.75);
+    const { tex, aspect } = await videoTexture(shot.id, shot.w / shot.h || 0.75);
     out = { ...photo, full: tex, thumb: tex, aspect };
   } else {
     const source = await createImageBitmap(await fetchBlob(remoteUrl(shot.id, 'main')));
@@ -176,6 +178,8 @@ export function getPhoto(shot: Shot, sharp = true): Promise<Photo> {
       if (p.full !== p.thumb) recent.push(p);
       if (recent.length > KEEP_FULL) {
         const old = recent.shift()!;
+        // Thrown again later it must be loaded sharp, not served from here.
+        cache.delete(`${old.id}:true`);
         const big = old.full;
         old.full = old.thumb;
         // It may still be on screen for a moment.

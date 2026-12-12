@@ -9,6 +9,8 @@ export const remoteUrl = (shotId: string, part: MediaPart): string => RELAY_URL 
 
 export interface Link {
   send(msg: ClientMsg): void;
+  /** One live picture; skipped when the socket is still busy with the last. */
+  sendFrame(jpeg: ArrayBuffer): void;
 }
 
 export function connect(gateId: string, onMessage: (m: ServerMsg) => void, onStatus: (online: boolean) => void): Link {
@@ -56,6 +58,9 @@ export function connect(gateId: string, onMessage: (m: ServerMsg) => void, onSta
 
   open();
   return {
+    sendFrame: (jpeg) => {
+      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < jpeg.byteLength) socket.send(jpeg);
+    },
     send: (msg) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
       else if (msg.t === 'portal.landed' || msg.t === 'portal.remove') unsent.push(msg);

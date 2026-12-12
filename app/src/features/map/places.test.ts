@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Guest } from '@shared/v2';
-import { NIBIRU_CENTER } from '@/data';
+import { NIBIRU_CENTER, UNIT_M, gateById } from '@/data';
 import { haversine, metresToLngLat } from '@/lib/geo';
 import { useMyLocation } from '@/lib/location';
-import { DEMO_START, mySpot, peopleOnMap, toLngLat, walkTo } from './places';
+import { DEMO_START, mySpot, peopleOnMap, walkTo } from './places';
+import { toLngLat } from './scene/layout';
 
 // The stores talk to the relay on import, and the relay wants a browser.
 vi.mock('@/lib/relay', () => ({ onRelay: () => () => {}, sendRelay: () => false, useRelay: () => null }));
@@ -19,7 +20,7 @@ describe('my position', () => {
     const [lng, lat] = metresToLngLat(NIBIRU_CENTER, 40, 60);
     const here = mySpot({ lng, lat, accuracy: 5, at: 0 });
     expect(here.simulated).toBe(false);
-    expect(here.xy[0]).toBeCloseTo(40, 1);
+    expect(here.xy[0]).toBeCloseTo(40 / UNIT_M, 1);
   });
 });
 
@@ -36,7 +37,7 @@ describe('people', () => {
     const [p] = peopleOnMap({ ana }, at(BUCHAREST));
     expect(p.simulated).toBe(true);
     expect(p.at(0)).toEqual(p.at(1e6));
-    expect(haversine(toLngLat(p.at(0)), NIBIRU_CENTER)).toBeLessThan(400);
+    expect(haversine(toLngLat(p.at(0)), NIBIRU_CENTER)).toBeLessThan(480);
   });
 
   it('forgets positions older than twenty minutes', () => {
@@ -54,17 +55,23 @@ describe('people', () => {
 });
 
 describe('walks', () => {
-  it('takes about six minutes from the demo start to the Tokyo portal', () => {
+  it('takes a few minutes from the demo start to the Tokyo portal, over the real paths', () => {
     const walk = walkTo({ kind: 'gate', id: 'gate-tokyo' });
-    expect(walk).toMatchObject({ label: 'Portal Tokyo', minutes: 6, simulated: true, arrived: false });
+    expect(walk).toMatchObject({ label: 'Portal Tokyo', simulated: true, arrived: false });
+    expect(walk!.minutes).toBeGreaterThanOrEqual(4);
+    expect(walk!.minutes).toBeLessThanOrEqual(7);
     expect(walk!.path.length).toBeGreaterThan(4);
   });
 
   it('is over once I stand at the target', () => {
-    const [lng, lat] = metresToLngLat(NIBIRU_CENTER, -140, 180);
+    const [lng, lat] = gateById('gate-tokyo')!.position;
     useMyLocation.setState({ fix: { lng, lat, accuracy: 5, at: Date.now() } });
     expect(walkTo({ kind: 'gate', id: 'gate-tokyo' })?.arrived).toBe(true);
     useMyLocation.setState({ fix: null });
+  });
+
+  it('leads to any stand, by its name', () => {
+    expect(walkTo({ kind: 'stage', id: 'kfc' })).toMatchObject({ label: 'KFC', arrived: false });
   });
 
   it('has nothing to say about unknown places', () => {

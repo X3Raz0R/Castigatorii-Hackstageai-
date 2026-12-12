@@ -26,6 +26,7 @@ export interface QrScannerProps {
 
 /** Pause between two readings; one reading takes 10 to 60 ms on a phone. */
 const PAUSE_MS = 60;
+const BUSY_RETRY_MS = 800;
 const CAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 /** A code must be out of sight this long before it can fire again. */
 const REARM_MS = 1500;
@@ -213,11 +214,15 @@ export function QrScanner({ onResult, onError, paused = false, busy = false, hin
         fail(unavailable);
         return;
       }
+      const ask = () => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...CAMERA } });
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: 'environment' }, ...CAMERA },
+        stream = await ask().catch(async (err: unknown) => {
+          if (classifyCameraError(err) !== 'busy') throw err;
+          // The camera screen closed its own a moment ago and Android is still letting go of it.
+          await new Promise((r) => setTimeout(r, BUSY_RETRY_MS));
+          return cancelled ? null : ask();
         });
+        if (!stream) return;
       } catch (err) {
         fail(classifyCameraError(err));
         return;

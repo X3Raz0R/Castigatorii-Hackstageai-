@@ -1,10 +1,10 @@
 /** Every built thing of the map, drawn into shared meshers so it costs a handful of draw calls. */
 import { mix } from '../geometry';
-import type { Building, StagePlan } from '../layout';
+import type { StagePlan, Stand } from '../layout';
 import { rgb } from './mesher';
 import type { Mesher, V3 } from './mesher';
 
-/** Bulbs are collected separately: position, colour, size in metres. */
+/** Bulbs are collected separately: position, colour, size in scene units. */
 export class Bulbs {
   readonly pos: number[] = [];
   readonly tint: number[] = [];
@@ -23,184 +23,89 @@ export const placer = (x: number, y: number, facing: number) => {
   return (lx: number, ly: number): [number, number] => [x + lx * cos + ly * sin, y - lx * sin + ly * cos];
 };
 
-const WARM_GLASS = '#ffc078';
 const STEEL = '#8d837c';
 const STEEL_DARK = '#4b4442';
 
-// ───────────────────────────── buildings ─────────────────────────────
+// ───────────────────────────── stands ────────────────────────────────
 
-export function drawBuilding(m: Mesher, bulbs: Bulbs, b: Building): void {
-  const { w, d, h } = b;
-  const put = placer(b.x, b.y, b.facing);
-  m.at(b.x, b.y, 0, b.facing, () => {
-    switch (b.kind) {
-      case 'stall': {
-        const wall = b.color;
-        const dark = mix(wall, '#000000', 0.35);
-        m.box(0, -0.5, 0, w, d - 1, h, wall, 0, mix(wall, '#f0dcc0', 0.3));
-        if ((Math.round(b.x * 3) + Math.round(b.y * 5)) % 3 === 0) {
-          // Parapet and a roof vent break the box up from above.
-          m.box(0, -d / 2 + 0.2, h, w, 0.4, 0.55, dark);
-          m.box(-w / 2 + 0.2, -0.5, h, 0.4, d - 1, 0.55, dark);
-          m.box(w / 2 - 0.2, -0.5, h, 0.4, d - 1, 0.55, dark);
-          m.box(w * 0.22, -d * 0.2, h, 1.3, 1.3, 0.9, '#9a8f86');
-        } else {
-          // Canvas gable, ridge along the counter, striped in the stall's colour.
-          const bays = 5;
-          const ridge = h + 2.1;
-          const [y0, y1, yr] = [-d / 2 - 0.3, d / 2 - 0.7, -0.5];
-          for (let i = 0; i < bays; i++) {
-            const x0 = -w * 0.54 + (i / bays) * w * 1.08;
-            const x1 = x0 + (w * 1.08) / bays;
-            const c = i % 2 ? b.accent : '#eadbc4';
-            m.quad([x0, y0, h - 0.1], [x1, y0, h - 0.1], [x1, yr, ridge], [x0, yr, ridge], c, 0.07);
-            m.quad([x0, yr, ridge], [x1, yr, ridge], [x1, y1, h - 0.1], [x0, y1, h - 0.1], c, 0.07);
-          }
-          for (const s of [-1, 1]) {
-            const x = s * w * 0.52;
-            m.tri([x, s * y0, h], [x, s * y1, h], [x, yr, ridge], '#e9c08c', 0.45);
-          }
-        }
-        // A lit hatch at the back, so the row is alive from behind too.
-        m.quad([-w * 0.16, -d / 2 - 0.02, 1.3], [w * 0.16, -d / 2 - 0.02, 1.3], [w * 0.16, -d / 2 - 0.02, 2.9], [-w * 0.16, -d / 2 - 0.02, 2.9], WARM_GLASS, 0.9);
-        // The lit kitchen behind the counter.
-        const f = d / 2 - 1;
-        m.quad([w * 0.43, f + 0.04, 1.5], [-w * 0.43, f + 0.04, 1.5], [-w * 0.43, f + 0.04, h * 0.76], [w * 0.43, f + 0.04, h * 0.76], WARM_GLASS, 1);
-        for (const k of [-0.15, 0.16]) m.box(w * k, f + 0.1, 1.5, 0.16, 0.16, h * 0.76 - 1.5, dark);
-        m.box(0, f + 0.5, 1.1, w * 0.92, 1, 0.34, '#d9b890');
-        // Striped awning.
-        const n = 6;
-        for (let i = 0; i < n; i++) {
-          const x0 = -w * 0.52 + (i / n) * w * 1.04;
-          const x1 = x0 + (w * 1.04) / n;
-          const c = i % 2 ? '#f0e0c8' : b.accent;
-          m.quad([x1, f, h * 0.96], [x0, f, h * 0.96], [x0, f + 2.2, h * 0.7], [x1, f + 2.2, h * 0.7], c, 0.12);
-          m.quad([x1, f + 2.2, h * 0.7], [x0, f + 2.2, h * 0.7], [x0, f + 2.2, h * 0.6], [x1, f + 2.2, h * 0.6], mix(c, '#000000', 0.2), 0.1);
-        }
-        for (let i = 0; i < 4; i++) {
-          const [x, y] = put(-w * 0.45 + i * w * 0.3, f + 2.3);
-          bulbs.add(x, y, h * 0.58, '#ffc58a', 0.9);
-        }
-        break;
-      }
-      case 'pagoda': {
-        const r = w / 2;
-        // Open sides glow from within; the cloth peaks in the middle.
-        m.box(0, 0, 0, w * 0.9, d * 0.9, h * 0.62, '#f2b878', 0.78);
-        for (const [x, y] of [[-r, -r], [r, -r], [r, r], [-r, r]]) m.box(x * 0.95, y * 0.95, 0, 0.35, 0.35, h * 0.7, '#e6dccd');
-        const eave = h * 0.64;
-        const ring = (k: number, z: number): V3[] => [[-r * k, -r * k, z], [r * k, -r * k, z], [r * k, r * k, z], [-r * k, r * k, z]];
-        const lower = ring(1.1, eave);
-        const upper = ring(1.1, eave + 0.7);
-        const neck = ring(0.42, h + 0.5);
-        const top: V3 = [0, 0, h + 3.2];
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4;
-          m.quad(lower[i], lower[j], upper[j], upper[i], b.color, 0.2);
-          m.quad(upper[i], upper[j], neck[j], neck[i], b.color, 0.16);
-          m.tri(neck[i], neck[j], top, b.color, 0.1);
-        }
-        const [bx, by] = put(0, 0);
-        bulbs.add(bx, by, h + 3.6, '#ffd9a8', 0.9);
-        break;
-      }
-      case 'marquee': {
-        const bays = Math.max(3, Math.round(w / 6));
-        const eave = h * 0.52;
-        m.box(0, 0, 0, w * 0.97, d * 0.94, eave, '#eeb67a', 0.62);
-        const profile: [number, number][] = [[-d / 2 - 0.8, eave], [-d * 0.28, h * 0.86], [0, h], [d * 0.28, h * 0.86], [d / 2 + 0.8, eave]];
-        for (let i = 0; i < bays; i++) {
-          const x0 = -w / 2 + (i / bays) * w;
-          const x1 = x0 + w / bays;
-          const c = i % 2 ? b.color : mix(b.color, '#c9b49c', 0.3);
-          for (let k = 0; k < 4; k++) {
-            const [y0, z0] = profile[k];
-            const [y1, z1] = profile[k + 1];
-            m.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1], c, 0.12);
-          }
-          m.box(x0, d / 2 + 0.5, 0, 0.3, 0.3, eave, '#cfc2b2');
-        }
-        for (const s of [-1, 1]) {
-          const p = profile.map(([y, z]): V3 => [(w / 2) * s, y, z]);
-          for (let k = 1; k < 4; k++) m.tri(p[0], s > 0 ? p[k] : p[k + 1], s > 0 ? p[k + 1] : p[k], '#e6cfae', 0.35);
-        }
-        for (let i = 0; i <= bays; i++) {
-          const [x, y] = put(-w / 2 + (i / bays) * w, d / 2 + 0.9);
-          bulbs.add(x, y, eave + 0.3, '#ffc58a', 1);
-        }
-        break;
-      }
-      case 'hall': {
-        m.box(0, 0, 0, w, d, h, b.color, 0, mix(b.color, '#e8d6c0', 0.2));
-        m.box(0, 0, h, w * 0.96, d * 0.94, 0.5, mix(b.color, '#000000', 0.4));
-        m.box(0, 0, h + 0.5, w * 0.9, d * 0.86, 0.12, '#a8805c');
-        // Ribbon windows on all sides.
-        const floors = Math.max(1, Math.floor(h / 4));
-        for (let fl = 0; fl < floors; fl++) {
-          const z = 1.2 + (fl * (h - 1)) / floors;
-          const zh = Math.min(2.2, (h - 1) / floors - 1.2);
-          const row = (len: number, at: (u: number, up: number) => V3): void => {
-            const n = Math.max(2, Math.round(len / 3.4));
-            for (let i = 0; i < n; i++) {
-              const u0 = -len / 2 + ((i + 0.16) / n) * len;
-              const u1 = -len / 2 + ((i + 0.84) / n) * len;
-              const on = (i * 7 + fl * 5 + Math.abs(Math.round(b.x))) % 4 !== 0;
-              m.quad(at(u0, 0), at(u1, 0), at(u1, zh), at(u0, zh), on ? WARM_GLASS : '#5d463a', on ? 0.92 : 0.2);
-            }
-          };
-          row(w, (u, up) => [-u, d / 2 + 0.05, z + up]);
-          row(w, (u, up) => [u, -d / 2 - 0.05, z + up]);
-          row(d, (u, up) => [w / 2 + 0.05, u, z + up]);
-          row(d, (u, up) => [-w / 2 - 0.05, -u, z + up]);
-        }
-        // Roof terrace: planters, parasols, vents.
-        const n = Math.round((w * d) / 170);
-        for (let i = 0; i < n; i++) {
-          const x = -w * 0.38 + ((i * 0.618) % 1) * w * 0.76;
-          const y = -d * 0.34 + ((i * 0.382 + 0.2) % 1) * d * 0.68;
-          if (i % 3 === 0) m.box(x, y, h + 0.6, 2.6, 1.8, 1.1, '#9b8f86');
-          else {
-            m.tube(x, y, h + 0.6, h + 2.6, 0.12, 0.12, 4, '#6b5a4c', 0, false);
-            m.tube(x, y, h + 2.4, h + 3.4, 2, 0, 8, i % 3 === 1 ? '#efe0c8' : b.accent, 0.08, false);
-          }
-        }
-        // String lights around the roof edge.
-        const around = 2 * (w + d);
-        for (let i = 0; i < around / 2.4; i++) {
-          let u = (i * 2.4) % around;
-          let p: [number, number] = [-w / 2 + u, d / 2];
-          if (u > w) p = [w / 2, d / 2 - (u -= w)];
-          if (u > d && p[0] === w / 2) p = [w / 2 - (u -= d), -d / 2];
-          if (u > w && p[1] === -d / 2) p = [-w / 2, -d / 2 + (u - w)];
-          const [x, y] = put(...p);
-          bulbs.add(x, y, h + 0.9, '#ffc58a', 1);
-        }
-        break;
-      }
-      case 'dome': {
-        const light = rgb(b.color);
-        const dark = rgb(mix(b.color, '#6a3f35', 0.5));
-        m.sphere(0, 0, 0.2, w / 2, 12, 5, (nx, ny, nz) => ((Math.round((Math.atan2(ny, nx) / Math.PI) * 6) + Math.round(nz * 5)) % 2 === 0 ? light : dark), 0.5, true);
-        m.tube(0, 0, 0, 0.5, w / 2 + 0.6, w / 2 + 0.6, 16, '#c9b49c');
-        break;
-      }
-      case 'booth':
-        m.box(0, 0, 0, w, d, h, '#8a7362', 0, b.accent);
-        m.quad([w * 0.4, d / 2 + 0.05, 1.1], [-w * 0.4, d / 2 + 0.05, 1.1], [-w * 0.4, d / 2 + 0.05, h * 0.8], [w * 0.4, d / 2 + 0.05, h * 0.8], WARM_GLASS, 1);
-        m.box(0, 0.4, h, w * 1.16, d * 1.3, 0.35, b.accent, 0.1);
-        break;
+const WALLS = ['#5c4636', '#6b5140', '#4c3d3a', '#735a46', '#54423c', '#80664e'];
+const ROOFS = ['#9c8a78', '#7d6a5a', '#ac9a86', '#6a5c56', '#8a6a4a', '#b5a08a'];
+const TRIM = ['#ffd9a0', '#f0a552', '#e8764a', '#ffe6c4', '#e0954a', '#f4c27a'];
+
+/** A container or kiosk: dark walls, a bright open front with a counter, an awning and a lit edge. */
+export function drawStand(m: Mesher, bulbs: Bulbs, s: Stand): void {
+  const { w, d, h } = s;
+  const odd = Math.abs(Math.round(s.x * 7) + Math.round(s.y * 11));
+  const pick = <T>(list: readonly T[], k = 1): T => list[(odd * k) % list.length];
+  const put = placer(s.x, s.y, s.facing);
+  const wall = pick(WALLS);
+  const roof = pick(ROOFS, 3);
+  const trim = pick(TRIM, 5);
+  if (s.category === 'topup' || Math.max(w, d) < 2) {
+    m.at(s.x, s.y, 0, s.facing, () => {
+      m.box(0, 0, 0, w, d, h, wall, 0.05, roof);
+      m.box(0, d / 2 + 0.04, h * 0.35, w * 0.8, 0.08, h * 0.45, '#ffcf8c', 0.95);
+    });
+    return;
+  }
+  const floors = h > 3.2 ? 2 : 1;
+  const tall = h / floors;
+  m.at(s.x, s.y, 0, s.facing, () => {
+    const [hw, hd] = [w / 2, d / 2];
+    for (let f = 0; f < floors; f++) {
+      const z = f * tall;
+      const inset = f ? 0.82 : 1;
+      m.box(0, -d * 0.14, z, w * inset, d * 0.72, tall, wall, 0.04);
+      // The open front: a bright room behind a counter, cut into bays.
+      const y = hd - d * 0.14 * 1 - d * 0.14 + d * 0.0;
+      m.quad([hw * 0.9 * inset, y + 0.04, z + 0.2], [-hw * 0.9 * inset, y + 0.04, z + 0.2], [-hw * 0.9 * inset, y + 0.04, z + tall - 0.35], [hw * 0.9 * inset, y + 0.04, z + tall - 0.35], pick(['#ffc673', '#ffb75c', '#ffd596'], 7), 0.96);
+      const bays = Math.max(2, Math.round(w / 1.5));
+      for (let i = 1; i < bays; i++) m.box(-hw * 0.9 * inset + (i / bays) * w * 0.9 * inset, y + 0.1, z, 0.1, 0.1, tall - 0.3, '#5a3820');
+      m.box(0, y + 0.12, z + tall * 0.62, w * 0.84 * inset, 0.16, 0.1, '#7a4a26', 0.2);
     }
+    m.box(0, hd * 0.86, 0, w * 0.88, d * 0.12, 0.72, '#8f6238', 0.28, '#ffd08a');
+    // Side windows, so a stand is alive from every direction.
+    for (const side of [-1, 1]) m.box(side * hw, -d * 0.14, tall * 0.35, 0.08, d * 0.34, tall * 0.35, '#e89a45', 0.8);
+    m.box(0, -hd + 0.02, tall * 0.4, w * 0.4, 0.08, tall * 0.3, '#b8763a', 0.6);
+    const top = h;
+    if (odd % 3 === 0) {
+      // Hipped cloth.
+      const p = top + Math.min(w, d) * 0.34;
+      const e: V3[] = [[-hw * 1.06, -hd, top], [hw * 1.06, -hd, top], [hw * 1.06, hd * 1.08, top], [-hw * 1.06, hd * 1.08, top]];
+      const r: V3[] = [[-hw * 0.3, 0, p], [hw * 0.3, 0, p], [hw * 0.3, 0, p], [-hw * 0.3, 0, p]];
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        m.quad(e[i], e[j], r[j], r[i], mix('#b8a38c', '#2a1c14', [0.34, 0.1, 0, 0.16][i]), 0.1);
+      }
+    } else {
+      m.box(0, -d * 0.1, top, w * 1.04, d * 0.84, 0.18, roof, 0.03);
+      if (odd % 2) m.box(w * 0.2, -d * 0.2, top + 0.18, w * 0.26, d * 0.26, 0.4, '#4a423e');
+      // Awning over the counter.
+      const n = Math.max(3, Math.round(w / 0.9));
+      for (let i = 0; i < n; i++) {
+        const [x0, x1] = [-hw + (i / n) * w, -hw + ((i + 1) / n) * w];
+        m.quad([x1, hd * 1.12, tall * 0.74], [x0, hd * 1.12, tall * 0.74], [x0, hd * 0.6, tall * 0.98], [x1, hd * 0.6, tall * 0.98], i % 2 ? '#cdb898' : mix(trim, '#7a4a2c', 0.55), 0.12);
+      }
+    }
+    m.box(0, hd * 0.72, top - 0.3, w * 0.98, 0.1, 0.22, trim, 1);
   });
+  const n = Math.max(2, Math.round(w / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const [x, y] = put(-w / 2 + (i / n) * w, d * 0.56);
+    bulbs.add(x, y, tall * 0.76, '#ffc680', 0.7);
+  }
+  const [gx, gy] = put(0, d * 0.62);
+  bulbs.add(gx, gy, 0.9, '#7a4416', 2 + w * 0.6);
 }
 
 // ─────────────────────────────── stages ──────────────────────────────
 
-export interface LedQuad {
-  /** Bottom-left, bottom-right, top-right, top-left as the crowd sees them. */
-  p: [V3, V3, V3, V3];
-  /** Where the quad sits in the picture that spans the whole stage, −1..1. */
-  u0: number;
-  u1: number;
+/** A lit face: a fan of corners, where each sits in the moving picture (−1..1 across the stage, 0..1 up), and its palette. */
+export interface Led {
+  p: V3[];
+  uv: [number, number][];
+  /** 0 gold, 1 blue, 2 pink and red. */
+  hue: number;
 }
 
 export interface Beam {
@@ -210,49 +115,139 @@ export interface Beam {
   phase: number;
 }
 
-export function drawStage(m: Mesher, bulbs: Bulbs, leds: LedQuad[], beams: Beam[], s: StagePlan): void {
+export function drawStage(m: Mesher, bulbs: Bulbs, leds: Led[], beams: Beam[], s: StagePlan): void {
   const { width: W, depth: D, height: H } = s;
   const put = placer(s.x, s.y, s.facing);
   const world = (p: V3): V3 => [...put(p[0], p[1]), p[2]];
   // Seen from the crowd, the stage's own right (+x) is on the left.
-  const led = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
-    leds.push({ p: [world([x0, y0, z0]), world([x1, y1, z0]), world([x1, y1, z1]), world([x0, y0, z1])], u0: -x0 / (W / 2), u1: -x1 / (W / 2) });
+  const led = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hue = 0): void => {
+    const [u0, u1] = [-x0 / (W / 2), -x1 / (W / 2)];
+    leds.push({ p: [world([x0, y0, z0]), world([x1, y1, z0]), world([x1, y1, z1]), world([x0, y0, z1])], uv: [[u0, 0], [u1, 0], [u1, 1], [u0, 1]], hue });
+  };
+  /** A round (or half round) screen facing the crowd. */
+  const round = (x: number, y: number, z: number, r: number, hue: number, half = false): void => {
+    const p: V3[] = [];
+    const uv: [number, number][] = [];
+    const n = half ? 16 : 32;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * (half ? 1 : 2);
+      p.push(world([x - Math.cos(a) * r, y, z + Math.sin(a) * r]));
+      uv.push([(Math.cos(a) * r - x) / (W / 2), 0.5 + (Math.sin(a) * 0.5 * r) / (H * 0.4)]);
+    }
+    leds.push({ p, uv, hue });
   };
   const light = (x: number, y: number, z: number, color: string, size: number): void => {
     const [wx, wy] = put(x, y);
     bulbs.add(wx, wy, z, color, size);
   };
 
-  // A free-standing screen with rows of benches.
+  // The open-air cinema: one huge screen in a red and blue frame, its name on top (landmarks.ts).
   if (s.id === 'space') {
     m.at(s.x, s.y, 0, s.facing, () => {
-      for (const x of [-W / 2, W / 2]) m.truss([x, 0, 0], [x, 0, H], 1.1, STEEL);
-      m.truss([-W / 2, 0, H], [W / 2, 0, H], 1.1, STEEL);
-      m.box(0, -0.4, 2.6, W - 2.4, 0.5, H - 4, '#2a2322');
-      for (let r = 0; r < 5; r++) m.box(0, 6 + r * 3.4, 0, W * 0.8, 1, 0.7, '#94705a');
+      m.box(0, -0.6, 0, W, 1.4, H, '#3a2c44', 0.12, '#5a4a66');
+      for (const side of [-1, 1]) for (let i = 0; i < 12; i++) m.box(side * (W / 2 - 0.35), 0.24, 0.4 + (i / 12) * (H - 0.8), 0.6, 0.3, (H / 12) * 0.62, i % 2 ? '#e04a5c' : '#5f8fe0', 0.95);
+      m.box(0, 0.24, H - 0.3, W, 0.3, 0.3, '#5f8fe0', 1);
+      m.box(0, 1.6, 0, W * 0.5, 2.4, 0.7, '#4a3a44', 0.1);
+      // The name is lit from the back too: the opening view looks at it from behind.
+      m.box(0, -1.4, H * 0.8, W * 0.9, 0.14, H * 0.14, '#e04a5c', 0.85);
     });
-    led(W / 2 - 1.4, -W / 2 + 1.4, 0.1, 0.1, 3, H - 1.8);
+    led(W / 2 - 0.9, -W / 2 + 0.9, 0.2, 0.2, 0.9, H * 0.78, 2);
+    for (let i = 0; i <= 12; i++) light(-W / 2 + (i / 12) * W, 0.4, H + 0.3, i % 2 ? '#ff9fb0' : '#9fc0ff', 1.3);
+    return;
+  }
+  // The Arena: a ring of lamps around a round screen, and dark blue steps of screens on both sides.
+  if (s.id === 'main') {
+    const R = H * 0.4;
+    const cz = R + 2.6;
+    m.at(s.x, s.y, 0, s.facing, () => {
+      m.box(0, 1, 0, W * 0.96, D, 1.6, '#2b2426', 0, '#4a3d38');
+      m.box(0, D / 2 + 1.1, 0.9, W * 0.94, 0.3, 0.4, '#ffcf98', 1);
+      m.box(0, D / 2 + 3, 0, W * 0.8, 0.25, 0.9, '#9b8f86');
+      for (let i = 0; i < 48; i++) {
+        const [a, b] = [(i / 48) * Math.PI * 2, ((i + 1) / 48) * Math.PI * 2];
+        const p = (t: number, r: number, y: number): V3 => [Math.cos(t) * r, y, cz + Math.sin(t) * r];
+        m.quad(p(b, R * 0.8, 1.6), p(b, R, 1.6), p(a, R, 1.6), p(a, R * 0.8, 1.6), '#4d4446', 0.1);
+        m.quad(p(a, R, 1.6), p(b, R, 1.6), p(b, R, -1.2), p(a, R, -1.2), '#6f6460', 0.06);
+        m.quad(p(b, R * 0.8, 1.6), p(a, R * 0.8, 1.6), p(a, R * 0.8, 0.2), p(b, R * 0.8, 0.2), '#ffb45c', 0.9);
+        m.quad(p(a, R * 0.99, -1.2), p(b, R * 0.99, -1.2), p(b, 0, -1.2), p(a, 0, -1.2), '#2c2628', 0.05);
+      }
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 4; k++) {
+          const w = W * (0.33 - k * 0.062);
+          const z = 1.6 + k * 2.5;
+          m.box(side * (R * 0.82 + w / 2), -0.8 - k * 0.5, z, w, 3, 2.4, '#232634', 0.05, '#394058');
+        }
+        m.truss([side * W * 0.47, 1, 0], [side * W * 0.47, 1, H * 0.74], 1.3, STEEL);
+        for (let i = 0; i < 6; i++) m.box(side * W * 0.47, 2.2, H * 0.7 - i * 1.1, 1.8, 1.4, 0.95, i % 2 ? '#1f1a1a' : '#2c2625');
+      }
+      for (const [x, w, h] of [[-0.12, 0.03, 1.6], [-0.06, 0.05, 1.1], [0.01, 0.03, 1.9], [0.07, 0.05, 1.2]]) m.box(x * W, D * 0.3, 1.6, w * W, 1, h, '#2a1d15', 0.1, '#e8a552');
+    });
+    round(0, 0.9, cz, R * 0.79, 0);
+    for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const w = W * (0.33 - k * 0.062);
+      const [x0, x1] = [side * R * 0.84, side * (R * 0.82 + w - 0.3)];
+      const y = 0.76 - k * 0.5;
+      led(Math.max(x0, x1), Math.min(x0, x1), y, y, 1.8 + k * 2.5, 3.7 + k * 2.5, k % 2 ? 1 : 0);
+      for (let i = 0; i < 5 - k; i++) light(side * (R * 0.95 + (i / 4) * w), y, 4.1 + k * 2.5, i % 2 ? '#9fc4ff' : '#ffdca8', 1.5);
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      light(Math.cos(a) * R * 0.9, 1.9, cz + Math.sin(a) * R * 0.9, '#ffe0ac', 2.1);
+      if (i % 4 === 0) light(Math.cos(a) * R * 0.9, 2.2, cz + Math.sin(a) * R * 0.9, '#5a3a18', 7);
+    }
+    for (let i = 0; i < 11; i++) light(-W * 0.42 + i * W * 0.084, D * 0.5, 2.2, '#8a4f18', 5);
+    for (let i = 0; i < 8; i++) beams.push({ at: world([-W * 0.42 + i * W * 0.12, 0, 5 + (i % 3) * 2]), length: H * (1.1 + (i % 3) * 0.3), color: ['#ffd9a0', '#a8c8ff', '#ffe9cf', '#ffc98a'][i % 4], phase: i * 1.7 });
+    return;
+  }
+  // Central Stage: lit towers, a half-round crown and two smaller suns.
+  if (s.id === 'essence') {
+    m.at(s.x, s.y, 0, s.facing, () => {
+      m.box(0, 0.6, 0, W, D, 1.5, '#2b2228', 0, '#4a3a42');
+      m.box(0, D / 2 + 0.7, 0.8, W * 0.98, 0.3, 0.4, '#ff9f7a', 1);
+      m.box(0, -D * 0.2, 0, W * 0.98, D * 0.4, H * 0.52, '#2a2029', 0.03, '#3c3040');
+      for (const [x, h] of [[-0.46, 0.72], [-0.25, 1], [0.25, 1], [0.46, 0.72]]) m.box(x * W, 0, 1.5, 2, 2, H * h - 1.5, '#3a2c3a', 0.08, '#6a4a5a');
+      for (let i = 0; i < 18; i++) {
+        const [a, b] = [(i / 18) * Math.PI, ((i + 1) / 18) * Math.PI];
+        const p = (t: number, r: number, y: number): V3 => [Math.cos(t) * r, y, H * 0.56 + Math.sin(t) * r];
+        m.quad(p(a, W * 0.21, 0.6), p(b, W * 0.21, 0.6), p(b, W * 0.21, -2), p(a, W * 0.21, -2), '#6a4f5c', 0.1);
+      }
+    });
+    led(W * 0.2, -W * 0.2, 0.2, 0.2, 1.8, H * 0.53, 2);
+    round(0, 0.5, H * 0.56, W * 0.2, 0, true);
+    for (const side of [-1, 1]) {
+      led(side * W * 0.35 + W * 0.085, side * W * 0.35 - W * 0.085, 0.3, 0.3, 1.9, H * 0.34, 2);
+      round(side * W * 0.35, 0.4, H * 0.38, W * 0.075, 0, true);
+      for (const [x, h] of [[0.25, 1], [0.46, 0.72]]) {
+        led(side * x * W + 0.8, side * x * W - 0.8, 1.1, 1.1, 1.9, H * h - 0.6, 0);
+        const n = Math.round(H * h * 0.9);
+        for (let i = 0; i <= n; i++) for (const e of [-1.1, 1.1]) light(side * x * W + e, 1.2, 1.5 + (i / n) * (H * h - 1), '#d8ddff', 1.25);
+        light(side * x * W, 0, H * h + 0.8, '#eef0ff', 3);
+      }
+    }
+    for (let i = 0; i <= 20; i++) {
+      const a = (i / 20) * Math.PI;
+      light(Math.cos(a) * W * 0.215, 0.7, H * 0.56 + Math.sin(a) * W * 0.215, '#ffd9c8', 1.4);
+      light(-W / 2 + (i / 20) * W, D / 2 + 0.4, 1.8, i % 2 ? '#ff5f6f' : '#ffb08a', 1.3);
+    }
+    for (let i = 0; i < 6; i++) beams.push({ at: world([-W * 0.46 + i * W * 0.184, 0, H * 0.8]), length: H * 1.5, color: ['#b8b0ff', '#ffb0c8', '#e0d8ff'][i % 3], phase: 5 + i * 1.9 });
     return;
   }
 
-  const big = H > 12;
   const deck = Math.max(1.2, H * 0.085);
   const roof = H * 0.86;
   const t = Math.max(0.7, H * 0.062); // truss size
-  const wing = W * 0.17;
+  const wing = W * 0.2;
   const inner = W / 2 - wing;
-  const arch = (x: number): number => roof + t * 0.7 + (1 - (x / (W / 2)) ** 2) * H * 0.2;
+  const arch = (x: number): number => roof + t * 0.7 + Math.max(0, 1 - (x / inner) ** 2) * H * 0.2;
 
   m.at(s.x, s.y, 0, s.facing, () => {
     // Deck with a lit lip and a runway into the crowd.
     m.box(0, 0, 0, W, D, deck, '#3b302d', 0, '#5a4a43');
     m.box(0, D / 2 + 0.15, deck * 0.55, W * 0.98, 0.3, deck * 0.2, '#ffcf98', 1);
-    m.box(0, D / 2 + H * 0.2, 0, W * 0.13, H * 0.4, deck, '#3b302d', 0, '#6d5a50');
-    m.box(0, D / 2 + H * 0.4, deck * 0.6, W * 0.135, 0.3, deck * 0.18, '#ffcf98', 1);
     // Back wall and side towers, cloth-dark so the screens carry the picture.
     m.box(0, -D * 0.28, 0, W * 0.98, D * 0.42, roof, '#2b2322', 0, '#3a302d');
     // The screen's light on the deck.
-    m.quad([-inner, -D * 0.06, deck + 0.05], [inner, -D * 0.06, deck + 0.05], [inner, D * 0.3, deck + 0.05], [-inner, D * 0.3, deck + 0.05], '#a3583a', 0.8);
+    m.quad([-inner, -D * 0.06, deck + 0.05], [inner, -D * 0.06, deck + 0.05], [inner, D * 0.3, deck + 0.05], [-inner, D * 0.3, deck + 0.05], '#5a3a1c', 0.5);
     for (const side of [-1, 1]) {
       const x = side * (W / 2 - wing / 2);
       m.box(x, -D * 0.12, deck, wing * 0.92, D * 0.7, H * 0.62, '#332a28', 0, '#4a3d38');
@@ -274,39 +269,17 @@ export function drawStage(m: Mesher, bulbs: Bulbs, leds: LedQuad[], beams: Beam[
     for (let i = 0; i < n; i++) {
       const x0 = -W / 2 + (i / n) * W;
       const x1 = x0 + W / n;
-      m.quad([x0, -D / 2, arch(x0)], [x1, -D / 2, arch(x1)], [x1, D * 0.3, arch(x1)], [x0, D * 0.3, arch(x0)], i % 2 ? '#6b5a52' : '#5d4d46');
+      m.quad([x0, -D / 2, arch(x0)], [x1, -D / 2, arch(x1)], [x1, D * 0.3, arch(x1)], [x0, D * 0.3, arch(x0)], i % 2 ? '#4c505a' : '#40434c');
       // Underside, warm from the rig.
       m.quad([x0, D * 0.3, arch(x0) - 0.2], [x1, D * 0.3, arch(x1) - 0.2], [x1, -D / 2, arch(x1) - 0.2], [x0, -D / 2, arch(x0) - 0.2], '#8a5f48', 0.35);
       m.truss([x0, ys[1], arch(x0)], [x1, ys[1], arch(x1)], t * 0.8, STEEL);
       m.bar([x0, ys[1], roof], [x0, ys[1], arch(x0)], t * 0.16, STEEL_DARK);
     }
-    // The back, for whoever comes from the beach: cloth washed by five uplights.
-    if (big) {
-      const [nx, nz] = [15, 5];
-      const back = -D * 0.5 - 0.1;
-      const at = (i: number, k: number): V3 => [W * 0.49 - (i / nx) * W * 0.98, back, deck + (k / nz) * (roof - deck)];
-      for (let i = 0; i < nx; i++) {
-        for (let k = 0; k < nz; k++) {
-          const lit = Math.exp(-(((i % 3) - 1) ** 2) * 0.8 - k * 0.55);
-          m.quad(at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), at(i, k), mix('#33292a', '#f08a4e', lit * 0.85), 0.25 + lit * 0.65);
-        }
-      }
-    }
-    // Barrier and the sound desk out in the crowd.
-    if (big) {
-      m.box(0, D / 2 + H * 0.46, 0, W * 0.86, 0.35, 1.1, '#9b8f86');
-      const fy = D / 2 + s.crowd * 0.62;
-      m.box(0, fy, 0, W * 0.12, W * 0.08, 2.2, '#3b302d', 0, '#5a4a43');
-      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        m.bar([x * W * 0.058, fy + y * W * 0.038, 0], [x * W * 0.058, fy + y * W * 0.038, 6.4], 0.4, STEEL);
-      }
-      m.box(0, fy, 6.2, W * 0.13, W * 0.09, 0.5, '#6b5a52');
-    }
   });
 
   // Screens: the big one and two wings turned in.
   const z0 = deck + H * 0.06;
-  led(inner - t * 0.4, -inner + t * 0.4, -D * 0.06, -D * 0.06, z0, roof - t * 0.4);
+  led(inner - t * 0.4, -inner + t * 0.4, D * 0.06, D * 0.06, z0, roof - t * 0.4);
   led(W / 2 - t * 0.5, inner + t * 0.6, D * 0.34, D * 0.26, z0 + H * 0.02, deck + H * 0.6);
   led(-inner - t * 0.6, -W / 2 + t * 0.5, D * 0.26, D * 0.34, z0 + H * 0.02, deck + H * 0.6);
 
@@ -314,91 +287,9 @@ export function drawStage(m: Mesher, bulbs: Bulbs, leds: LedQuad[], beams: Beam[
   const cols = Math.round(W / 2.6);
   for (let i = 0; i <= cols; i++) {
     const x = -W / 2 + (i / cols) * W;
-    light(x, D / 2 - t * 0.2, roof - t * 0.5, '#ffd9a8', big ? 1.9 : 1.1);
-    if (big) light(x, D / 2 - t * 0.2, arch(x) + t * 0.5, '#ffbf86', 1.5);
-    if (big && i % 2 === 0) light(x, 0, roof - t * 0.6, '#ff9d78', 1.7);
+    light(x, D / 2 - t * 0.2, roof - t * 0.5, '#ffd9a8', 0.9);
   }
   for (const side of [-1, 1]) {
-    for (let k = 1; k < 8; k++) light(side * (W / 2 - t), D / 2 - t * 0.2, (k / 8) * roof, '#ffcf98', big ? 1.3 : 0.7);
+    for (let k = 1; k < 8; k++) light(side * (W / 2 - t), D / 2 - t * 0.2, (k / 8) * roof, '#ffcf98', 0.5);
   }
-  if (big) {
-    const heads = s.id === 'main' ? 9 : 5;
-    const colors = ['#ffd3a0', '#ff9c7a', '#ffe9cf', '#ffb48c'];
-    for (let i = 0; i < heads; i++) {
-      const x = -W * 0.42 + (i / (heads - 1)) * W * 0.84;
-      beams.push({
-        at: world([x, D / 2 - t, roof + (i % 2 ? 0 : H * 0.1)]),
-        length: H * (2.5 + (i % 3) * 0.5),
-        color: colors[i % colors.length],
-        phase: i * 1.7 + (s.id === 'main' ? 0 : 5),
-      });
-    }
-  }
-}
-
-// ─────────────────────────────── rides ───────────────────────────────
-
-/** Drop tower, carousel and zip line next to the north-west entrance. */
-export function drawRides(m: Mesher, bulbs: Bulbs): void {
-  m.tube(-74, 172, 0, 1.2, 8, 7.6, 14, '#8a6448', 0.1);
-  m.truss([-74, 172, 0], [-74, 172, 44], 2.4, '#a5988c');
-  m.tube(-74, 172, 25, 28, 6, 6, 12, '#c4583a', 0.1);
-  m.tube(-74, 172, 44, 47, 2.6, 0, 8, '#efe0c8', 0.2);
-  for (let i = 0; i < 18; i++) bulbs.add(-74 + (i % 2 ? 1.6 : -1.6), 170.4, 2 + i * 2.4, '#ffd2a0', 1.5);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    bulbs.add(-74 + Math.cos(a) * 6.2, 172 + Math.sin(a) * 6.2, 26.5, '#ffb070', 1.4);
-  }
-  // Carousel: striped cone roof over a warm drum.
-  const cx = -116;
-  const cy = 199;
-  m.tube(cx, cy, 0, 1, 10, 10, 18, '#94705a');
-  m.tube(cx, cy, 1, 6.4, 3, 3, 10, '#ffc078', 0.9, false);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const b = ((i + 1) / 18) * Math.PI * 2;
-    const p = (θ: number, r: number, z: number): V3 => [cx + Math.cos(θ) * r, cy + Math.sin(θ) * r, z];
-    const c = i % 2 ? '#f0e0c8' : '#c4583a';
-    m.tri(p(a, 11, 6.6), p(b, 11, 6.6), [cx, cy, 12], c, 0.16);
-    m.quad(p(a, 11, 5.4), p(b, 11, 5.4), p(b, 11, 6.6), p(a, 11, 6.6), c, 0.3);
-    bulbs.add(cx + Math.cos(a) * 11.2, cy + Math.sin(a) * 11.2, 6, '#ffd2a0', 1.3);
-    if (i % 3 === 0) m.bar(p(a, 8, 1), p(a, 8, 6.4), 0.25, '#d9b890');
-  }
-  // Zip line between its two towers.
-  for (const [x, y] of [[-74, -24], [-92, 66]]) {
-    m.truss([x, y, 0], [x, y, 22], 1.8, '#a5988c');
-    m.box(x, y, 22, 4.4, 4.4, 0.5, '#7a5640');
-    bulbs.add(x, y, 24, '#ffd2a0', 2);
-  }
-  m.bar([-74, -24, 22.4], [-92, 66, 22.4], 0.22, '#cbbfae');
-}
-
-/** Long tables of the beer garden, beach torches, beach bars and the lifeguard tower. */
-export function drawFurniture(m: Mesher, bulbs: Bulbs): void {
-  for (let r = 0; r < 4; r++) {
-    for (let k = 0; k < 3; k++) {
-      const x = -222 + k * 15;
-      const y = 137 + r * 4.6;
-      m.box(x, y, 0, 12, 1.4, 1.3, '#b98a5c');
-      m.box(x, y - 1.4, 0, 12, 0.6, 0.7, '#8a6448');
-      m.box(x, y + 1.4, 0, 12, 0.6, 0.7, '#8a6448');
-    }
-  }
-  for (let y = -205; y <= 145; y += 17.5) {
-    m.tube(293.5, y, 0, 3.6, 0.22, 0.3, 5, '#6b4a34');
-    bulbs.add(293.5, y, 4.3, '#ffa45c', 2.6);
-  }
-  for (const [x, y] of [[277, -28], [276, 92], [276, -190]]) {
-    m.tube(x, y, 0, 1.6, 4.6, 4.6, 10, '#94705a');
-    m.tube(x, y, 1.6, 3.4, 2.4, 2.4, 10, '#ffc078', 1, false);
-    m.tube(x, y, 3.4, 7.6, 7.4, 0.5, 12, '#c9a06a', 0.1, false);
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      bulbs.add(x + Math.cos(a) * 7.2, y + Math.sin(a) * 7.2, 3.3, '#ffcb92', 1.1);
-    }
-  }
-  m.at(318, 22, 0, 90, () => {
-    for (const [x, y] of [[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]]) m.bar([x * 1.3, y * 1.3, 0], [x, y, 4], 0.3, '#efe3d2');
-    m.box(0, 0, 4, 4, 4, 2.4, '#efe3d2', 0.05, '#c4583a');
-  });
 }

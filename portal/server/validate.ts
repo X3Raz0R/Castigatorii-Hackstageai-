@@ -2,7 +2,7 @@
  * Everything that arrives on the socket passes through here: wrong shapes give
  * null, right ones come back as fresh objects with only the known fields.
  */
-import type { ClientMsg, GolfPhoneEvent, GolfState, Group, Guest, Shot, Target } from '../../shared/v2.ts';
+import type { ClientMsg, GolfPhoneEvent, GolfState, Group, Guest, PortalAnchor, PortalNow, Shot, Target } from '../../shared/v2.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -85,6 +85,19 @@ function asGolfState(v: unknown): GolfState | null {
   };
 }
 
+export function asAnchor(v: unknown): PortalAnchor | null {
+  if (!isObj(v) || !isId(v.gateId)) return null;
+  const lng = num(v.lng, -180, 180);
+  const lat = num(v.lat, -90, 90);
+  return lng === null || lat === null ? null : { gateId: v.gateId, lng, lat, at: num(v.at, 0, 1e15) ?? Date.now() };
+}
+
+function asNow(v: unknown): PortalNow | null {
+  if (!isObj(v)) return null;
+  const mode = (['throw', 'moment', 'golf'] as const).find((m) => m === v.mode);
+  return mode ? { mode, author: typeof v.author === 'string' ? v.author.slice(0, 24) : null, showing: v.showing === true } : null;
+}
+
 export function parseClientMsg(raw: string): ClientMsg | null {
   let m: unknown;
   try {
@@ -97,7 +110,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'hello': {
       if (m.role === 'portal') return isId(m.gateId) ? { t: 'hello', role: 'portal', gateId: m.gateId } : null;
       const guest = asGuest(m.guest);
-      return m.role === 'phone' && guest ? { t: 'hello', role: 'phone', guest } : null;
+      if (m.role !== 'phone' || !guest) return null;
+      return isId(m.key) ? { t: 'hello', role: 'phone', guest, key: m.key } : { t: 'hello', role: 'phone', guest };
     }
     case 'guest': {
       const guest = asGuest(m.guest);
@@ -136,6 +150,19 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'golf.state': {
       const state = asGolfState(m.state);
       return state && isId(m.gateId) ? { t: 'golf.state', gateId: m.gateId, state } : null;
+    }
+    case 'portal.watch':
+      return isId(m.gateId) ? { t: 'portal.watch', gateId: m.gateId, on: m.on === true } : null;
+    case 'portal.seen':
+      return { t: 'portal.seen' };
+    case 'portal.anchor': {
+      const a = asAnchor(m);
+      const accuracy = num(m.accuracy, 0, 1e6);
+      return a && accuracy !== null ? { t: 'portal.anchor', gateId: a.gateId, lng: a.lng, lat: a.lat, accuracy } : null;
+    }
+    case 'portal.now': {
+      const now = asNow(m.now);
+      return now && isId(m.gateId) ? { t: 'portal.now', gateId: m.gateId, now } : null;
     }
     case 'ping':
       return { t: 'ping', at: num(m.at, 0, 1e15) ?? 0 };

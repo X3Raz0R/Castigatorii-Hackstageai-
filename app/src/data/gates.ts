@@ -1,12 +1,12 @@
 /**
- * The portals: standing rings that each show another place. Four real cities,
- * and three imagined planets next to the Planets Museum. Every portal stands on
- * a node of the walkway graph (walkways.ts).
+ * The portals: standing rings that each show another place. They are OUR proposal, put on
+ * real free ground of the site: four real cities, and three imagined planets at the Planets
+ * Museum. Every portal is a node of the walkway graph (walkways.ts).
  */
 import type { Gate, GateRole } from '@shared/contracts';
 import { DEMO_GATE_ID } from '@shared/v2';
 import { metresToLngLat } from '@/lib/geo';
-import { NIBIRU_CENTER, NIBIRU_ID } from './venues';
+import { NIBIRU_CENTER, NIBIRU_ID, UNIT_M } from './venues';
 
 export type PortalWorld = 'city' | 'planet';
 
@@ -20,28 +20,32 @@ export interface PortalGate extends Gate {
   light: string;
   /** Compass bearing the ring faces. */
   facing: number;
+  /** Outer radius of the ring, in scene units (see UNIT_M). */
+  radius: number;
   /** Games this portal can run. */
   game?: 'golf';
 }
 
-interface Spec extends Pick<PortalGate, 'id' | 'world' | 'name' | 'subtitle' | 'story' | 'timeZone' | 'light' | 'facing' | 'game'> {
+interface Spec extends Pick<PortalGate, 'id' | 'world' | 'name' | 'subtitle' | 'story' | 'timeZone' | 'light' | 'facing' | 'radius' | 'game'> {
   role: GateRole;
+  /** Metres from the centre; `radius` too. */
   east: number;
   north: number;
 }
 
 const specs: Spec[] = [
-  { id: DEMO_GATE_ID, world: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Intrarea de nord-vest', story: 'O străduță cu firme luminoase, după ploaie.', timeZone: 'Asia/Tokyo', light: '#ff9a6b', facing: 84, east: -145, north: 183, game: 'golf' },
-  { id: 'gate-rio', world: 'city', role: 'entrance', name: 'Rio', subtitle: 'Intrarea de sud, spre Costinești', story: 'Plaja și dealurile, la apus.', timeZone: 'America/Sao_Paulo', light: '#ffb060', facing: 46, east: 77, north: -207 },
-  { id: 'gate-berlin', world: 'city', role: 'meeting', name: 'Berlin', subtitle: 'În piața centrală', story: 'Malul râului, cu luminile orașului în apă.', timeZone: 'Europe/Berlin', light: '#ffd09a', facing: 66, east: 26, north: 16 },
-  { id: 'gate-seoul', world: 'city', role: 'meeting', name: 'Seul', subtitle: 'Pe drumul spre plajă', story: 'Acoperișuri vechi și felinare, sub deal.', timeZone: 'Asia/Seoul', light: '#ff9f7a', facing: 58, east: 150, north: -100 },
-  { id: 'gate-vantor', world: 'planet', role: 'meeting', name: 'Vantor', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: dune portocalii și doi sori.', light: '#ff9248', facing: 74, east: -182, north: -12 },
-  { id: 'gate-lumo', world: 'planet', role: 'meeting', name: 'Lumo', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: gheață și o noapte care nu se termină.', light: '#a9d8cf', facing: 62, east: -150, north: 42 },
-  { id: 'gate-orbita', world: 'planet', role: 'meeting', name: 'Orbita', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: o lună de pe care se văd inelele.', light: '#ffd9a0', facing: 60, east: -214, north: -64 },
+  { id: DEMO_GATE_ID, world: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Pe gazonul dintre cele două domuri', story: 'O trecere de pietoni sub lampioane și firme luminoase, după ploaie.', timeZone: 'Asia/Tokyo', light: '#ffb27a', facing: 346, radius: 27, east: -14, north: -38, game: 'golf' },
+  { id: 'gate-rio', world: 'city', role: 'entrance', name: 'Rio', subtitle: 'Spre plajă, lângă faleză', story: 'Golful, dealurile și plaja, în plină zi.', timeZone: 'America/Sao_Paulo', light: '#ffd9a8', facing: 342, radius: 28, east: 166, north: -365 },
+  { id: 'gate-vantor', world: 'planet', role: 'entrance', name: 'Vantor', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: dune portocalii și doi sori.', light: '#ff9a55', facing: 350, radius: 19, east: -128, north: -44 },
+  { id: 'gate-lumo', world: 'planet', role: 'meeting', name: 'Lumo', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: gheață și o noapte care nu se termină.', light: '#cfe6d8', facing: 330, radius: 9, east: -143, north: 46 },
+  { id: 'gate-orbita', world: 'planet', role: 'meeting', name: 'Orbita', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: o lună de pe care se văd inelele.', light: '#ffd9a0', facing: 345, radius: 10, east: -196, north: -66 },
+  { id: 'gate-berlin', world: 'city', role: 'meeting', name: 'Berlin', subtitle: 'Lângă Poarta Acces 1', story: 'Malul râului, cu luminile orașului în apă.', timeZone: 'Europe/Berlin', light: '#ffd09a', facing: 340, radius: 11, east: -222, north: 214 },
+  { id: 'gate-seoul', world: 'city', role: 'meeting', name: 'Seul', subtitle: 'Pe gazonul de lângă Poarta Acces 2', story: 'Acoperișuri vechi și felinare, sub deal.', timeZone: 'Asia/Seoul', light: '#ff9f7a', facing: 325, radius: 10, east: 141, north: -128 },
 ];
 
-export const gates: PortalGate[] = specs.map(({ east, north, ...s }) => ({
+export const gates: PortalGate[] = specs.map(({ east, north, radius, ...s }) => ({
   ...s,
+  radius: radius / UNIT_M,
   venueId: NIBIRU_ID,
   kind: s.world === 'city' ? 'city' : 'sponsor',
   color: s.light,

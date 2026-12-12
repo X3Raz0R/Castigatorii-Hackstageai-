@@ -19,8 +19,10 @@
 }
 
 /*
- * The map's corner before the map exists (its code loads after the camera):
- * the same view as a still, or plain dark when even that is missing.
+ * The map before the map exists (its code loads after the camera): a picture of
+ * the corner view, big enough for the whole screen, or plain dark when even
+ * that is missing. 448×998 CSS px, so the live map lands on it pixel for pixel;
+ * only a larger screen stretches it.
  */
 .cr-layer[data-face='map'] {
   background: var(--bg);
@@ -28,12 +30,8 @@
 .cr-layer[data-face='map']::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 240px;
-  height: 240px;
-  background: url('/map-still.webp') 0 0 / 100% 100% no-repeat;
-  mask-image: radial-gradient(circle at 0 0, #000 45%, transparent 96%);
+  inset: 0;
+  background: url('/map-still.webp') 0 0 / max(448px, 100%, 100vh * 448 / 998) auto no-repeat;
 }
 
 .cr-rim {

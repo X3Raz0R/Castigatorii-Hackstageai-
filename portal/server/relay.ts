@@ -2,16 +2,18 @@
  * The local relay (shared/v2.ts): media over HTTP, everything else over one
  * WebSocket, plus the built portal page. Needs no internet.
  */
-import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import { DEMO_GATE_ID } from '../../shared/v2.ts';
-import type { ClientMsg, Guest, MediaPart, ServerMsg, Shot } from '../../shared/v2.ts';
+import type { ClientMsg, Guest, MediaPart, PortalNow, ServerMsg, Shot } from '../../shared/v2.ts';
 import { lanAddresses } from './lan.ts';
+import { landingPage } from './landing.ts';
 import { MediaStore } from './media.ts';
 import { Store } from './store.ts';
 import { isId, parseClientMsg } from './validate.ts';
@@ -22,6 +24,8 @@ export interface RelayOptions {
   /** Built portal page. */
   pageDir?: string;
   samplesDir?: string;
+  /** The Android app, offered to phones that scan a code without having it. */
+  apk?: string;
 }
 
 export interface Relay {
@@ -35,6 +39,15 @@ const REDELIVER_MS = 45_000;
 const ARM_FRESH_MS = 5 * 60_000;
 /** A page reload must not make the portal look gone on every phone. */
 const PORTAL_GONE_MS = 1500;
+/** Nor may a blink of the Wi-Fi cost a golfer the turn. */
+const GOLFER_GONE_MS = 3000;
+/** Live frames a phone may have unread. More would only be old pictures, and they would delay a throw's answer. */
+const MAX_ON_THE_WAY = 3;
+/** A confirmation can get lost with a Wi-Fi drop; try again after this long. */
+const FRAME_RETRY_MS = 1500;
+const MAX_FRAME = 400 * 1024;
+/** A worse fix would move the portal, not find it. */
+const ANCHOR_ACCURACY_M = 50;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -48,15 +61,23 @@ const MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
+  '.apk': 'application/vnd.android.package-archive',
 };
 
 interface Conn {
   ws: WebSocket;
   alive: boolean;
+  /** Opened on this laptop: only such a page may be the portal. */
+  local: boolean;
   guestId: string | null;
   gateId: string | null;
   /** Gate this phone plays golf at. */
   golfGate: string | null;
+  /** Gate whose live picture this phone watches. */
+  watching: string | null;
+  /** Live frames sent and not yet confirmed. */
+  onTheWay: number;
+  frameAt: number;
 }
 
 interface PendingThrow {
@@ -111,6 +132,11 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
   const conns = new Set<Conn>();
   const armedAt = new Map<string, { gateId: string; at: number }>();
   let pending: PendingThrow[] = [];
+  const nowAt = new Map<string, PortalNow>();
+  /** Shot id → speed of its last throw. Repeats of one gesture carry the same number. */
+  const lastSpeed = new Map<string, number>();
+  /** Taken off with X: that same gesture must not bring it back. */
+  const removed = new Map<string, number>();
   let port = opts.port;
 
   // ── HTTP ──
@@ -162,6 +188,29 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     }
   }
 
+  /** Where a phone's camera lands after scanning a portal or a group. */
+  function serveLanding(req: IncomingMessage, res: ServerResponse, kind: 'p' | 'j', id: string): void {
+    const host = req.headers.host ?? '';
+    let fonts: string[] = [];
+    try {
+      fonts = readdirSync(join(opts.pageDir ?? '', 'assets')).filter((f) => /^(inter|unbounded)-latin.*\.woff2$/.test(f));
+    } catch {
+      // not built: the phone's own font
+    }
+    const page = landingPage({
+      kind,
+      id: kind === 'j' ? id.toUpperCase() : id,
+      origin: /^[\w.-]+(:\d+)?$/.test(host) ? `http://${host}` : `http://${lanAddresses()[0]}:${port}`,
+      group: kind === 'j' ? [...store.groups.values()].findLast((g) => g.code === id.toUpperCase())?.name : undefined,
+      ios: /iPhone|iPad|iPod/.test(req.headers['user-agent'] ?? ''),
+      apk: !!opts.apk && existsSync(opts.apk),
+      missing: /[?&]app=0/.test(req.url ?? ''),
+      fonts,
+    });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : page);
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') {
@@ -185,6 +234,13 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     if (path === '/info') {
       const urls = lanAddresses().map((a) => `http://${a}:${port}`);
       return json(res, 200, { gateId: process.env.PORTAL_GATE || DEMO_GATE_ID, urls });
+    }
+    const code = /^\/([pj])\/([^/]{1,64})\/?$/.exec(path);
+    if (code) return serveLanding(req, res, code[1] as 'p' | 'j', code[2]);
+    if (path === '/nibi.apk' && opts.apk) {
+      res.setHeader('Content-Disposition', 'attachment; filename="nibi.apk"');
+      if (serveFile(req, res, dirname(opts.apk), basename(opts.apk), 'no-cache')) return;
+      res.removeHeader('Content-Disposition');
     }
     if (path === '/samples.json') return json(res, 200, sampleNames());
     if (path.startsWith('/samples/')) {
@@ -221,6 +277,9 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     for (const c of conns) if (c.gateId === gateId) send(c, msg);
   }
 
+  /** With the portal open in two windows the newest one speaks for the gate. */
+  const speaks = (conn: Conn): boolean => [...conns].findLast((c) => c.gateId === conn.gateId) === conn;
+
   const isOnline = (id: string): boolean => [...conns].some((c) => c.guestId === id);
   const livePortals = (): string[] => [...new Set([...conns].flatMap((c) => c.gateId ?? []))].sort();
 
@@ -230,6 +289,44 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     if (gateIds.join() === announced) return;
     announced = gateIds.join();
     for (const c of conns) if (c.guestId) send(c, { t: 'portals', gateIds });
+  }
+
+  // ── live picture ──
+
+  const watchersOf = (gateId: string): Conn[] => [...conns].filter((c) => c.watching === gateId);
+
+  function countWatchers(gateId: string): void {
+    const watchers = watchersOf(gateId);
+    const msg: ServerMsg = { t: 'portal.watchers', gateId, count: watchers.length };
+    for (const c of conns) if (c.gateId === gateId) send(c, speaks(c) ? msg : { ...msg, count: 0 });
+    for (const c of watchers) send(c, msg);
+  }
+
+  function watch(conn: Conn, gateId: string | null): void {
+    const before = conn.watching;
+    conn.watching = gateId;
+    conn.onTheWay = 0;
+    if (before && before !== gateId) countWatchers(before);
+    if (!gateId) return;
+    countWatchers(gateId);
+    const now = nowAt.get(gateId);
+    if (now) send(conn, { t: 'portal.now', gateId, now });
+  }
+
+  /** The newest picture or nothing: a phone that is behind simply skips this one. */
+  function frame(gateId: string, jpeg: Buffer): void {
+    const now = Date.now();
+    for (const c of conns) {
+      if (c.watching !== gateId || c.ws.readyState !== c.ws.OPEN) continue;
+      if (c.onTheWay >= MAX_ON_THE_WAY) {
+        if (now - c.frameAt < FRAME_RETRY_MS) continue;
+        c.onTheWay = 0;
+      }
+      if (c.ws.bufferedAmount > jpeg.length) continue;
+      c.onTheWay++;
+      c.frameAt = now;
+      c.ws.send(jpeg, { binary: true });
+    }
   }
 
   // ── groups ──
@@ -266,6 +363,16 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     toGuests(store.coMembers(guest.id), { t: 'guest', guest, online: true });
   }
 
+  /**
+   * Guest ids are known to friends, so an id alone must not open its albums. Someone
+   * without its key is let in as a stranger: throwing and watching still work.
+   */
+  function owned(guest: Guest, key: string | undefined): Guest {
+    const known = store.keys.get(guest.id);
+    if (!known && key) store.keys.set(guest.id, key);
+    return !known || known === key ? guest : { ...guest, id: `stranger-${randomUUID()}` };
+  }
+
   function welcome(conn: Conn): void {
     const id = conn.guestId;
     const friends = id ? [...store.coMembers(id)] : [];
@@ -279,6 +386,7 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       locations: friends.flatMap((f) => store.locations.get(f) ?? []),
       wall: conn.gateId ? store.wall(conn.gateId) : [],
       portals: livePortals(),
+      ...(id ? { anchors: [...store.anchors.values()] } : {}),
     });
   }
 
@@ -286,6 +394,9 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     conn.guestId = null;
     conn.gateId = gateId;
     welcome(conn);
+    countWatchers(gateId);
+    // Phones that came during a quick reload were told there is none.
+    announced = '';
     announcePortals();
     // Whatever it missed while it was away.
     const now = Date.now();
@@ -300,7 +411,8 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     }
   }
 
-  function fromPortal(gateId: string, msg: ClientMsg): void {
+  function fromPortal(conn: Conn, gateId: string, msg: ClientMsg): void {
+    if ((msg.t === 'portal.now' || msg.t === 'golf.state') && !speaks(conn)) return;
     if (msg.t === 'portal.landed') {
       const mine = (p: PendingThrow): boolean => p.gateId === gateId && p.shotId === msg.shotId;
       const told = pending.filter(mine).map((p) => p.by);
@@ -310,9 +422,19 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     } else if (msg.t === 'portal.remove') {
       pending = pending.filter((p) => p.shotId !== msg.shotId);
       store.takeOffWall(gateId, msg.shotId);
+      const speed = lastSpeed.get(msg.shotId);
+      if (speed !== undefined) removed.set(msg.shotId, speed);
       toPortals(gateId, { t: 'portal.remove', gateId, shotId: msg.shotId });
+    } else if (msg.t === 'portal.now') {
+      nowAt.set(gateId, msg.now);
+      for (const c of watchersOf(gateId)) send(c, { t: 'portal.now', gateId, now: msg.now });
     } else if (msg.t === 'golf.state') {
-      for (const c of conns) if (c.golfGate === gateId) send(c, { t: 'golf.state', gateId, state: msg.state });
+      // A guest id is nobody else's business: only the player learns that it is their turn.
+      for (const c of conns) {
+        if (c.golfGate !== gateId) continue;
+        const playerId = msg.state.playerId === c.guestId ? c.guestId : null;
+        send(c, { t: 'golf.state', gateId, state: { ...msg.state, playerId } });
+      }
     }
   }
 
@@ -329,9 +451,14 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
         break;
       case 'group.create':
         // Also how a phone restores its group after the relay lost its disk.
+        // Each member speaks only for themselves: the others join, or restore it the same way.
         if (!msg.group.memberIds.includes(me)) break;
-        if (!store.groups.has(msg.group.id)) store.groups.set(msg.group.id, msg.group);
-        else if (!store.groups.get(msg.group.id)?.memberIds.includes(me)) break;
+        {
+          const known = store.groups.get(msg.group.id);
+          if (known && known.code !== msg.group.code) break;
+          const memberIds = [...new Set([...(known?.memberIds ?? []), me])];
+          store.groups.set(msg.group.id, { ...(known ?? msg.group), memberIds });
+        }
         store.save();
         introduce(msg.group.id, me);
         break;
@@ -365,11 +492,25 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       case 'portal.throw': {
         const shot = store.findShot(msg.shotId);
         if (!shot) break;
+        lastSpeed.set(shot.id, msg.speed);
+        if (removed.get(shot.id) === msg.speed) {
+          send(conn, { t: 'portal.landed', gateId: msg.gateId, shotId: shot.id }); // it did land, before X
+          break;
+        }
+        removed.delete(shot.id);
         // Phones repeat a throw until it is confirmed; one entry per shot is enough.
         pending = pending.filter((p) => !(p.gateId === msg.gateId && p.shotId === msg.shotId && p.by === me));
         pending.push({ gateId: msg.gateId, shotId: msg.shotId, speed: msg.speed, at: Date.now(), by: me });
         toPortals(msg.gateId, { t: 'portal.throw', gateId: msg.gateId, shot, speed: msg.speed });
         store.putOnWall(msg.gateId, shot.id);
+        break;
+      }
+      case 'portal.anchor': {
+        if (msg.accuracy > ANCHOR_ACCURACY_M) break;
+        const anchor = { gateId: msg.gateId, lng: msg.lng, lat: msg.lat, at: Date.now() };
+        store.anchors.set(msg.gateId, anchor);
+        store.save();
+        for (const c of conns) if (c.guestId) send(c, { t: 'portal.anchor', anchor });
         break;
       }
       case 'golf': {
@@ -384,12 +525,16 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
 
   function onMessage(conn: Conn, msg: ClientMsg): void {
     if (msg.t === 'ping') send(conn, { t: 'pong', at: msg.at });
-    else if (msg.t === 'hello' && msg.role === 'portal') helloPortal(conn, msg.gateId);
-    else if (msg.t === 'hello') {
+    // The portal's screen is public: watching needs no hello, and comes on a socket of its own.
+    else if (msg.t === 'portal.watch') watch(conn, msg.on ? msg.gateId : null);
+    else if (msg.t === 'portal.seen') conn.onTheWay = Math.max(0, conn.onTheWay - 1);
+    else if (msg.t === 'hello' && msg.role === 'portal') {
+      if (conn.local) helloPortal(conn, msg.gateId);
+    } else if (msg.t === 'hello') {
       conn.gateId = null;
-      saveGuest(conn, msg.guest);
+      saveGuest(conn, owned(msg.guest, msg.key));
       welcome(conn);
-    } else if (conn.gateId) fromPortal(conn.gateId, msg);
+    } else if (conn.gateId) fromPortal(conn, conn.gateId, msg);
     else if (conn.guestId) fromPhone(conn, conn.guestId, msg);
   }
 
@@ -398,14 +543,22 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     const guest = conn.guestId ? store.guests.get(conn.guestId) : undefined;
     if (guest) {
       if (!isOnline(guest.id)) toGuests(store.coMembers(guest.id), { t: 'guest', guest, online: false });
-      // The same phone may be back already; only its club counts here.
-      const stillPlays = [...conns].some((c) => c.guestId === guest.id && c.golfGate === conn.golfGate);
-      if (conn.golfGate && !stillPlays) toPortals(conn.golfGate, { t: 'golf', gateId: conn.golfGate, guest, ev: { e: 'leave' } });
+      const gateId = conn.golfGate;
+      if (gateId) {
+        setTimeout(() => {
+          const back = [...conns].some((c) => c.guestId === guest.id && c.golfGate === gateId);
+          if (!back) toPortals(gateId, { t: 'golf', gateId, guest, ev: { e: 'leave' } });
+        }, GOLFER_GONE_MS).unref();
+      }
     }
-    if (conn.gateId) setTimeout(announcePortals, PORTAL_GONE_MS).unref();
+    if (conn.watching) countWatchers(conn.watching);
+    if (conn.gateId) {
+      countWatchers(conn.gateId);
+      setTimeout(announcePortals, PORTAL_GONE_MS).unref();
+    }
   }
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
     if ((req.url ?? '').split('?')[0] !== '/ws') {
@@ -413,15 +566,18 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const conn: Conn = { ws, alive: true, guestId: null, gateId: null, golfGate: null };
+      const conn: Conn = { ws, alive: true, local: req.socket.remoteAddress === req.socket.localAddress, guestId: null, gateId: null, golfGate: null, watching: null, onTheWay: 0, frameAt: 0 };
       conns.add(conn);
       ws.on('pong', () => {
         conn.alive = true;
       });
       ws.on('message', (data, isBinary) => {
         conn.alive = true;
-        if (isBinary) return;
         try {
+          if (isBinary) {
+            if (conn.gateId && speaks(conn)) frame(conn.gateId, data as Buffer);
+            return;
+          }
           const msg = parseClientMsg(data.toString());
           if (msg) onMessage(conn, msg);
         } catch (err) {
@@ -463,6 +619,11 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
 }
 
 /** Paths used by both `npm run demo` and `npm run dev`. */
-export function portalPaths(root: string): Pick<RelayOptions, 'dataDir' | 'pageDir' | 'samplesDir'> {
-  return { dataDir: join(root, '.data'), pageDir: join(root, 'dist'), samplesDir: join(root, 'public', 'samples') };
+export function portalPaths(root: string): Pick<RelayOptions, 'dataDir' | 'pageDir' | 'samplesDir' | 'apk'> {
+  return {
+    dataDir: join(root, '.data'),
+    pageDir: join(root, 'dist'),
+    samplesDir: join(root, 'public', 'samples'),
+    apk: join(root, '..', 'app/android/app/build/outputs/apk/debug/app-debug.apk'),
+  };
 }

@@ -1,11 +1,11 @@
 import '@fontsource-variable/inter';
 import '@fontsource-variable/unbounded';
 import './style.css';
-import { DEMO_GATE_ID, QR_PORTAL_PREFIX } from '../../shared/v2.ts';
-import type { ServerMsg, Shot } from '../../shared/v2.ts';
-import { Garland } from './garland.ts';
+import { DEMO_GATE_ID } from '../../shared/v2.ts';
+import type { PortalNow, ServerMsg, Shot } from '../../shared/v2.ts';
 import { Golf } from './golf/golf.ts';
 import { RELAY_URL, connect } from './link.ts';
+import { Live } from './live.ts';
 import { Mosaic } from './mosaic/mosaic.ts';
 import { getPhoto, initPhotos } from './photos.ts';
 import type { Photo } from './photos.ts';
@@ -25,6 +25,18 @@ const gateId = DEMO_GATE_ID;
 const stage = new Stage($<HTMLCanvasElement>('stage'));
 initPhotos(stage.renderer);
 
+// ── with the phone's screen mirrored at the left (/?mirror=1 or key M) ──
+
+let mirror = new URLSearchParams(location.search).get('mirror') === '1';
+function setMirror(on: boolean): void {
+  mirror = on;
+  stage.phone = on;
+  document.body.classList.toggle('mirror', on);
+  // So a reload keeps it.
+  history.replaceState(null, '', on ? '/?mirror=1' : '/');
+}
+setMirror(mirror);
+
 // ── what can stand in the ring ──
 
 const places = [
@@ -43,12 +55,11 @@ const golf = new Golf({
   },
   celebrate: () => stage.impact(0, 0.2, 0.5),
 });
-const garland = new Garland();
-stage.scene.add(garland);
 
 let mode: Mode = 'throw';
 let golfLabel = 'Golf';
 let showing: Photo | null = null;
+let lastShown = { id: '', at: 0 };
 
 // ── the line under the ring ──
 
@@ -65,13 +76,25 @@ function refreshLabel(): void {
   clearTimeout(labelTimer);
   labelTimer = setTimeout(() => {
     label.textContent = labelText;
+    label.classList.toggle('author', showing !== null);
     label.classList.remove('swap');
   }, 180);
 }
 
+/** Tells the phones that watch what they are looking at. */
+let told = '';
+function tellNow(force = false): void {
+  const now: PortalNow = { mode, author: (showing ?? wall[0])?.author ?? null, showing: showing !== null };
+  const text = JSON.stringify(now);
+  if (text === told && !force) return;
+  told = text;
+  link.send({ t: 'portal.now', gateId, now });
+}
+
 function setMode(next: Mode, instant = false): void {
   mode = next;
-  garland.active = next === 'throw' && !showing;
+  throws.release();
+  tellNow();
   stage.show(next === 'throw' ? places[placeIndex].world : next === 'moment' ? mosaic : golf, instant);
   refreshLabel();
 }
@@ -111,21 +134,22 @@ async function loadWall(shots: Shot[]): Promise<void> {
   ].filter((p) => !removed.has(p.id));
   if (next.length === wall.length && next.every((p, i) => p.id === wall[i].id)) return;
   wall = next;
-  garland.fill(wall);
   mosaic.setPhotos(wall, mode !== 'moment');
+  tellNow();
 }
 
 function removeShot(shotId: string): void {
   removed.add(shotId);
   throws.remove(shotId);
-  garland.unpeg(shotId);
   wall = wall.filter((p) => p.id !== shotId);
   mosaic.remove(shotId);
 }
 
 /** X: whatever is on the screen right now goes, here and on the relay. */
 function removeCurrent(): void {
-  const id = throws.showing?.id ?? (mode === 'golf' ? undefined : wall[0]?.id);
+  // A photo on its way out still counts: the operator needs a moment to react.
+  const recent = Date.now() - lastShown.at < (mode === 'throw' ? 2000 : 12_000) ? lastShown.id : undefined;
+  const id = throws.showing?.id ?? (mode === 'moment' ? wall[0]?.id : recent);
   if (!id) return;
   link.send({ t: 'portal.remove', gateId, shotId: id });
   removeShot(id);
@@ -135,25 +159,25 @@ const throws = new Throws(stage, {
   landed: (shot) => link.send({ t: 'portal.landed', gateId, shotId: shot.id }),
   showing: (p) => {
     showing = p;
+    if (p) lastShown = { id: p.id, at: Date.now() };
     refreshLabel();
-    // One photo at a time is the star; the others come back to receive it.
-    garland.active = mode === 'throw' && !p;
+    tellNow();
   },
   place: (photo) => {
     addToWall(photo);
     const inMosaic = mosaic.expect(photo);
-    const onString = garland.expect(photo);
     if (mode === 'moment') return inMosaic;
     mosaic.arrived(photo);
-    if (mode === 'throw') return onString;
-    // Golf goes on: the photo slips away through the middle.
-    return () => ({ x: 0, y: 0, z: 0.01, w: 0.01, h: 0.01, turn: 0 });
+    return null;
   },
   joined: (photo) => {
-    mosaic.arrived(photo);
-    garland.arrived(photo);
+    if (removed.has(photo.id) || wall.some((p) => p.id === photo.id)) return mosaic.arrived(photo);
+    // Knocked out by the next one before it had its place.
+    addToWall(photo);
+    mosaic.setPhotos(wall, mode !== 'moment');
   },
-  holdSeconds: () => (mode === 'golf' ? 3 : 6),
+  // Alone in the ring it stays a minute; elsewhere the game or the mosaic goes on.
+  holdSeconds: () => (mode === 'throw' ? 60 : mode === 'golf' ? 3 : 6),
 });
 
 // ── relay ──
@@ -165,6 +189,7 @@ function onMessage(m: ServerMsg): void {
   switch (m.t) {
     case 'welcome':
       void loadWall(m.wall);
+      tellNow(true);
       golf.tell(); // after a reload the phones still believe in the old game
       break;
     case 'portal.arm':
@@ -175,12 +200,15 @@ function onMessage(m: ServerMsg): void {
       throws.add(m.shot, m.speed);
       draw(); // now, not at the next animation frame
       break;
+    case 'portal.watchers':
+      live.watchers = m.count;
+      break;
     case 'portal.remove':
       removeShot(m.shotId);
       break;
     case 'golf':
       // Someone took the club or hit the ball: the course comes up by itself.
-      if ((m.ev.e === 'join' || m.ev.e === 'swing') && mode !== 'golf' && !throws.showing) setMode('golf');
+      if ((m.ev.e === 'join' || m.ev.e === 'swing') && mode !== 'golf') setMode('golf');
       golf.phone(m.guest, m.ev);
       break;
   }
@@ -188,17 +216,21 @@ function onMessage(m: ServerMsg): void {
 
 const link = connect(gateId, onMessage, (online) => {
   clearTimeout(lostTimer);
+  if (!online) live.watchers = 0;
   if (online) linkEl.classList.remove('lost');
   // A blink is not worth a word.
   else lostTimer = setTimeout(() => linkEl.classList.add('lost'), 1500);
   linkEl.querySelector('span')!.textContent = 'Releul nu răspunde. Repornește-l cu npm run demo';
 });
 
+const live = new Live((jpeg) => link.sendFrame(jpeg));
+
 let qrText = '';
 async function refreshQr(): Promise<void> {
   try {
     const { urls } = (await (await fetch(`${RELAY_URL}/info`)).json()) as { urls: string[] };
-    const text = `${QR_PORTAL_PREFIX}${gateId}?r=${encodeURIComponent(urls[0] ?? RELAY_URL)}`;
+    // A plain link: phone cameras ignore an app's own scheme. The page behind it opens the app.
+    const text = `${urls[0] ?? RELAY_URL}/p/${gateId}`;
     if (text !== qrText) showQr($('qr'), text);
     qrText = text;
   } catch {
@@ -270,6 +302,9 @@ addEventListener('keydown', (e) => {
       if (document.fullscreenElement) void document.exitFullscreen();
       else void document.documentElement.requestFullscreen().catch(() => {});
       break;
+    case 'm':
+      setMirror(!mirror);
+      break;
     case 'h':
       helpOff = !helpOff;
       document.body.classList.toggle('nohelp', helpOff);
@@ -312,8 +347,8 @@ function draw(): void {
   time += dt;
   throws.update(dt);
   if (mode !== 'golf' && golf.playing) golf.play(dt);
-  garland.update(dt, time);
   stage.render(dt);
+  live.film(stage.renderer.domElement, stage.opening);
 }
 
 function frame(): void {

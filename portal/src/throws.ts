@@ -1,7 +1,11 @@
-/** The wow moment: a photo is hurled through the ring, tumbles, settles, then joins the others. */
-import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
+/**
+ * The wow moment: a photo is hurled up at the ring, snaps straight and fills it
+ * edge to edge. It stays, exactly as it was taken, until the next one.
+ */
+import { Vector3 } from 'three';
 import type { Shot } from '../../shared/v2.ts';
 import { Card, fitInCircle } from './card.ts';
+import { fill } from './fill.ts';
 import { getPhoto } from './photos.ts';
 import type { Photo } from './photos.ts';
 import { sound } from './sound.ts';
@@ -22,8 +26,8 @@ export interface ThrowHost {
   landed(shot: Shot): void;
   /** Photo on show, or null when the ring is free again. */
   showing(photo: Photo | null): void;
-  /** Keeps a place for it in the collage. */
-  place(photo: Photo): () => Place;
+  /** Keeps a place for it in the collage; null when it should simply dissolve. */
+  place(photo: Photo): (() => Place) | null;
   joined(photo: Photo): void;
   holdSeconds(): number;
 }
@@ -32,60 +36,52 @@ interface Flight {
   shot: Shot;
   photo: Photo;
   card: Card;
-  shadow: Mesh<PlaneGeometry, ShaderMaterial>;
+  /** The second camera of a Double. */
+  inset: Card | null;
   speed: number;
   age: number;
   seen: boolean;
-  through: boolean;
-  pos: Vector3;
-  vel: Vector3;
-  rot: Vector3;
-  spin: Vector3;
-  w: number;
-  h: number;
-  /** It comes to rest a little crooked, like a print dropped on a table. */
-  lean: number;
-  /** Set once it starts to leave. */
-  exit: { at: number; from: Place; to: () => Place } | null;
+  from: Vector3;
+  spin: number;
+  roll: number;
+  yaw: number;
+  /** Size in the air and size that fills the ring. */
+  air: { w: number; h: number };
+  full: { w: number; h: number; y: number };
+  struck: boolean;
+  exit: { at: number; kind: 'dissolve' | 'pushed' | 'place'; to?: () => Place } | null;
 }
 
-const EXIT_S = 0.95;
-/** A second throw waits at least this long, so the first one is still read. */
-const MIN_HOLD = 1.7;
-/** The same throw repeated by a phone that missed the confirmation. */
-const REPEAT_MS = 4000;
+/** Gesture to impact, slowest toss and hardest throw. */
+const FLY_S = [0.58, 0.4];
+/** From the impact until the photo fills the ring. */
+const FILL_S = 0.26;
+const EXIT_S = { dissolve: 1.1, pushed: 0.34, place: 0.95 };
+/** A second throw waits at least this long, so the first one is still seen. */
+const MIN_HOLD = 1.9;
+/** Round inset: radius and centre, inside the ring at the lower left. */
+const INSET_R = 0.2;
+const INSET_AT = -0.52;
 
-const shadowGeometry = new PlaneGeometry(1, 1);
+const inOut = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+/** Past the mark and back. */
+const punch = (p: number): number => 1 + 2.1 * (p - 1) ** 3 + 1.1 * (p - 1) ** 2;
+const clamp = (p: number): number => Math.min(1, Math.max(0, p));
 
-function makeShadow(): Mesh<PlaneGeometry, ShaderMaterial> {
-  return new Mesh(
-    shadowGeometry,
-    new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { size: { value: new Vector2(1, 1) }, soft: { value: 0.2 }, amount: { value: 0 } },
-      vertexShader: /* glsl */ `varying vec2 vP; varying vec2 vW; uniform vec2 size; void main() { vP = position.xy * size; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */ `
-        varying vec2 vP; varying vec2 vW; uniform vec2 size; uniform float soft, amount;
-        void main() {
-          vec2 q = abs(vP) - (size * 0.5 - soft);
-          float d = length(max(q, 0.0)) / soft;
-          float a = amount * pow(1.0 - clamp(d, 0.0, 1.0), 2.0) * step(length(vW), 1.0);
-          gl_FragColor = vec4(0.02, 0.012, 0.014, a);
-        }`,
-    }),
-  );
+interface Waiting {
+  shot: Shot;
+  speed: number;
+  photo: Photo | null;
 }
-
-const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 
 export class Throws {
+  /** Repeats of one gesture carry the same speed; a new gesture has another. */
   private readonly stage: Stage;
   private readonly host: ThrowHost;
-  private readonly queue: { shot: Shot; speed: number; photo: Photo | null; since: number }[] = [];
+  private readonly queue: Waiting[] = [];
   private active: Flight | null = null;
   private readonly leaving: Flight[] = [];
-  private readonly landedAt = new Map<string, number>();
+  private readonly landedAt = new Map<string, { speed: number }>();
   private order = 0;
 
   constructor(stage: Stage, host: ThrowHost) {
@@ -98,12 +94,13 @@ export class Throws {
   }
 
   add(shot: Shot, speed: number): void {
-    if (this.active?.shot.id === shot.id || Date.now() - (this.landedAt.get(shot.id) ?? 0) < REPEAT_MS) {
+    const last = this.landedAt.get(shot.id);
+    if ((this.active?.shot.id === shot.id && this.active.speed === speed) || last?.speed === speed) {
       this.host.landed(shot);
       return;
     }
     if (this.queue.some((q) => q.shot.id === shot.id)) return;
-    const entry: (typeof this.queue)[number] = { shot, speed, photo: null, since: performance.now() };
+    const entry: Waiting = { shot, speed, photo: null };
     this.queue.push(entry);
     getPhoto(shot).then(
       (p) => {
@@ -126,106 +123,159 @@ export class Throws {
     if (this.active?.shot.id === shotId) {
       this.drop(this.active);
       this.active = null;
+      this.pushOut();
       this.host.showing(null);
     }
   }
 
+  /** The operator changed the scene: the photo makes room. */
+  release(): void {
+    const f = this.active;
+    if (!f) return;
+    this.active = null;
+    this.pushOut();
+    this.leave(f);
+    this.host.showing(null);
+  }
+
+  /** The photo that was waiting to be knocked out goes now. */
+  private pushOut(): void {
+    for (const old of this.leaving) if (old.exit?.kind === 'pushed' && !Number.isFinite(old.exit.at)) old.exit.at = old.age;
+  }
+
   private drop(f: Flight): void {
     f.card.dispose();
-    f.shadow.removeFromParent();
-    f.shadow.material.dispose();
+    f.inset?.dispose();
+  }
+
+  private leave(f: Flight): void {
+    const to = this.host.place(f.photo);
+    f.exit = to ? { at: f.age, kind: 'place', to } : { at: f.age, kind: 'dissolve' };
+    this.leaving.push(f);
   }
 
   private launch(shot: Shot, photo: Photo, speed: number): void {
-    const { w, h } = fitInCircle(photo.aspect, 0.9);
-    const card = new Card(photo, true, { radius: 0.008, border: 0.021 });
-    const shadow = makeShadow();
-    card.setSize(w, h);
-    card.renderOrder = 20 + (this.order % 10) * 2;
-    shadow.renderOrder = card.renderOrder - 1;
-    this.order++;
-    const { halfH, shiftY } = this.stage.view;
-    const z = 0.95;
+    const card = new Card({ ...photo, inset: null }, true, { radius: 0.015, border: 0 });
+    card.renderOrder = 20 + (this.order++ % 10) * 2;
+    let inset: Card | null = null;
+    if (photo.inset) {
+      const p = { ...photo, full: photo.inset, thumb: photo.inset, aspect: photo.insetAspect, inset: null };
+      inset = new Card(p, true, { radius: INSET_R, border: 0.007 });
+      inset.renderOrder = card.renderOrder + 1;
+      inset.set('flat2d', 1);
+      inset.visible = false;
+      this.stage.scene.add(inset);
+    }
+    const air = fitInCircle(photo.aspect, 0.82);
+    const z = 1.1;
     // Just under the window's lower edge at that depth, so the next frame already shows it.
-    const floor = (-halfH + shiftY) * ((3.5 - z) / 3.5);
+    const near = (3.5 - z) / 3.5;
+    const floor = -this.stage.view.halfH * near;
     const side = (Math.random() - 0.5) * 0.5;
-    const turns = speed > 0.55 ? 2 : 1;
+    const edge = this.stage.phoneEdge;
+    // Or out of the mirrored phone, half of it still behind the phone's window.
+    const from = edge === null ? new Vector3(side, floor - air.h * 0.28, z) : new Vector3(edge * near, floor * 0.42, z);
     this.active = {
       shot,
       photo,
       card,
-      shadow,
+      inset,
       speed,
       age: 0,
       seen: false,
-      through: false,
-      pos: new Vector3(side, floor - h * 0.28, z),
-      vel: new Vector3(-side * 1.5, 5.4 + speed * 4.2, -2.2 - speed * 2.6),
-      rot: new Vector3(-Math.PI * 2 * turns + 0.5, side * 1.6, -side * 2.4),
-      spin: new Vector3(8 + speed * 5, 0, side * 2),
-      w,
-      h,
-      lean: (this.order % 2 ? 1 : -1) * 0.085,
+      from,
+      spin: -Math.PI * 2 + 0.5,
+      roll: edge === null ? -side * 2.2 : -0.55,
+      yaw: side * 1.5,
+      air,
+      full: fill(photo.aspect),
+      struck: false,
       exit: null,
     };
-    this.stage.scene.add(shadow, card);
+    this.stage.scene.add(card);
     sound.whoosh(speed);
   }
 
-  private startExit(f: Flight): void {
-    f.exit = {
-      at: f.age,
-      from: { x: f.pos.x, y: f.pos.y, z: f.pos.z, w: f.w, h: f.h, turn: f.rot.z },
-      to: this.host.place(f.photo),
-    };
-    this.leaving.push(f);
-    this.active = null;
-    if (!this.queue.some((q) => q.photo)) this.host.showing(null);
-  }
-
-  private fly(f: Flight, dt: number): void {
-    // Small fixed steps: the same landing at 30 and at 144 fps.
-    for (let left = dt; left > 0; left -= 1 / 240) {
-      const s = Math.min(left, 1 / 240);
-      const pull = (k: number, c: number, x: number, v: number, to: number): number => v + (k * (to - x) - c * v) * s;
-      f.vel.x = pull(60, 12, f.pos.x, f.vel.x, 0);
-      f.vel.y = pull(88, 10.5, f.pos.y, f.vel.y, 0);
-      f.vel.z = pull(95, 9, f.pos.z, f.vel.z, 0.12);
-      f.spin.x = pull(46, 10.2, f.rot.x, f.spin.x, 0);
-      f.spin.y = pull(60, 9, f.rot.y, f.spin.y, 0);
-      f.spin.z = pull(60, 9, f.rot.z, f.spin.z, f.lean);
-      f.pos.addScaledVector(f.vel, s);
-      f.rot.addScaledVector(f.spin, s);
-      if (!f.through && f.pos.z < 0.02) {
-        f.through = true;
-        this.stage.impact(f.pos.x, Math.max(-0.6, f.pos.y), f.speed);
-        sound.thud(f.speed);
-      }
-    }
+  private flyFor(f: Flight): number {
+    return FLY_S[0] + (FLY_S[1] - FLY_S[0]) * f.speed;
   }
 
   private pose(f: Flight): void {
-    f.card.position.copy(f.pos);
-    f.card.rotation.set(f.rot.x, f.rot.y, f.rot.z);
-    f.card.setSize(f.w, f.h);
-    const lift = Math.max(0, f.pos.z + 0.05);
-    f.shadow.position.set(f.pos.x + lift * 0.12, f.pos.y - lift * 0.35 - 0.02, 0.001);
-    f.shadow.rotation.z = f.rot.z;
-    const soft = 0.1 + lift * 0.3;
-    const sw = f.w + soft * 1.2;
-    const sh = f.h * Math.abs(Math.cos(f.rot.x)) + soft * 1.2;
-    f.shadow.scale.set(sw, sh, 1);
-    (f.shadow.material.uniforms.size.value as Vector2).set(sw, sh);
-    f.shadow.material.uniforms.soft.value = soft;
-    f.shadow.material.uniforms.amount.value = 0.62 / (1 + lift * 2.4);
+    const T = this.flyFor(f);
+    const p = clamp(f.age / T);
+    const { card } = f;
+    // Fast off the hand, a little slower as it reaches the ring.
+    const e = 1 - (1 - p) ** 2.1;
+    const turn = 1 - (1 - p) ** 1.7;
+    card.position.set(f.from.x * (1 - e), f.from.y * (1 - e), 0.004 + (f.from.z - 0.004) * (1 - p ** 1.5));
+    card.rotation.set(f.spin * (1 - turn), f.yaw * (1 - turn), f.roll * (1 - turn));
+    card.setSize(f.air.w, f.air.h);
+    if (p < 1) return;
+
+    if (!f.struck) {
+      f.struck = true;
+      this.stage.impact(0, 0, f.speed);
+      sound.thud(f.speed);
+      // Whatever was in the ring is knocked out of it now.
+      this.pushOut();
+    }
+    const q = clamp((f.age - T) / FILL_S);
+    const k = punch(q);
+    const w = f.air.w + (f.full.w - f.air.w) * k;
+    card.set('clip', 1);
+    card.set('flat2d', q);
+    card.set('radius', 0.015 * (1 - q));
+    card.setSize(w, w / f.photo.aspect);
+    card.position.set(0, f.full.y * k, 0.004);
+    card.rotation.set(0, 0, 0);
+    if (f.inset) {
+      const r = clamp((f.age - T - FILL_S - 0.12) / 0.3);
+      f.inset.visible = r > 0;
+      const s = Math.max(0.001, INSET_R * 2 * punch(r));
+      f.inset.setSize(s, s);
+      f.inset.set('radius', s / 2);
+      f.inset.position.set(INSET_AT, INSET_AT, 0.006);
+    }
+  }
+
+  /** False once it is gone. */
+  private go(f: Flight): boolean {
+    const exit = f.exit!;
+    if (exit.kind === 'pushed' && !Number.isFinite(exit.at)) return true;
+    const p = clamp((f.age - exit.at) / EXIT_S[exit.kind]);
+    const { card, inset } = f;
+    if (exit.kind === 'pushed') {
+      card.position.y = f.full.y + p * p * (1 + f.full.h / 2 + 0.1);
+      if (inset) inset.position.y = INSET_AT + p * p * 2.2;
+      inset?.set('clip', 1);
+    } else if (exit.kind === 'dissolve') {
+      const k = 1 + 0.05 * inOut(p);
+      card.setSize(f.full.w * k, f.full.h * k);
+      card.set('opacity', 1 - inOut(p));
+      inset?.set('opacity', 1 - clamp(p * 2.5));
+    } else {
+      const e = inOut(p);
+      const to = exit.to!();
+      const mix = (a: number, b: number): number => a + (b - a) * e;
+      card.setSize(mix(f.full.w, to.w), mix(f.full.h, to.h));
+      card.position.set(mix(0, to.x), mix(f.full.y, to.y), 0.004 + Math.sin(p * Math.PI) * 0.05);
+      card.rotation.z = mix(0, to.turn);
+      card.set('radius', 0.02 * e);
+      inset?.set('opacity', 1 - clamp(p * 4));
+    }
+    return p < 1;
   }
 
   update(dt: number): void {
     // The first one that is ready: a photo that never arrives must not hold up the others.
     const next = this.queue.find((q) => q.photo);
-    const held = this.active ? this.active.age : 0;
-    const hold = next ? MIN_HOLD : this.host.holdSeconds();
-    if (this.active && held > hold) this.startExit(this.active);
+    const f0 = this.active;
+    if (f0 && next && f0.age > MIN_HOLD) {
+      // It stays behind the new one until that one hits.
+      f0.exit = { at: Infinity, kind: 'pushed' };
+      this.leaving.push(f0);
+      this.active = null;
+    } else if (f0 && f0.age > this.host.holdSeconds()) this.release();
     if (next?.photo && !this.active) {
       this.queue.splice(this.queue.indexOf(next), 1);
       this.launch(next.shot, next.photo, next.speed);
@@ -233,10 +283,7 @@ export class Throws {
 
     const f = this.active;
     if (f) {
-      if (f.seen) {
-        f.age += dt;
-        this.fly(f, dt);
-      }
+      if (f.seen) f.age += dt;
       this.pose(f);
       if (!f.seen) {
         // This frame draws it; by the next one it has been presented.
@@ -245,7 +292,7 @@ export class Throws {
         const tell = (): void => {
           if (told) return;
           told = true;
-          this.landedAt.set(f.shot.id, Date.now());
+          this.landedAt.set(f.shot.id, { speed: f.speed });
           this.host.landed(f.shot);
           if (this.active === f) this.host.showing(f.photo);
         };
@@ -255,26 +302,12 @@ export class Throws {
     }
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const l = this.leaving[i];
-      const exit = l.exit!;
       l.age += dt;
-      const p = Math.min(1, (l.age - exit.at) / EXIT_S);
-      const e = ease(p);
-      const to = exit.to();
-      const mix = (a: number, b: number): number => a + (b - a) * e;
-      l.pos.set(mix(exit.from.x, to.x), mix(exit.from.y, to.y), mix(exit.from.z, to.z) + Math.sin(p * Math.PI) * 0.18);
-      l.w = mix(exit.from.w, to.w);
-      l.h = mix(exit.from.h, to.h);
-      l.rot.set(0, 0, mix(exit.from.turn, to.turn));
-      const small = Math.min(l.w, l.h);
-      l.card.set('radius', Math.min(0.008, small * 0.06));
-      l.card.set('border', Math.min(0.021, small * 0.035));
-      this.pose(l);
-      l.shadow.material.uniforms.amount.value *= 1 - e;
-      if (p >= 1) {
-        this.leaving.splice(i, 1);
-        this.drop(l);
-        this.host.joined(l.photo);
-      }
+      if (this.go(l)) continue;
+      this.leaving.splice(i, 1);
+      this.drop(l);
+      this.host.joined(l.photo);
     }
   }
 }
+

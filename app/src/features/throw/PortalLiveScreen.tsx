@@ -13,7 +13,9 @@ function whatIsOn(now: PortalNow | null): string {
   if (now?.mode === 'golf') return 'Se joacă golf';
   if (now?.mode === 'moment') return 'Pozele voastre, împreună';
   if (now?.showing) return now.author ? `Poză de la ${now.author}` : 'O poză nouă';
-  return now?.author ? `Ultima poză, de la ${now.author}` : 'Aștept prima poză';
+  if (now?.author) return `Ultima poză, de la ${now.author}`;
+  // An empty name: somebody's photo is there, nobody said whose.
+  return now?.author === '' ? 'Aștept poza următoare' : 'Aștept prima poză';
 }
 
 function audience(n: number): string {

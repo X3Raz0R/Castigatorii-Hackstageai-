@@ -5,13 +5,10 @@ import { haversine } from '@/lib/geo';
 import {
   NIBIRU_CENTER,
   NIBIRU_ID,
-  artistById,
   gateById,
   gates,
   gatesOf,
-  nowPlaying,
-  scheduleFor,
-  slots,
+  places,
   stageById,
   stages,
   stagesOf,
@@ -19,6 +16,17 @@ import {
 } from './index';
 
 describe('venue data', () => {
+  it('knows every real stand once, with a name, inside or around the site', () => {
+    expect(places.length).toBeGreaterThan(200);
+    expect(new Set(places.map((p) => p.id)).size).toBe(places.length);
+    for (const p of places) {
+      expect(stages.some((s) => s.id === p.id), `${p.id} is a stage id too`).toBe(false);
+      expect(p.name.length, p.id).toBeGreaterThan(1);
+      expect(Math.hypot(p.east, p.north), p.id).toBeLessThan(1000);
+    }
+    expect(places.find((p) => p.id === 'kfc')).toMatchObject({ category: 'food' });
+  });
+
   it('is Nibiru only', () => {
     expect(venues.map((v) => v.id)).toEqual([NIBIRU_ID]);
     expect(stagesOf()).toHaveLength(stages.length);
@@ -26,9 +34,8 @@ describe('venue data', () => {
     expect(gatesOf('elsewhere')).toEqual([]);
   });
 
-  it('places the stages where the research file says', () => {
+  it('places the stages where they really are', () => {
     const main = stageById('main');
-    // Arena main stage: 70 m west, 166 m south of the centre.
     expect(haversine(NIBIRU_CENTER, main?.position ?? [0, 0])).toBeCloseTo(Math.hypot(70, 166), 0);
     expect(main?.footprint).toHaveLength(5);
     for (const stage of stages) {
@@ -45,32 +52,5 @@ describe('venue data', () => {
       if (g.timeZone) expect(() => new Intl.DateTimeFormat('ro-RO', { timeZone: g.timeZone })).not.toThrow();
     }
     expect(gateById(DEMO_GATE_ID)).toMatchObject({ name: 'Tokyo', game: 'golf' });
-  });
-});
-
-describe('programme', () => {
-  it('always has someone on every stage', () => {
-    const now = Date.now();
-    for (const stage of stages) {
-      for (const at of [now, now + 3 * 3_600_000, now + 20 * 3_600_000, now + 400 * 3_600_000, now - 30 * 3_600_000]) {
-        const playing = nowPlaying(stage.id, at);
-        expect(playing).not.toBeNull();
-        expect(playing?.slot.stageId).toBe(stage.id);
-      }
-      const current = nowPlaying(stage.id, now);
-      expect(Date.parse(current?.slot.start ?? '')).toBeLessThanOrEqual(now);
-      expect(Date.parse(current?.slot.end ?? '')).toBeGreaterThan(now);
-    }
-    expect(nowPlaying('nope')).toBeNull();
-  });
-
-  it('has contiguous slots with known artists', () => {
-    for (const stage of stages) {
-      const schedule = scheduleFor(stage.id);
-      expect(schedule.length).toBeGreaterThan(10);
-      for (let i = 1; i < schedule.length; i++) expect(schedule[i].start).toBe(schedule[i - 1].end);
-    }
-    for (const slot of slots) expect(artistById(slot.artistId)).toBeDefined();
-    expect(new Set(slots.map((s) => s.id)).size).toBe(slots.length);
   });
 });

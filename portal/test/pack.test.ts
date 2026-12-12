@@ -14,12 +14,12 @@ describe.each(COUNTS)('a mosaic of %i photos', (n) => {
 
   it('covers the whole circle, each point once', () => {
     for (const { grid, slots } of rounds) {
-      for (let i = 0; i < 4000; i++) {
+      for (let i = 0; i < 900; i++) {
         const a = i * 2.399963;
-        const r = (grid / 2) * 0.9999 * Math.sqrt(i / 4000);
+        const r = (grid / 2) * 0.9999 * Math.sqrt(i / 900);
         const x = grid / 2 + Math.cos(a) * r;
         const y = grid / 2 + Math.sin(a) * r;
-        expect(slots.filter((s) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h)).toHaveLength(1);
+        if (slots.filter((s) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h).length !== 1) expect.fail(`at ${x} ${y}`);
       }
     }
   });

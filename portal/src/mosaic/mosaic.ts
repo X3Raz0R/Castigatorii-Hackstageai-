@@ -103,7 +103,9 @@ export class Mosaic implements World {
     // Beyond what fits, the newest stay and the rest take turns.
     const turns = own.splice(14).sort(() => rnd() - 0.5);
     const real = [...own, ...turns];
-    const fill = [...this.samples].sort(() => rnd() - 0.5).slice(0, Math.max(0, 40 - real.length));
+    // Of those, the festival's own pictures first.
+    const last = (p: Photo): number => (p.id.startsWith('sample-nibiru-') ? 0 : 1);
+    const fill = [...this.samples].sort(() => rnd() - 0.5).sort((a, b) => last(a) - last(b)).slice(0, Math.max(0, 40 - real.length));
     return [...real, ...fill];
   }
 

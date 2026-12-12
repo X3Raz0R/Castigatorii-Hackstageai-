@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ZONES, zoneAt } from '@/data/zones';
+import { NIBIRU_CENTER } from '@/data';
+import { ZONES, metresFrom, zoneAt } from '@/data/zones';
 import { useCrew } from '@/state/crew';
 import { Avatar, Button, Sheet } from '@/ui';
 import { goThere, walkLine } from './go';
 import { peopleOnMap, walkTo } from './places';
+import { toLngLat } from './scene/layout';
 import './map.css';
 
 /** The zone they stand in, or the closest one. */
-function whereabouts([x, y]: [number, number]): string {
+function whereabouts(at: [number, number]): string {
+  const { east: x, north: y } = metresFrom(NIBIRU_CENTER, toLngLat(at));
   const zone = zoneAt(x, y);
   if (zone) return zone.name;
   const gap = (z: (typeof ZONES)[number]): number => Math.hypot(z.east - x, z.north - y);

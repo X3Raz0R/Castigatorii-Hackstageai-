@@ -39,13 +39,18 @@ export function MapScreen() {
       });
       setEngine(started);
     };
-    const timer = setTimeout(start, attempt > 0 ? 0 : START_DELAY_MS);
-    const onReveal = (progress: number): void => {
-      if (progress > 0) start();
+    // Building the world blocks for a moment: never while the circle is travelling, the still covers for it.
+    let due = attempt > 0;
+    const timer = setTimeout(() => {
+      due = true;
+      if (mapReveal.settled) start();
+    }, START_DELAY_MS);
+    const onReveal = (progress: number, settled: boolean): void => {
+      if (settled && (due || progress >= 1)) start();
       if (progress >= 1) void startLocation();
     };
     const off = mapReveal.subscribe(onReveal);
-    onReveal(mapReveal.progress); // the map may already be open when this code arrives
+    onReveal(mapReveal.progress, mapReveal.settled); // the map may already be open when this code arrives
     return () => {
       clearTimeout(timer);
       off();

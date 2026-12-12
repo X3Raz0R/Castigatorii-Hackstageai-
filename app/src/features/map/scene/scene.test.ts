@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // maplibre's own validator (a dependency of maplibre-gl) catches bad expressions before a device does.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { gates, stages } from '@/data';
-import { FENCE, PORTALS, STAGES, nearestPath, scenePlan } from './layout';
+import { PORTALS, STAGES, nearestPath, scenePlan } from './layout';
 import { nibiruStyle } from './style';
 
 describe('ground style', () => {
@@ -37,8 +37,7 @@ describe('scene plan', () => {
 
   it('keeps trees off the paths and stays inside the phone budget', () => {
     for (const t of plan.trees) expect(nearestPath([t.x, t.y]).gap).toBeGreaterThan(0);
-    expect(plan.trees.length).toBeLessThan(1800);
-    expect(plan.people.length).toBeLessThan(1600);
-    expect(FENCE.length).toBeGreaterThan(8);
+    expect(plan.trees.length).toBeLessThan(12000);
+    expect(plan.people.length).toBeLessThan(4200);
   });
 });

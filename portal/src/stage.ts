@@ -27,6 +27,14 @@ const OUTER = 1.235;
 const RING_SHARE = 0.945; // the face is closer than the screen, so it looks a little larger than this
 /** Room kept beside the ring for the words and the code, in window heights: matters on 4:3 projectors. */
 const SIDE = 0.23;
+/**
+ * With the phone mirrored on the same screen: its column at the left, in window
+ * heights (a 360:780 window at 88% plus margins; must follow --col in style.css).
+ */
+export const PHONE_COLUMN = 0.446;
+/** There the ring gives up a little, and its corners hold the words and the code. */
+const MIRROR_SHARE = 0.9;
+const MIRROR_ROOM = 1.36;
 const CAMERA_Z = 3.5;
 const IRIS_S = 1.15;
 /** How far the viewer has moved sideways, shared with the ring's shader. */
@@ -160,8 +168,9 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(40, 1, 0.3, 40);
-  /** Half the window's width and height in stage units at z = 0, and the ring centre's offset. */
-  view = { halfW: 2, halfH: 1.4, shiftY: 0 };
+  /** Half the window's width and height in stage units at z = 0, and how far right of its middle the ring stands. */
+  view = { halfW: 2, halfH: 1.4, shiftX: 0 };
+  private withPhone = false;
 
   private readonly disc: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly ring = makeRing();
@@ -234,6 +243,24 @@ export class Stage {
     addEventListener('resize', () => this.resize());
   }
 
+  /** The opening on the canvas, in its own pixels. */
+  get opening(): { x: number; y: number; r: number } {
+    const { width, height } = this.renderer.domElement;
+    const r = height / 2 / this.view.halfH;
+    return { x: width / 2 + this.view.shiftX * r, y: height / 2, r };
+  }
+
+  /** Right edge of the mirrored phone, in stage units from the ring's centre; null without one. */
+  get phoneEdge(): number | null {
+    return this.withPhone ? this.view.shiftX - this.view.halfW + PHONE_COLUMN * 2 * this.view.halfH : null;
+  }
+
+  /** Keeps a column free at the left for the mirrored phone. */
+  set phone(on: boolean) {
+    this.withPhone = on;
+    this.resize();
+  }
+
   get current(): World | null {
     return this.world;
   }
@@ -242,9 +269,11 @@ export class Stage {
     const w = innerWidth;
     const h = innerHeight;
     this.renderer.setSize(w, h, false);
-    const share = Math.max(0.5, Math.min(RING_SHARE, w / h - SIDE * 2));
+    const share = this.withPhone
+      ? Math.max(0.4, Math.min(MIRROR_SHARE, (w / h - PHONE_COLUMN) / MIRROR_ROOM))
+      : Math.max(0.5, Math.min(RING_SHARE, w / h - SIDE * 2));
     const halfH = OUTER / share;
-    this.view = { halfW: (halfH * w) / h, halfH, shiftY: 0 };
+    this.view = { halfW: (halfH * w) / h, halfH, shiftX: this.withPhone ? PHONE_COLUMN * halfH : 0 };
     const px = Math.min(1500, Math.round(((h * share) / OUTER) * this.renderer.getPixelRatio()));
     this.a.setSize(px, px);
     this.b.setSize(px, px);
@@ -284,16 +313,16 @@ export class Stage {
   }
 
   private aim(): void {
-    const { halfW, halfH, shiftY } = this.view;
+    const { halfW, halfH, shiftX } = this.view;
     const ex = this.eye.x * 0.16;
     const ey = this.eye.y * 0.1;
     const k = this.camera.near / CAMERA_Z;
     this.camera.position.set(ex, ey, CAMERA_Z);
     this.camera.projectionMatrix.makePerspective(
-      (-halfW - ex) * k,
-      (halfW - ex) * k,
-      (halfH + shiftY - ey) * k,
-      (-halfH + shiftY - ey) * k,
+      (-halfW - shiftX - ex) * k,
+      (halfW - shiftX - ex) * k,
+      (halfH - ey) * k,
+      (-halfH - ey) * k,
       this.camera.near,
       this.camera.far,
     );

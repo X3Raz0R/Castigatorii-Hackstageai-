@@ -6,13 +6,18 @@
  *   PUT  /media/:shotId/:part     raw bytes, Content-Type = the blob's type
  *   GET  /media/:shotId/:part     the same bytes
  *   GET  /health                  { ok: true }
- *   WS   /ws                      JSON, ClientMsg up, ServerMsg down
+ *   WS   /ws                      JSON, ClientMsg up, ServerMsg down. Binary: one JPEG of the
+ *                                 portal's circle, portal → relay → phones that watch it.
  */
 
 export const RELAY_PORT = 5180;
-/** Printed as a QR on the portal: `nibi://p/<gateId>?r=<encoded relay base url>`. */
+/**
+ * QR codes are plain links, because phone cameras ignore an app's own scheme:
+ * `http://<laptop>:5180/p/<gateId>` and `http://<laptop>:5180/j/<CODE>`. The relay
+ * answers with a page that opens the app through the links below, adding `?r=` with
+ * its own address. The app reads both forms.
+ */
 export const QR_PORTAL_PREFIX = 'nibi://p/';
-/** Group invite: `nibi://j/<code>?r=<encoded relay base url>`. */
 export const QR_GROUP_PREFIX = 'nibi://j/';
 /** The gate the laptop plays in the demo: the city gate "Tokyo". */
 export const DEMO_GATE_ID = 'gate-tokyo';
@@ -68,6 +73,23 @@ export interface GuestLocation {
   at: number;
 }
 
+/** Where a portal really stands, as measured by a phone that scanned its code. */
+export interface PortalAnchor {
+  gateId: string;
+  lng: number;
+  lat: number;
+  at: number;
+}
+
+/** What the portal's screen shows, in words; the picture travels as binary frames. */
+export interface PortalNow {
+  mode: 'throw' | 'moment' | 'golf';
+  /** Author of the photo on screen, or of the last one thrown. Null: nothing yet. */
+  author: string | null;
+  /** A photo fills the ring right now. */
+  showing: boolean;
+}
+
 // ───────────────────────────── golf ──────────────────────────────
 
 export type GolfPhoneEvent =
@@ -91,7 +113,8 @@ export interface GolfState {
 // ─────────────────────────── relay messages ──────────────────────
 
 export type ClientMsg =
-  | { t: 'hello'; role: 'phone'; guest: Guest }
+  /** `key`: a secret of this phone. The first one seen with a guest id owns that id from then on. */
+  | { t: 'hello'; role: 'phone'; guest: Guest; key?: string }
   | { t: 'hello'; role: 'portal'; gateId: string }
   | { t: 'guest'; guest: Guest }
   /** Media must already be uploaded. */
@@ -109,6 +132,14 @@ export type ClientMsg =
   | { t: 'portal.remove'; gateId: string; shotId: string }
   | { t: 'golf'; gateId: string; ev: GolfPhoneEvent }
   | { t: 'golf.state'; gateId: string; state: GolfState }
+  /** Phone: start or stop receiving the portal's live picture. Needs no `hello`; phones use a second
+   *  socket for it, so pictures never stand in front of a throw's confirmation. */
+  | { t: 'portal.watch'; gateId: string; on: boolean }
+  /** Phone: one live frame was received. The relay never has more than a few on the way. */
+  | { t: 'portal.seen' }
+  | { t: 'portal.anchor'; gateId: string; lng: number; lat: number; accuracy: number }
+  /** Portal: its screen changed. */
+  | { t: 'portal.now'; gateId: string; now: PortalNow }
   | { t: 'ping'; at: number };
 
 export type ServerMsg =
@@ -124,6 +155,8 @@ export type ServerMsg =
       wall: Shot[];
       /** Gate ids with a live portal. */
       portals: string[];
+      /** Measured positions, where they differ from the map's (phone role only). */
+      anchors?: PortalAnchor[];
     }
   | { t: 'guest'; guest: Guest; online: boolean }
   | { t: 'shot'; shot: Shot }
@@ -137,6 +170,10 @@ export type ServerMsg =
   | { t: 'portal.remove'; gateId: string; shotId: string }
   | { t: 'golf'; gateId: string; guest: Guest; ev: GolfPhoneEvent }
   | { t: 'golf.state'; gateId: string; state: GolfState }
+  /** To the portal and to everyone who watches it. The portal films only while count > 0. */
+  | { t: 'portal.watchers'; gateId: string; count: number }
+  | { t: 'portal.anchor'; anchor: PortalAnchor }
+  | { t: 'portal.now'; gateId: string; now: PortalNow }
   | { t: 'pong'; at: number };
 
 export function mediaPath(shotId: string, part: MediaPart): string {

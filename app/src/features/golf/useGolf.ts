@@ -25,6 +25,8 @@ export function useGolf(gateId: string): GolfView {
   const [settled, setSettled] = useState(false);
   const finished = useRef(false);
   finished.current = result !== null;
+  /** Last thing heard from the game; null before the first. */
+  const lastPhase = useRef<GolfState['phase'] | null>(null);
 
   const send = useCallback((ev: GolfPhoneEvent) => void sendRelay({ t: 'golf', gateId, ev }), [gateId]);
 
@@ -33,6 +35,7 @@ export function useGolf(gateId: string): GolfView {
       onRelay((m) => {
         if (m.t !== 'golf.state' || m.gateId !== gateId) return;
         setState(m.state);
+        lastPhase.current = m.state.phase;
         const { phase, playerId, shot } = m.state;
         if (playerId === me && (phase === 'sunk' || phase === 'over')) setResult({ sunk: phase === 'sunk', shot });
       }),
@@ -41,8 +44,9 @@ export function useGolf(gateId: string): GolfView {
 
   // Join when the portal is there, and again if it or the relay came back.
   useEffect(() => {
-    // Not on the result page: a phone left on a table would pull the portal back to golf.
-    if (online && here && !finished.current) send({ e: 'join' });
+    // Not from the result page or an empty course: a phone left on a table would pull the
+    // portal back to golf. There a button starts the game.
+    if (online && here && !finished.current && lastPhase.current !== 'waiting') send({ e: 'join' });
   }, [online, here, send]);
   useEffect(() => () => send({ e: 'leave' }), [send]);
 

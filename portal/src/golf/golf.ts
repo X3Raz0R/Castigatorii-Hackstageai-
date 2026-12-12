@@ -431,7 +431,12 @@ export class Golf implements World {
       return;
     }
     if (ev.e === 'join') {
-      if (!this.player || this.player === Golf.keyboard || (mine && (this.phase === 'sunk' || this.phase === 'over'))) this.begin(guest);
+      if (!this.player || this.player === Golf.keyboard) this.begin(guest);
+      else if (mine && (this.phase === 'sunk' || this.phase === 'over')) {
+        // Again, after everyone who waits.
+        this.line.push(guest);
+        this.begin(this.line.shift()!);
+      }
       else if (mine) this.tell();
       else {
         if (!this.line.some((g) => g.id === guest.id)) this.line.push(guest);
