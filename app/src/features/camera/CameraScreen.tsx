@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Shot } from '@shared/v2';
 import { animate, motion } from 'motion/react';
 import { Image, Images, Settings, UserRound } from 'lucide-react';
+import { BLANK_POSTER } from '@/lib/blankPoster';
 import { ShotImage } from '@/features/albums/ShotImage';
 import { TargetCover } from '@/features/crew/TargetCover';
 import { uuid } from '@/lib/ids';
@@ -163,7 +164,7 @@ export function CameraScreen({ active }: { active: boolean }) {
           } else lastTap.current = { at: now, x: e.clientX, y: e.clientY };
         }}
       >
-        <video ref={cam.videoRef} playsInline muted autoPlay aria-hidden="true" />
+        <video ref={cam.videoRef} poster={BLANK_POSTER} playsInline muted autoPlay aria-hidden="true" />
         {cam.demo ? <canvas ref={cam.demoRef} data-demo="" aria-hidden="true" /> : null}
       </div>
       <canvas ref={cam.curtainRef} className={cx('cm-curtain', cam.held && !failed && 'is-down')} aria-hidden="true" />
@@ -174,7 +175,7 @@ export function CameraScreen({ active }: { active: boolean }) {
       {pairMode && !failed ? (
         <button type="button" className={cx('cm-inset', cam.pairing && 'is-live')} aria-label="Schimbă camera principală" data-chrome="" disabled={!!job} onClick={cam.flip}>
           {cam.facing === 'user' ? <Image size={34} strokeWidth={1.3} /> : <UserRound size={34} strokeWidth={1.3} />}
-          <video ref={cam.insetVideoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} playsInline muted aria-hidden="true" />
+          <video ref={cam.insetVideoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} poster={BLANK_POSTER} playsInline muted aria-hidden="true" />
           {cam.demo ? <canvas ref={cam.insetDemoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} aria-hidden="true" /> : null}
           {cam.pairing ? <FillRing ms={PAIR_MS} /> : null}
         </button>

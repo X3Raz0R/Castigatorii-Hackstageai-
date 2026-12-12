@@ -1,0 +1,244 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { WebSocket } from 'ws';
+import type { ClientMsg, Group, Guest, ServerMsg, Shot } from '../../shared/v2.ts';
+import { rankAddresses } from '../server/lan.ts';
+import { createRelay } from '../server/relay.ts';
+import type { Relay } from '../server/relay.ts';
+
+const GATE = 'gate-tokyo';
+let dir: string;
+let relay: Relay;
+let open: WebSocket[] = [];
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'nibi-relay-'));
+  relay = await createRelay({ port: 0, dataDir: dir });
+});
+
+afterEach(async () => {
+  open.forEach((w) => w.terminate());
+  open = [];
+  await relay.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+class Client {
+  readonly inbox: ServerMsg[] = [];
+  readonly ws: WebSocket;
+  constructor() {
+    this.ws = new WebSocket(`ws://127.0.0.1:${relay.port}/ws`);
+    open.push(this.ws);
+    this.ws.on('message', (d) => this.inbox.push(JSON.parse(d.toString()) as ServerMsg));
+  }
+  send(msg: ClientMsg): void {
+    this.ws.send(JSON.stringify(msg));
+  }
+  async next<T extends ServerMsg['t']>(t: T): Promise<Extract<ServerMsg, { t: T }>> {
+    for (let i = 0; i < 200; i++) {
+      const at = this.inbox.findIndex((m) => m.t === t);
+      if (at >= 0) return this.inbox.splice(at, 1)[0] as Extract<ServerMsg, { t: T }>;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error(`no ${t}; got ${this.inbox.map((m) => m.t).join()}`);
+  }
+  /** Everything sent before this has been handled once the pong is back. */
+  async settle(): Promise<void> {
+    this.send({ t: 'ping', at: 1 });
+    await this.next('pong');
+  }
+}
+
+const guest = (id: string): Guest => ({ id, name: id.toUpperCase(), hue: 10 });
+
+async function connect(hello: ClientMsg): Promise<Client> {
+  const c = new Client();
+  await new Promise((r) => c.ws.once('open', r));
+  c.send(hello);
+  return c;
+}
+const phone = (id: string): Promise<Client> => connect({ t: 'hello', role: 'phone', guest: guest(id) });
+const portal = (): Promise<Client> => connect({ t: 'hello', role: 'portal', gateId: GATE });
+
+const shot = (id: string, over: Partial<Shot> = {}): Shot => ({
+  id,
+  authorId: 'ana',
+  authorName: 'Ana',
+  takenAt: 1000,
+  media: 'photo',
+  w: 1080,
+  h: 1440,
+  double: false,
+  target: { kind: 'me' },
+  zoneId: null,
+  ...over,
+});
+const group = (over: Partial<Group> = {}): Group => ({
+  id: 'g1',
+  name: 'Plaja',
+  code: 'PLAJA7',
+  memberIds: ['ana'],
+  createdAt: 1,
+  ...over,
+});
+
+const url = (path: string): string => `http://127.0.0.1:${relay.port}${path}`;
+
+test('media: stores, serves, ranges, limits, CORS and hostile ids', async () => {
+  const body = Buffer.from('0123456789');
+  const put = await fetch(url('/media/s1/main'), { method: 'PUT', body, headers: { 'Content-Type': 'image/jpeg' } });
+  expect(put.status).toBe(200);
+  expect(put.headers.get('access-control-allow-origin')).toBe('*');
+  const got = await fetch(url('/media/s1/main'));
+  expect(got.headers.get('content-type')).toBe('image/jpeg');
+  expect(await got.text()).toBe('0123456789');
+  const part = await fetch(url('/media/s1/main'), { headers: { Range: 'bytes=2-4' } });
+  expect([part.status, await part.text()]).toEqual([206, '234']);
+  expect((await fetch(url('/media/nope/main'))).status).toBe(404);
+
+  const pre = await fetch(url('/media/s1/main'), { method: 'OPTIONS' });
+  expect(pre.status).toBe(204);
+  expect(pre.headers.get('access-control-allow-methods')).toContain('PUT');
+
+  for (const id of ['..%2F..%2Fevil', '%2e%2e', 'a%2Fb', '%00']) {
+    const r = await fetch(url(`/media/${id}/main`), { method: 'PUT', body });
+    expect(r.status).toBeGreaterThanOrEqual(400);
+  }
+  const odd = await fetch(url('/media/a.b:c_d/main'), { method: 'PUT', body, headers: { 'Content-Type': 'text/html' } });
+  expect(odd.status).toBe(200);
+  expect((await fetch(url('/media/a.b:c_d/main'))).headers.get('content-type')).toBe('application/octet-stream');
+  expect(readdirSync(dir)).toEqual(['media']);
+
+  const big = await fetch(url('/media/big/main'), { method: 'PUT', body: Buffer.alloc(26 * 1024 * 1024) });
+  expect(big.status).toBe(413);
+  expect(await (await fetch(url('/health'))).json()).toEqual({ ok: true });
+});
+
+test('a throw reaches the portal and the confirmation comes back', async () => {
+  const screen = await portal();
+  await screen.next('welcome');
+  const ana = await phone('ana');
+  expect((await ana.next('welcome')).portals).toEqual([GATE]);
+
+  ana.send({ t: 'portal.arm', gateId: GATE, shot: shot('s1') });
+  expect((await screen.next('portal.arm')).shot.id).toBe('s1');
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 7 });
+  const thrown = await screen.next('portal.throw');
+  expect([thrown.shot.authorName, thrown.speed]).toEqual(['Ana', 1]);
+  screen.send({ t: 'portal.landed', gateId: GATE, shotId: 's1' });
+  expect((await ana.next('portal.landed')).shotId).toBe('s1');
+});
+
+test('a portal that was away gets the arm and the throw it missed, once', async () => {
+  const ana = await phone('ana');
+  ana.send({ t: 'portal.arm', gateId: GATE, shot: shot('s1') });
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.5 });
+  await ana.settle();
+
+  const first = await portal();
+  expect((await first.next('welcome')).wall.map((s) => s.id)).toEqual(['s1']);
+  await first.next('portal.arm');
+  await first.next('portal.throw');
+  first.send({ t: 'portal.landed', gateId: GATE, shotId: 's1' });
+  await ana.next('portal.landed');
+
+  const second = await portal();
+  await second.settle();
+  expect(second.inbox.some((m) => m.t === 'portal.throw')).toBe(false);
+});
+
+test('portals are announced, and a removed photo leaves the wall', async () => {
+  const ana = await phone('ana');
+  expect((await ana.next('welcome')).portals).toEqual([]);
+  const screen = await portal();
+  expect((await ana.next('portals')).gateIds).toEqual([GATE]);
+  ana.send({ t: 'portal.arm', gateId: GATE, shot: shot('s1') });
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.5 });
+  await screen.next('portal.throw');
+  // A phone may not clear the wall.
+  ana.send({ t: 'portal.remove', gateId: GATE, shotId: 's1' });
+  await ana.settle();
+  expect((await (await portal()).next('welcome')).wall).toHaveLength(1);
+  screen.send({ t: 'portal.remove', gateId: GATE, shotId: 's1' });
+  await screen.next('portal.remove');
+  expect((await (await portal()).next('welcome')).wall).toHaveLength(0);
+});
+
+test('a group shot reaches members only, and newcomers get the past', async () => {
+  const [ana, bob, eve] = await Promise.all([phone('ana'), phone('bob'), phone('eve')]);
+  ana.send({ t: 'group.create', group: group() });
+  await ana.next('group');
+  ana.send({ t: 'shot', shot: shot('early', { target: { kind: 'group', id: 'g1' } }) });
+  await ana.settle();
+
+  bob.send({ t: 'group.join', code: 'plaja7' });
+  expect((await bob.next('group')).group.memberIds).toEqual(['ana', 'bob']);
+  expect((await bob.next('guest')).guest.name).toBe('ANA');
+  expect((await bob.next('shot')).shot.id).toBe('early');
+  expect((await ana.next('guest')).guest.id).toBe('bob');
+
+  ana.send({ t: 'shot', shot: shot('late', { target: { kind: 'group', id: 'g1' } }) });
+  expect((await bob.next('shot')).shot.id).toBe('late');
+  ana.send({ t: 'shot', shot: shot('direct', { target: { kind: 'person', id: 'bob' } }) });
+  expect((await bob.next('shot')).shot.id).toBe('direct');
+  ana.send({ t: 'shot', shot: shot('private') });
+  // Nobody posts in someone else's name.
+  eve.send({ t: 'shot', shot: shot('forged', { target: { kind: 'person', id: 'bob' } }) });
+  await ana.settle();
+  await eve.settle();
+  await bob.settle();
+  expect(eve.inbox.filter((m) => m.t === 'shot')).toEqual([]);
+  expect(bob.inbox.filter((m) => m.t === 'shot')).toEqual([]);
+
+  eve.send({ t: 'group.join', code: 'nope' });
+  expect((await eve.next('group.notFound')).code).toBe('NOPE');
+});
+
+test('golf goes to the portal and its state to the player', async () => {
+  const screen = await portal();
+  const [ana, bob] = await Promise.all([phone('ana'), phone('bob')]);
+  await bob.next('welcome');
+  ana.send({ t: 'golf', gateId: GATE, ev: { e: 'join' } });
+  expect((await screen.next('golf')).guest.id).toBe('ana');
+  const state = { phase: 'aim', playerName: 'ANA', playerId: 'ana', shot: 1, shots: 3 } as const;
+  screen.send({ t: 'golf.state', gateId: GATE, state });
+  expect((await ana.next('golf.state')).state).toEqual(state);
+  ana.ws.terminate();
+  expect((await screen.next('golf')).ev).toEqual({ e: 'leave' });
+  expect(bob.inbox.some((m) => m.t === 'golf.state')).toBe(false);
+});
+
+test('survives rubbish and a restart', async () => {
+  const ana = await phone('ana');
+  await ana.next('welcome');
+  const bad: unknown[] = ['{', 'null', '[]', '{"t":"hello"}', '{"t":"portal.throw","gateId":{},"shotId":1}', '{"t":"shot","shot":{"id":"../x"}}'];
+  bad.forEach((b) => ana.ws.send(String(b)));
+  ana.ws.send(Buffer.from([1, 2, 3]));
+  ana.send({ t: 'group.create', group: group() });
+  await ana.next('group');
+  ana.send({ t: 'loc', lng: 28.6, lat: 43.9 });
+  ana.send({ t: 'portal.arm', gateId: GATE, shot: shot('s1') });
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.5 });
+  await ana.settle();
+  await fetch(url('/media/s1/main'), { method: 'PUT', body: 'x', headers: { 'Content-Type': 'image/png' } });
+
+  await relay.close();
+  relay = await createRelay({ port: 0, dataDir: dir });
+  expect((await fetch(url('/media/s1/main'))).headers.get('content-type')).toBe('image/png');
+  expect((await (await portal()).next('welcome')).wall[0].authorName).toBe('Ana');
+  expect((await (await phone('ana')).next('welcome')).groups[0].code).toBe('PLAJA7');
+});
+
+test('picks the Wi-Fi address', () => {
+  const nics = [
+    { name: 'Tailscale', address: '100.114.127.25' },
+    { name: 'vEthernet (WSL (Hyper-V firewall))', address: '172.25.240.1' },
+    { name: 'Npcap Loopback Adapter', address: '169.254.37.90' },
+    { name: 'Ethernet', address: '192.168.1.5' },
+    { name: 'Wi-Fi', address: '172.20.10.2' },
+  ];
+  expect(rankAddresses(nics)).toEqual(['172.20.10.2', '192.168.1.5']);
+  expect(rankAddresses([...nics, { name: 'Local Area Connection* 10', address: '192.168.137.1' }])[0]).toBe('192.168.137.1');
+});

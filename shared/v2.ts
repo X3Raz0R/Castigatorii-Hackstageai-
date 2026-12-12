@@ -81,6 +81,8 @@ export type GolfPhoneEvent =
 export interface GolfState {
   phase: 'waiting' | 'aim' | 'rolling' | 'sunk' | 'over';
   playerName: string;
+  /** Guest id of the player, so a phone knows whether it is its turn. */
+  playerId?: string | null;
   /** 1-based shot about to be played. */
   shot: number;
   shots: number;

@@ -1,0 +1,181 @@
+/* Seen from above: the ball in the middle, the club behind it, the flag ahead. */
+.gf {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.gf-field {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 21px;
+  min-height: 0;
+  padding-top: calc(var(--safe-top) + 34px);
+  touch-action: none;
+}
+
+.gf-ring {
+  position: relative;
+  flex: none;
+  width: min(78vw, 44vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface-1);
+  opacity: 0.5;
+  transition: opacity 240ms ease;
+}
+
+.gf-field.is-live .gf-ring {
+  opacity: 1;
+}
+
+.gf-ring svg {
+  position: absolute;
+  inset: 0;
+  /* fills from the top, clockwise */
+  transform: rotate(-90deg);
+}
+
+.gf-ring circle {
+  fill: none;
+  stroke-width: 11;
+}
+
+.gf-track {
+  stroke: var(--surface-3);
+}
+
+.gf-power {
+  stroke: var(--pink);
+  stroke-linecap: round;
+}
+
+.gf-aim {
+  position: absolute;
+  inset: 0;
+}
+
+.gf-aim i {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.gf-aim i:nth-child(1) {
+  bottom: 62%;
+}
+.gf-aim i:nth-child(2) {
+  bottom: 69.5%;
+  opacity: 0.75;
+}
+.gf-aim i:nth-child(3) {
+  bottom: 77%;
+  opacity: 0.5;
+}
+.gf-aim i:nth-child(4) {
+  bottom: 84.5%;
+  opacity: 0.25;
+}
+
+.gf-field.is-done .gf-ring {
+  opacity: 1;
+}
+
+.gf-field.is-done .gf-aim {
+  opacity: 0;
+}
+
+/* the club's head */
+.gf-aim b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 89px;
+  height: 21px;
+  margin-left: -44px;
+  border-radius: var(--r-10);
+  background: var(--text-2);
+}
+
+.gf-ball {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px;
+  border-radius: 50%;
+  background: var(--text);
+  transition:
+    transform 260ms var(--ease-out),
+    opacity 200ms ease;
+}
+
+.gf-ball.is-gone {
+  transform: translateY(-55vh);
+  opacity: 0;
+}
+
+.gf-ball.is-in {
+  transform: scale(1.35);
+  opacity: 1;
+}
+
+.gf .th-foot {
+  align-items: flex-end;
+  min-height: 76px;
+}
+
+.gf-shots {
+  display: flex;
+  gap: 13px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gf-shots li {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--text-2);
+  border-radius: 50%;
+}
+
+.gf-shots .is-used {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.gf-hold {
+  width: 100%;
+  min-height: 76px;
+  border-radius: var(--r-pill);
+  background: var(--pink);
+  color: var(--text-on-accent);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.014em;
+  touch-action: none;
+  transition:
+    transform 120ms var(--ease-out),
+    background 120ms ease,
+    opacity 200ms ease;
+}
+
+.gf-hold.is-held {
+  background: var(--pink-press);
+  transform: scale(0.97);
+}
+
+.gf-hold:disabled {
+  opacity: 0.4;
+}

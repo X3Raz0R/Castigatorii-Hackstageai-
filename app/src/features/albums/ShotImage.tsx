@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MediaPart, Shot } from '@shared/v2';
+import { BLANK_POSTER } from '@/lib/blankPoster';
 import { useRelay } from '@/lib/relay';
 import { cachedMediaUrl, mediaUrl } from '@/state/shots';
 import { cx } from '@/ui';
@@ -81,7 +82,7 @@ export function ShotImage({ shot, part = 'main', className, eager = false, playi
         ref={videoRef}
         className={cx('al-img', (loaded || poster) && 'is-loaded', className)}
         src={url}
-        poster={poster ?? undefined}
+        poster={poster ?? BLANK_POSTER}
         muted={!sound}
         loop
         playsInline
