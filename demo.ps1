@@ -81,9 +81,12 @@ $b = $display.Bounds
 
 $browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' |
   Where-Object { Test-Path $_ } | Select-Object -First 1
+$busy = Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*Temp\nibi-portal"*' -and $_.CommandLine -notlike '*--type=*' }
+$profileName = if ($busy -and -not $All) { "nibi-portal-$Portal" } else { 'nibi-portal' }
 $flags = '--no-first-run', '--no-default-browser-check', '--disable-features=Translate', '--autoplay-policy=no-user-gesture-required',
-  # A Chrome that is already open would put a second portal in a tab over the first.
-  "--user-data-dir=`"$env:TEMP\nibi-portal$(if ($Portal -ne 'tokyo') { "-$Portal" })`""
+  # One profile keeps the brand, the photo places and the camera permission. Only when its Chrome is already open does a
+  # second portal get its own: otherwise it would land in a tab over the first.
+  "--user-data-dir=`"$env:TEMP\$profileName`""
 
 if ($All) {
   # Four by two. One Chrome for all of them, so they share one connection to the graphics card; it ignores the

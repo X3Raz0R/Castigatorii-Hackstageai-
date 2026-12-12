@@ -127,7 +127,10 @@ async function videoTexture(id: string, shape: number): Promise<{ tex: Texture; 
   tex.colorSpace = SRGBColorSpace;
   tex.flipY = false;
   // Others may stop this clip before it was ever drawn: it keeps at least this picture.
-  if (v.readyState >= 2) renderer.initTexture(tex);
+  if (v.readyState >= 2) {
+    tex.needsUpdate = true; // without it three uploads nothing yet
+    renderer.initTexture(tex);
+  }
   return { tex, aspect: v.videoWidth ? v.videoWidth / v.videoHeight : shape };
 }
 

@@ -16,7 +16,7 @@ export function keepsake(stage: HTMLCanvasElement, opening: { x: number; y: numb
   const g = c.getContext('2d')!;
   g.fillStyle = '#0e0b0c';
   g.fillRect(0, 0, W, H);
-  const reach = opening.r * 1.26;
+  const reach = opening.r * 1.17;
   const at = (W - PORTAL) / 2;
   g.imageSmoothingQuality = 'high';
   g.drawImage(stage, opening.x - reach, opening.y - reach, reach * 2, reach * 2, at, at + 14, PORTAL, PORTAL);

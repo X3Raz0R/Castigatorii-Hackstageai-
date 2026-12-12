@@ -768,7 +768,11 @@ ticker.onmessage = () => {
 /** For key U, ready before it is pressed. */
 const demoPhotos = emblem ? loadSamples() : null;
 setMode(HOME, true);
-if (hasGlass && !all) stage.warm(glass);
+if (hasGlass && !all) {
+  stage.warm(glass);
+  // The places some looks send people to: built now, not when somebody asks for them.
+  for (const w of [(behind.tokyo ??= new Tokyo()), (behind.planet ??= new Planet())]) stage.warm(w);
+}
 if (mosaic) {
   // Compile every world now, not in front of people.
   for (const w of [places[1].world, golf!, glass]) stage.warm(w);

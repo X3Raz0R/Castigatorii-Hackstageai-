@@ -3,8 +3,10 @@
  * the new clothes and the new place; heads and products are real 3D in front.
  */
 import {
+  AdditiveBlending,
   BackSide,
   Color,
+  CustomBlending,
   DataTexture,
   DirectionalLight,
   HalfFloatType,
@@ -13,6 +15,7 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   NoBlending,
+  OneFactor,
   PMREMGenerator,
   PerspectiveCamera,
   Plane,
@@ -22,12 +25,14 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  SrcAlphaFactor,
   Texture,
   UnsignedByteType,
   Vector2,
   Vector3,
   Vector4,
   WebGLRenderTarget,
+  ZeroFactor,
 } from 'three';
 import type { Group, MeshStandardMaterial, WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -899,9 +904,17 @@ export class Mirror implements World {
     sunlight.copy(this.sun.position).normalize();
   }
 
-  /** Gives mirror balls their own lamps to reflect. */
+  /** Gives mirror balls their own lamps to reflect. A glow is light, not a thing: it leaves no mark in the alpha, or its whole square would get grain. */
   private dress(root: Group): void {
     root.traverse((o) => {
+      const m = (o as Mesh<PlaneGeometry, MeshStandardMaterial>).material as MeshStandardMaterial | undefined;
+      if (m?.blending === AdditiveBlending) {
+        m.blending = CustomBlending;
+        m.blendSrc = SrcAlphaFactor;
+        m.blendDst = OneFactor;
+        m.blendSrcAlpha = ZeroFactor;
+        m.blendDstAlpha = OneFactor;
+      }
       if (o.userData.party) (o as Mesh<PlaneGeometry, MeshStandardMaterial>).material.envMap = this.party;
     });
   }
@@ -944,6 +957,7 @@ export class Mirror implements World {
     let item = this.items.get(key);
     if (!item) {
       item = makeItem(kind)!;
+      this.dress(item);
       this.items.set(key, item);
       this.inner.add(item);
     }
