@@ -51,7 +51,7 @@ APK-ul apare în `app\android\app\build\outputs\apk\debug\app-debug.apk`.
 ## 3. Ce vine automat cu repo-ul
 
 - Tot codul și toată documentația.
-- Skillurile de design `ui-ux-pro-max` și `interface-design`, plus `stud-ui-clean-roblox`, în
+- Skillurile de design `ui-ux-pro-max` și `interface-design`, în
   `.claude/skills/`. Comenzile `design-deslop` și `design-review` în `.claude/commands/`.
   Claude le vede singur când îl deschizi în folderul proiectului.
 - Regulile de lucru pentru Claude, în `CLAUDE.md` (inclusiv: sesiunea principală doar

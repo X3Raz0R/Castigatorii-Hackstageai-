@@ -38,8 +38,8 @@ Then, in this order:
 ## Skills and commands shipped with the repo
 
 `.claude/skills/`: `frontend-design`, `ui-ux-pro-max`, `interface-design` (UI work),
-`remotion-best-practices` (pitch video), `stud-ui-clean-roblox`
-(unrelated to Nibi, kept at the human's request). `.claude/commands/`: `design-deslop`,
+`remotion-best-practices` (pitch video).
+`.claude/commands/`: `design-deslop`,
 `design-review`. Use the design ones whenever you build or review UI.
 
 ## Verify before you say done
