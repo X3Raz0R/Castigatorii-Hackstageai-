@@ -6,7 +6,8 @@ import { Golf } from './golf/golf.ts';
 import { RELAY_URL, askInfo, connect, whichPortal } from './link.ts';
 import { Live } from './live.ts';
 import { readLogo } from './logo/brand.ts';
-import { LogoWorld } from './logo/logo.ts';
+import { NotesWorld } from './logo/notes.ts';
+import { DEPTH, SLOTS } from './logo/pile.ts';
 import { custom } from './mirror/campaigns.ts';
 import type { CameraState } from './mirror/camera.ts';
 import { keepsake } from './mirror/keepsake.ts';
@@ -14,7 +15,7 @@ import { Mirror } from './mirror/mirror.ts';
 import { Realism } from './mirror/realism.ts';
 import type { RealismState } from './mirror/realism.ts';
 import { Mosaic } from './mosaic/mosaic.ts';
-import { getPhoto, initPhotos } from './photos.ts';
+import { forget, getPhoto, initPhotos } from './photos.ts';
 import type { Photo } from './photos.ts';
 import { showQr } from './qr.ts';
 import { loadSamples } from './samples.ts';
@@ -63,8 +64,18 @@ setMirror(mirror);
 
 // Several portals share one graphics card: a page builds only what it can show.
 const film = show === 'boulevard' || show === 'festival' ? new Film(show === 'festival' ? FESTIVAL : BOULEVARD, () => refreshLabel()) : null;
-/** A brand's own portal: photos circle its logo instead of filling the ring. */
-const emblem = show === 'logo' ? new LogoWorld(() => refreshLabel()) : null;
+/** A brand's own portal: photos are stuck round its logo like notes instead of filling the ring. */
+const emblem =
+  show === 'logo'
+    ? new NotesWorld(
+        () => refreshLabel(),
+        // Covered by newer notes: thousands of photos must not stay in memory.
+        (photo) => {
+          wall = wall.filter((p) => p !== photo);
+          forget(photo);
+        },
+      )
+    : null;
 if (emblem) Object.assign(window, { nibiLogo: emblem }); // for a look from the console
 const PLACES: Record<PortalShow, () => { world: World; name: string }[]> = {
   tokyo: () => [
@@ -446,10 +457,11 @@ const removed = new Set<string>();
 
 async function loadWall(shots: Shot[]): Promise<void> {
   // Without the mosaic only the last names matter.
-  const want = shots.slice(mosaic ? -220 : emblem ? -40 : -3).reverse();
+  const want = shots.slice(mosaic ? -220 : emblem ? -SLOTS * DEPTH : -3).reverse();
   const loaded = new Map<string, Photo>();
   // A few at a time: two hundred full size photos at once would choke the laptop.
-  const todo = want.filter((s) => !wall.some((p) => p.id === s.id));
+  // What the notes already covered is not loaded again.
+  const todo = want.filter((s) => !wall.some((p) => p.id === s.id) && !emblem?.had(s.id));
   const worker = async (): Promise<void> => {
     for (let s = todo.shift(); s; s = todo.shift()) {
       const shot = s;

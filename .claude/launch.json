@@ -18,6 +18,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "portal", "run", "dev"],
       "port": 5174
+    },
+    {
+      "name": "nibi-portal-dev-node22",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--experimental-strip-types", "--no-warnings", "portal/server/dev.ts"],
+      "port": 5174
     }
   ]
 }

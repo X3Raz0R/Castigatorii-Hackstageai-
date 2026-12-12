@@ -197,3 +197,24 @@ export function getPhoto(shot: Shot, sharp = true): Promise<Photo> {
   }
   return job;
 }
+
+/**
+ * A photo nobody will be shown again: its pictures leave the graphics card, so a
+ * festival's worth of them fits. Asked for again, it is loaded again.
+ */
+export function forget(p: Photo): void {
+  if (p.sample) return;
+  for (const key of [p.id, `${p.id}:true`, `${p.id}:false`]) cache.delete(key);
+  const at = recent.indexOf(p);
+  if (at >= 0) recent.splice(at, 1);
+  for (const t of new Set([p.full, p.thumb, p.inset])) {
+    if (!t) continue;
+    const v: unknown = t.image;
+    if (v instanceof HTMLVideoElement) {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    }
+    t.dispose();
+  }
+}
