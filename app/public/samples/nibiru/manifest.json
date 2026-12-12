@@ -1,0 +1,242 @@
+[
+ {
+  "src": "/samples/nibiru/scena-mare-seara-2024.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Andrei",
+  "zoneId": "galaxia",
+  "hour": 20.21,
+  "group": "Gașca de plajă",
+  "credit": "PinkBeachPlanet / Wikimedia Commons"
+ },
+ {
+  "src": "/samples/nibiru/scena-mare-culoar-2024.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Ioana",
+  "zoneId": "galaxia",
+  "hour": 22.21,
+  "group": "Nibiru 2026",
+  "credit": "PinkBeachPlanet / Wikimedia Commons (EXIF: Daniel Robert Dinu)"
+ },
+ {
+  "src": "/samples/nibiru/artificii-scena-mare-2025.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Mara",
+  "zoneId": "galaxia",
+  "hour": 22.42,
+  "group": "Nibiru 2026",
+  "credit": "PinkBeachPlanet / Wikimedia Commons (EXIF: Caius Ratiu)"
+ },
+ {
+  "src": "/samples/nibiru/artificii-final-2025.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Vlad",
+  "zoneId": "galaxia",
+  "hour": 22.63,
+  "group": "Gașca de plajă",
+  "credit": "PinkBeachPlanet / Wikimedia Commons (EXIF: Andrei Dumitrescu, DAC)"
+ },
+ {
+  "src": "/samples/nibiru/obelisc-plaja.webp",
+  "w": 1440,
+  "h": 956,
+  "author": "me",
+  "zoneId": "plaja",
+  "hour": 17.21,
+  "group": "Nibiru 2026",
+  "credit": "IonutDragu / Wikimedia Commons"
+ },
+ {
+  "src": "/samples/nibiru/epava-de-pe-plaja.webp",
+  "w": 1280,
+  "h": 798,
+  "author": "Ioana",
+  "zoneId": "plaja",
+  "hour": 17.42,
+  "group": "Gașca de plajă",
+  "credit": "Țetcu Mircea Rareș / Wikimedia Commons"
+ },
+ {
+  "src": "/samples/nibiru/planete-seara.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Vlad",
+  "zoneId": "planete",
+  "hour": 22.84,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/planete-zi.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "me",
+  "zoneId": "planete",
+  "hour": 17.63,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/planete-apus-aerian.webp",
+  "w": 1440,
+  "h": 1078,
+  "author": "Andrei",
+  "zoneId": "planete",
+  "hour": 20.42,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/planete-avioane.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Ioana",
+  "zoneId": "planete",
+  "hour": 17.84,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/tobosari-planete.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Mara",
+  "zoneId": "planete",
+  "hour": 23.05,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/cuplu-apus.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Vlad",
+  "zoneId": "planete",
+  "hour": 20.63,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/central-stage-noapte.webp",
+  "w": 1400,
+  "h": 1048,
+  "author": "me",
+  "zoneId": "centru",
+  "hour": 23.26,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/arena-rock-noapte.webp",
+  "w": 1440,
+  "h": 1078,
+  "author": "Andrei",
+  "zoneId": "galaxia",
+  "hour": 23.47,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/multime-retrograde-aerian.webp",
+  "w": 1440,
+  "h": 1078,
+  "author": "Ioana",
+  "zoneId": "galaxia",
+  "hour": 23.68,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/scena-mare-apus.webp",
+  "w": 1440,
+  "h": 962,
+  "author": "Mara",
+  "zoneId": "galaxia",
+  "hour": 20.84,
+  "group": "Nibiru 2026",
+  "credit": "beach-please.ro"
+ },
+ {
+  "src": "/samples/nibiru/space-theater-dans.webp",
+  "w": 1440,
+  "h": 1079,
+  "author": "Vlad",
+  "zoneId": "centru",
+  "hour": 23.89,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/glob-nibiru-seara.webp",
+  "w": 1440,
+  "h": 1079,
+  "author": "me",
+  "zoneId": "centru",
+  "hour": 24.1,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/promenada-amurg-aerian.webp",
+  "w": 1440,
+  "h": 1079,
+  "author": "Andrei",
+  "zoneId": "centru",
+  "hour": 21.05,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/strada-mancare-zi.webp",
+  "w": 1440,
+  "h": 540,
+  "author": "Ioana",
+  "zoneId": "centru",
+  "hour": 18.05,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/terase-seara.webp",
+  "w": 1440,
+  "h": 540,
+  "author": "Mara",
+  "zoneId": "centru",
+  "hour": 24.31,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/beer-garden-roata.webp",
+  "w": 1440,
+  "h": 960,
+  "author": "Vlad",
+  "zoneId": "centru",
+  "hour": 21.26,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/parc-pendul-zi.webp",
+  "w": 1440,
+  "h": 810,
+  "author": "me",
+  "zoneId": "centru",
+  "hour": 18.26,
+  "group": "Gașca de plajă",
+  "credit": "nibiru.net"
+ },
+ {
+  "src": "/samples/nibiru/parc-lanturi.webp",
+  "w": 1440,
+  "h": 810,
+  "author": "Andrei",
+  "zoneId": "centru",
+  "hour": 18.47,
+  "group": "Nibiru 2026",
+  "credit": "nibiru.net"
+ }
+]

@@ -26,11 +26,9 @@ app/android/capacitor-cordova-android-plugins
 # Rendered video output
 video/out
 
-# Venue photos, usage rights unconfirmed: never pushed
+# Venue photo originals (49 MB). The web copies are in git, only while this repo is private; source and licence of each
+# one: docs/nibiru/photos.json. Press photos are not covered by the organiser's yes: never add them.
 docs/nibiru/photos-src/
-app/public/samples/nibiru/
-
-portal/public/samples/nibiru-*
 
 # Body tracking models: portal/scripts/models.mjs fetches them
 portal/public/mp/
