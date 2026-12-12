@@ -1,19 +1,57 @@
-/** The portal's camera and the tracker behind it. Pictures stay in memory: nothing is saved or sent. */
-import type { Seen } from './types.ts';
+/** The portal's camera and the three trackers behind it. Pictures stay in memory: nothing is saved or sent. */
+import { LIGHT, MASK } from './types.ts';
+import type { Body, Face, Found, Job, Seen } from './types.ts';
 
 export type CameraState = 'off' | 'starting' | 'on' | 'missing' | 'refused' | 'broken';
 
 const MAX_SIDE = 1080;
+/** What each tracker gets to look at: more pixels cost time and find nobody new. */
+const SIDE: Record<Job, number> = { mask: MASK, bodies: 640, faces: 720 };
+const JOBS = Object.keys(SIDE) as Job[];
+/** A tracker that says nothing for this long is dead: start another. */
+const DEAD_MS = 8000;
+
+interface Tracker {
+  worker: Worker;
+  ready: boolean;
+  /** When it got the picture it is looking at; 0: free. */
+  busySince: number;
+}
+
+/** A picture on its way to the mirror. */
+interface Picture {
+  t: number;
+  frame: ImageBitmap;
+  cut: { mask: Uint8Array | null; light: Uint8Array } | null;
+}
+
+/** Mean brightness of the clothes in a box of the picture, 0..1; null: hardly any clothes there. */
+export function clothLight(mask: Uint8Array, light: Uint8Array, x0: number, y0: number, x1: number, y1: number): number | null {
+  const to = (v: number): number => Math.max(0, Math.min(LIGHT, Math.round(v * LIGHT)));
+  let sum = 0;
+  let n = 0;
+  for (let y = to(y0); y < to(y1); y++) {
+    for (let x = to(x0); x < to(x1); x++) {
+      const at = (Math.floor(((y + 0.5) / LIGHT) * MASK) * MASK + Math.floor(((x + 0.5) / LIGHT) * MASK)) * 4;
+      if (mask[at] < 150) continue;
+      sum += light[y * LIGHT + x] / 255;
+      n++;
+    }
+  }
+  return n > 8 ? sum / n : null;
+}
 
 export class Camera {
   state: CameraState = 'off';
   /** The newest tracked picture; whoever takes it must close the bitmap. */
   onSeen: (seen: Seen) => void = () => {};
   onState: (state: CameraState) => void = () => {};
-  private readonly video = document.createElement('video');
-  private worker: Worker | null = null;
-  private ready = false;
-  private busySince = 0;
+  readonly video = document.createElement('video');
+  private readonly trackers = new Map<Job, Tracker>();
+  private picture: Picture | null = null;
+  private making = false;
+  private bodies: { t: number; list: Body[] } = { t: 0, list: [] };
+  private faces: { t: number; list: Face[] } = { t: 0, list: [] };
   private wanted = false;
   private index = 0;
   private lastTime = -1;
@@ -33,20 +71,27 @@ export class Camera {
 
   /** Loads the models before anyone stands in front. */
   warm(): void {
-    if (this.worker) return;
-    this.worker = new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }: MessageEvent<Seen | { ready: true } | { error: string }>) => {
-      if ('ready' in data) this.ready = true;
+    for (const job of JOBS) if (!this.trackers.has(job)) this.hire(job);
+  }
+
+  private hire(job: Job): void {
+    const worker = new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module' });
+    const me: Tracker = { worker, ready: false, busySince: 0 };
+    this.trackers.set(job, me);
+    worker.onmessage = ({ data }: MessageEvent<Found>) => {
+      if ('ready' in data) me.ready = true;
       else if ('error' in data) {
-        console.error('[mirror] models', data.error);
+        console.error('[mirror] models', job, data.error);
         this.set('broken');
       } else {
-        this.busySince = 0;
-        if (this.wanted) this.onSeen(data);
-        else data.frame.close();
+        me.busySince = 0;
+        if (data.job === 'mask') {
+          if (this.picture?.t === data.t) this.picture.cut = data;
+        } else if (data.job === 'bodies') this.bodies = { t: data.t, list: data.bodies };
+        else this.faces = { t: data.t, list: data.faces };
       }
     };
-    this.worker.postMessage({ base: new URL('/mp/', location.href).href });
+    worker.postMessage({ base: new URL('/mp/', location.href).href, job });
   }
 
   async start(): Promise<void> {
@@ -58,6 +103,8 @@ export class Camera {
 
   stop(): void {
     this.wanted = false;
+    this.bodies = { t: 0, list: [] };
+    this.faces = { t: 0, list: [] };
     this.close();
     this.set('off');
   }
@@ -71,6 +118,8 @@ export class Camera {
   private close(): void {
     for (const track of (this.video.srcObject as MediaStream | null)?.getTracks() ?? []) track.stop();
     this.video.srcObject = null;
+    this.picture?.frame.close();
+    this.picture = null;
   }
 
   private async open(): Promise<void> {
@@ -109,21 +158,64 @@ export class Camera {
     }
   }
 
-  /** Call every frame: sends the next picture as soon as the tracker is free. */
+  /** Call every frame: hands over a finished picture and sends the next one out. */
   tick(): void {
-    const v = this.video;
     const now = performance.now();
-    if (!this.ready || this.state !== 'on' || !v.videoWidth || v.currentTime === this.lastTime) return;
-    if (this.busySince && now - this.busySince < 4000) return;
-    this.busySince = now;
+    for (const [job, w] of this.trackers) {
+      if (!w.busySince || now - w.busySince < DEAD_MS) continue;
+      console.warn('[mirror] tracker stuck, starting another:', job);
+      w.worker.terminate();
+      this.hire(job);
+      if (job === 'mask') {
+        this.picture?.frame.close();
+        this.picture = null;
+      }
+    }
+    if (this.picture?.cut) this.deliver(this.picture, now);
+
+    const v = this.video;
+    if (this.making || this.picture || this.state !== 'on' || !v.videoWidth || v.currentTime === this.lastTime) return;
+    if (!JOBS.every((job) => this.trackers.get(job)?.ready)) return;
     this.lastTime = v.currentTime;
+    this.making = true;
+    void this.send(now).finally(() => {
+      this.making = false;
+    });
+  }
+
+  /** Every picture is cut out; bodies and faces are read as often as their trackers get free. */
+  private async send(t: number): Promise<void> {
+    const v = this.video;
     const side = Math.min(v.videoWidth, v.videoHeight);
     const out = Math.min(side, MAX_SIDE);
-    createImageBitmap(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, { resizeWidth: out, resizeHeight: out }).then(
-      (frame) => this.worker?.postMessage({ frame, t: now }, [frame]),
-      () => {
-        this.busySince = 0;
-      },
-    );
+    const frame = await createImageBitmap(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, { resizeWidth: out, resizeHeight: out });
+    const free = JOBS.filter((job) => !this.trackers.get(job)!.busySince);
+    const small = await Promise.all(free.map((job) => createImageBitmap(frame, { resizeWidth: Math.min(out, SIDE[job]), resizeHeight: Math.min(out, SIDE[job]) })));
+    if (!this.wanted || !free.includes('mask')) {
+      for (const b of [frame, ...small]) b.close();
+      return;
+    }
+    this.picture = { t, frame, cut: null };
+    free.forEach((job, i) => {
+      const w = this.trackers.get(job)!;
+      w.busySince = performance.now();
+      w.worker.postMessage({ frame: small[i], t }, [small[i]]);
+    });
+  }
+
+  private deliver(p: Picture, now: number): void {
+    const { mask, light } = p.cut!;
+    this.picture = null;
+    for (const found of [this.bodies, this.faces]) for (const one of found.list) one.late = Math.max(0, (p.t - found.t) / 1000);
+    if (mask) {
+      for (const b of this.bodies.list) {
+        const at = [11, 12, 23, 24].map((i) => [b.pose[i * 4], b.pose[i * 4 + 1]]);
+        const xs = at.map((q) => q[0]);
+        const ys = at.map((q) => q[1]);
+        b.shirtLight = clothLight(mask, light, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)) ?? b.shirtLight;
+      }
+      for (const f of this.faces.list) f.shirtLight = clothLight(mask, light, f.x - f.size * 1.5, f.y + f.size * 1.9, f.x + f.size * 1.5, f.y + f.size * 5) ?? f.shirtLight;
+    }
+    this.onSeen({ frame: p.frame, mask, maskSize: MASK, bodies: this.bodies.list, faces: this.faces.list, ms: now - p.t });
   }
 }

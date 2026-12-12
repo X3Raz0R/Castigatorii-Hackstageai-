@@ -6,108 +6,384 @@ import {
   Color,
   DataTexture,
   DirectionalLight,
+  HalfFloatType,
   HemisphereLight,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
+  NoBlending,
   PMREMGenerator,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   RGBAFormat,
   SRGBColorSpace,
   Scene,
   ShaderMaterial,
   Texture,
+  UnsignedByteType,
+  Vector3,
   Vector4,
+  WebGLRenderTarget,
 } from 'three';
-import type { Group, WebGLRenderTarget, WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { Group, MeshStandardMaterial, WebGLRenderer } from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { NOISE } from '../worlds/kit.ts';
 import { target } from '../worlds/world.ts';
 import type { Eye, World } from '../worlds/world.ts';
 import { Camera } from './camera.ts';
 import { campaigns, custom, shirtSheet } from './campaigns.ts';
-import type { BackKind, Campaign } from './campaigns.ts';
+import type { BackKind, Campaign, HeadKind, ItemKind } from './campaigns.ts';
 import { Dust } from './dust.ts';
 import { MAX_PEOPLE, People } from './people.ts';
 import type { Person } from './people.ts';
-import { makeHead, makeItem } from './props.ts';
+import { makeHead, makeItem, studio, sunlight } from './props.ts';
 import type { HeadProp } from './props.ts';
 import type { Seen } from './types.ts';
 
 const DISTANCE = 7;
-const SCAN_S = 1.15;
+/** The change from real to new, and the quicker one from one look to the next. */
+const SCAN_S = 1.2;
+const SWITCH_S = 0.85;
+/** First you see yourself as you are. */
+const FIRST_LOOK_S = 0.5;
 const LOOKBOOK_S = 5;
+const WARM = new Color('#ffe9c2');
+const MIST = new Color('#ffeed8');
+
+/** The light of the places people are sent to: on them and on their props. `level`: how bright a person is there. */
+const PLACES: Partial<Record<BackKind, { person: string; level: number; sun: string; power: number; from: [number, number, number]; sky: string; ground: string }>> = {
+  tokyo: { person: '#ffe0c0', level: 0.44, sun: '#ffc07a', power: 2.2, from: [-3, 1.5, 2.5], sky: '#8f86a8', ground: '#7a4a24' },
+  planet: { person: '#ffdfc4', level: 0.56, sun: '#ffd0a0', power: 3, from: [-2.5, 2.5, 3], sky: '#ffb98a', ground: '#a8431c' },
+  dim: { person: '#fff4ea', level: 0.5, sun: '#fff0e2', power: 2.2, from: [-2, 3, 3], sky: '#b7a6c4', ground: '#2a1c26' },
+};
 
 const flat = /* glsl */ `varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
 
-const picture = /* glsl */ `
+/** Pictures worked out once per camera picture; all of them lie like the camera's picture does. */
+const asFrame = /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+/** The tracker's cut-out is small and soft: the picture's own edges tell it where cloth, skin and hair really end. */
+const refine = /* glsl */ `
+  uniform sampler2D frame, mask; varying vec2 vUv;
+  void main() {
+    vec3 here = sqrt(texture2D(frame, vUv).rgb);
+    vec4 sum = texture2D(mask, vUv) * 0.5;
+    float all = 0.5;
+    for (int i = 0; i < 30; i++) {
+      float r = sqrt((float(i) + 0.5) / 30.0), a = float(i) * 2.39996;
+      vec2 at = vUv + vec2(cos(a), sin(a)) * r * 0.021;
+      vec3 d = sqrt(texture2D(frame, at).rgb) - here;
+      float w = exp(-dot(d, d) * 130.0 - r * r * 1.6);
+      sum += texture2D(mask, at) * w;
+      all += w;
+    }
+    gl_FragColor = sum / all;
+  }
+`;
+
+/** The cloth's own colour without its folds, and in alpha how much cloth there is around. */
+const smooth = /* glsl */ `
+  uniform sampler2D frame, mask; varying vec2 vUv;
+  void main() {
+    vec4 sum = vec4(0.0);
+    float all = 0.0;
+    for (int i = 0; i < 40; i++) {
+      float r = sqrt((float(i) + 0.5) / 40.0), a = float(i) * 2.39996;
+      vec2 at = vUv + vec2(cos(a), sin(a)) * r * 0.03;
+      float w = exp(-r * r * 1.5), c = smoothstep(0.5, 0.9, texture2D(mask, at).r);
+      sum += vec4(sqrt(texture2D(frame, at).rgb), 1.0) * c * w;
+      all += w;
+    }
+    gl_FragColor = sum / all;
+  }
+`;
+
+/** The room without the people in it; its smaller copies fill the holes. */
+const empty = /* glsl */ `
+  uniform sampler2D frame, mask; varying vec2 vUv;
+  void main() {
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 at = vUv + (vec2(i & 1, i >> 1) - 0.5) / 256.0;
+      float near = 0.0;
+      for (int k = 0; k < 6; k++) near = max(near, texture2D(mask, at + vec2(cos(float(k) * 1.047), sin(float(k) * 1.047)) * 0.011).a);
+      sum += vec4(texture2D(frame, at).rgb, 1.0) * (1.0 - smoothstep(0.06, 0.3, near));
+    }
+    gl_FragColor = sum * 0.25;
+  }
+`;
+
+/** Sixteen patches of the picture, read back now and then: how bright the room is, what colour, from which side. */
+const meter = /* glsl */ `
+  uniform sampler2D frame; varying vec2 vUv;
+  void main() {
+    vec3 c = vec3(0.0);
+    for (int i = 0; i < 49; i++) c += texture2D(frame, vUv + (vec2(i % 7, i / 7) / 6.0 - 0.5) * 0.24).rgb;
+    gl_FragColor = vec4(sqrt(c / 49.0), 1.0);
+  }
+`;
+
+/** One line of shader for each person: graphics cards do not like numbered lists that travel between the two shaders. */
+const each = (line: (i: number) => string): string => Array.from({ length: MAX_PEOPLE }, (_, i) => line(i)).join('\n  ');
+
+const bodies = /* glsl */ `
   #define PEOPLE ${MAX_PEOPLE}
-  uniform sampler2D frame, mask, shirts, back;
   uniform vec4 bodyA[PEOPLE]; // shoulders' middle, half the shoulder line
-  uniform vec4 bodyB[PEOPLE]; // way down to the hips, light of the cloth, strength
-  uniform float hasFrame, hasMask, hasShirts, cloth, backOn, dim, scan, look;
-  uniform vec3 accent;
+  uniform vec4 bodyB[PEOPLE]; // way down to the hips, light of the cloth, how far the shirt is put on
+`;
+
+/** The colours of each person's shirt and trousers are looked up once per corner, not per dot. */
+const pictureCorners = /* glsl */ `
+  ${bodies}
+  uniform sampler2D cloth;
   varying vec2 vP;
+  ${each((i) => `varying vec4 vShirt${i}, vLegs${i};`)}
+  vec4 at(int i, float x, float y) {
+    vec2 p = bodyA[i].xy + bodyA[i].zw * x + bodyB[i].xy * y;
+    return abs(p.x) < 1.0 && abs(p.y) < 1.0 ? textureLod(cloth, 0.5 - p * 0.5, 0.0) : vec4(0.0);
+  }
+  void main() {
+    vP = position.xy;
+    gl_Position = vec4(position.xy, 0.9999, 1.0);
+    vec4 shirts[PEOPLE], legs[PEOPLE];
+    for (int i = 0; i < PEOPLE; i++) {
+      vec4 a = at(i, -0.4, 0.35) + at(i, 0.4, 0.35) + at(i, 0.0, 0.5) + at(i, -0.35, 0.7) + at(i, 0.35, 0.7);
+      vec4 b = at(i, -0.42, 1.3) + at(i, 0.42, 1.3) + at(i, -0.42, 1.5) + at(i, 0.42, 1.5);
+      shirts[i] = vec4(a.rgb / max(a.a, 0.05), a.a / 5.0);
+      legs[i] = vec4(b.rgb / max(b.a, 0.05), b.a / 4.0);
+    }
+    ${each((i) => `vShirt${i} = shirts[${i}]; vLegs${i} = legs[${i}];`)}
+  }
+`;
+
+const picture = /* glsl */ `
+  ${bodies}
+  #define HANDS ${MAX_PEOPLE * 2}
+  uniform sampler2D frame, fine, cloth, room, shirts, back, old;
+  uniform vec4 heads[PEOPLE]; // middle, size, how much of it is there
+  uniform vec4 grips[HANDS]; // the hand, the product's size, how much of it is there
+  uniform float bursts[HANDS]; // seconds since the product came
+  uniform float hasFrame, hasMask, hasShirts, hasOld, silk, backOn, dim, inside, spots, line, scan, look, now;
+  uniform vec3 accent, key, roomLight;
+  varying vec2 vP;
+  ${each((i) => `varying vec4 vShirt${i}, vLegs${i};`)}
+  const vec3 EYE = vec3(0.3, 0.59, 0.11);
+  ${NOISE}
 
   vec3 film(vec3 c) { c *= 0.8; return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); }
-  vec4 softMask(vec2 uv) {
-    vec2 e = vec2(1.0 / 300.0, 0.0);
-    return texture2D(mask, uv) * 0.36
-      + (texture2D(mask, uv + e.xy) + texture2D(mask, uv - e.xy) + texture2D(mask, uv + e.yx) + texture2D(mask, uv - e.yx)) * 0.16;
+  /** The room behind the people, from its smaller copies where somebody stands in front. */
+  vec3 behind(vec2 uv, float from) {
+    vec4 f = vec4(0.0);
+    for (int i = 0; i < 6; i++) {
+      float lod = from + float(i);
+      vec2 e = vec2(0.6, 0.25) * exp2(lod) / 256.0;
+      vec4 c = textureLod(room, uv + e, lod) + textureLod(room, uv - e, lod) + textureLod(room, uv + vec2(-e.y, e.x), lod) + textureLod(room, uv + vec2(e.y, -e.x), lod);
+      f += (1.0 - f.a) * c * 0.25;
+    }
+    return f.rgb / max(f.a, 1e-3);
   }
 
   void main() {
-    vec2 uv = vec2(0.5 - vP.x * 0.5, 0.5 - vP.y * 0.5);
+    // The line of the change: what lies under it bends like behind a wet glass.
+    float d = vP.y - line - 0.006 * sin(vP.x * 9.0 + now * 7.0) - 0.004 * sin(vP.x * 23.0 - now * 11.0);
+    float busy = scan < 1.0 ? 1.0 : 0.0;
+    vec2 p = vP + vec2(0.35 * sin(vP.x * 31.0 + now * 9.0), 1.0) * busy * 0.016 * sin(d * 70.0) * exp(-abs(d) * 26.0);
+    vec2 uv = 0.5 - p * 0.5;
     vec3 real = texture2D(frame, uv).rgb;
     vec3 col = real;
-    vec4 m = softMask(uv) * hasMask;
-    float person = smoothstep(0.38, 0.62, m.a);
+    vec4 m = texture2D(fine, uv) * hasMask;
+    float person = smoothstep(0.36, 0.64, m.a);
+
+    // Real hair around a new head gives way to the room.
+    float bald = 0.0, shade = 0.0, pad = 0.0, bowl = 0.0;
+    for (int i = 0; i < PEOPLE; i++) {
+      vec4 h = heads[i];
+      if (h.w <= 0.0) continue;
+      vec2 q = (p - h.xy) / h.z;
+      float r = length(q);
+      bald = max(bald, h.w * smoothstep(2.1, 1.5, r) * smoothstep(-0.8, -0.2, q.y) * smoothstep(0.1, 0.35, m.b + 0.5 * smoothstep(0.5, 0.1, m.g + m.r) * step(r, 1.25)));
+      // What sits on the shoulders keeps the light from the neck.
+      vec2 s = (q - vec2(0.06, -1.02)) / vec2(0.85, 0.5);
+      shade = max(shade, h.w * exp(-dot(s, s) * 1.3));
+      float open = r / 0.79;
+      pad = max(pad, h.w * inside * smoothstep(1.06, 1.0, open));
+      bowl = max(bowl, h.w * inside * smoothstep(1.06, 1.0, open) * smoothstep(0.55, 1.05, open + q.y * 0.15));
+    }
+    bald *= hasMask;
+    float kept = person * (1.0 - bald);
+
+    vec3 wall = vec3(0.0);
+    vec3 spill = vec3(0.0);
+    if (bald > 0.0 || backOn > 0.0 || dim > 0.0) wall = behind(uv, dim > 0.0 ? 2.6 : 1.0);
+    // The edge of hair and cloth carries the old room's colour: take it out before a new place comes.
+    vec3 clean = mix(real, max((real - (1.0 - person) * wall) / max(person, 0.3), 0.0), (backOn + dim > 0.0 ? 1.0 : 0.0) * step(0.02, person));
+    float rim = kept * smoothstep(0.02, 0.5, textureLod(room, uv, 3.2).a);
 
     if (backOn > 0.0) {
-      vec3 b = film(texture2D(back, vP * 0.5 + 0.5).rgb);
-      // The room's own light leaves an edge; a little of the new place wraps round it.
-      float rim = person * (1.0 - smoothstep(0.62, 0.97, m.a));
-      col = mix(b, mix(col, b * 1.15, rim * 0.55), person);
-    }
-    if (dim > 0.0) {
-      float g = dot(col, vec3(0.3, 0.59, 0.11));
-      vec2 c = vP - vec2(0.0, 0.25);
-      vec3 night = mix(vec3(0.012, 0.008, 0.012), accent * 0.5, g * g) + accent * 0.16 * exp(-3.0 * dot(c, c));
-      col = mix(col, night, (1.0 - person) * dim);
-    }
+      vec2 at = vP * 0.5 + 0.5;
+      vec3 place = film(texture2D(back, at).rgb);
+      vec3 near = film(textureLod(back, at, 5.0).rgb * 1.3);
+      col = clean * key * (0.82 + 0.5 * near);
+      // The light of the place wraps round the shoulders.
+      col += rim * near * (0.35 + 0.8 * dot(clean, EYE));
+      col = mix(place, col, kept);
+    } else if (dim > 0.0) {
+      float g = dot(wall, EYE);
+      vec2 c = vP - vec2(0.0, 0.12);
+      float halo = exp(-2.6 * dot(c, c)) * (0.85 + 0.15 * sin(now * 0.7));
+      vec3 night = accent * (0.015 + 0.2 * halo * halo + 0.045 * halo);
+      night += mix(wall, accent * g, 0.75) * 0.07 + mix(wall, accent, 0.3) * pow(g, 3.0) * 0.22;
+      night *= 1.0 - 0.55 * smoothstep(0.45, 1.05, length(vP));
+      night += (h21(gl_FragCoord.xy) - 0.5) * 0.006;
+      col = clean * key;
+      col += rim * accent * (0.1 + 1.1 * dot(clean, EYE));
+      col = mix(night, col, kept);
+    } else col = mix(col, wall, bald);
 
-    if (hasShirts > 0.0) {
-      float best = 1e3, light = 0.5, strength = 0.0, column = 0.0;
+    if (hasShirts > 0.0 && m.r > 0.25) {
+      vec4 cl = texture2D(cloth, uv);
+      vec3 mean = cl.rgb / max(cl.a, 0.02);
+      vec3 dot_ = sqrt(real);
+      float best = 1e3, light = 0.5, on = 0.0, column = 0.0;
       vec2 at = vec2(0.0);
+      vec4 shirt = vec4(0.0), legs = vec4(0.0);
+      vec4 shirtOf[PEOPLE], legsOf[PEOPLE];
+      ${each((i) => `shirtOf[${i}] = vShirt${i}; legsOf[${i}] = vLegs${i};`)}
       for (int i = 0; i < PEOPLE; i++) {
         vec4 A = bodyA[i], B = bodyB[i];
         float det = A.z * B.y - A.w * B.x;
         if (B.w <= 0.0 || abs(det) < 1e-5) continue;
-        vec2 d = vP - A.xy;
+        vec2 v = p - A.xy;
         // -1..1 over the shoulders, 0..1 down to the hips
-        vec2 q = vec2(d.x * B.y - d.y * B.x, A.z * d.y - A.w * d.x) / det;
-        float away = length(vec2(q.x / 1.7, q.y - 0.45));
-        if (away < best) { best = away; at = q; light = B.z; strength = B.w; column = float(i); }
+        vec2 q = vec2(v.x * B.y - v.y * B.x, A.z * v.y - A.w * v.x) / det;
+        // Where two people touch, the colour of the cloth says whose it is.
+        float away = length(vec2(q.x / 1.7, q.y - 0.45)) + min(distance(mean, shirtOf[i].rgb), 0.5) * 0.9 * smoothstep(0.1, 0.4, shirtOf[i].a);
+        if (away < best) { best = away; at = q; light = B.z; on = B.w; column = float(i); shirt = shirtOf[i]; legs = legsOf[i]; }
       }
-      // Sleeves belong to the shirt, trousers do not.
-      float there = smoothstep(0.4, 0.62, m.r) * strength * smoothstep(1.75, 1.45, best) * (1.0 - smoothstep(1.02, 1.12, at.y));
-      vec2 s = clamp(vec2(at.x / 2.55 + 0.5, (at.y + 0.22) / 1.36), 0.004, 0.996);
+      // Trousers have a colour of their own, or else begin at the hips.
+      float apart = smoothstep(0.1, 0.2, distance(shirt.rgb, legs.rgb)) * step(0.3, legs.a) * step(0.2, shirt.a);
+      vec3 tone = mix(mean, dot_, 0.4);
+      float leg = smoothstep(-0.03, 0.05, distance(tone, shirt.rgb) - distance(tone, legs.rgb)) * smoothstep(0.62, 0.8, at.y);
+      float below = mix(smoothstep(0.93, 0.97, at.y + 0.05 * at.x * at.x), max(leg, smoothstep(1.2, 1.26, at.y)), apart);
+      float worn = smoothstep(0.44, 0.6, m.r) * smoothstep(2.1, 1.8, best) * (1.0 - below);
+
+      // Folds push the print aside and shade it; the old shirt's own colours stay out of it.
+      vec2 e = vec2(0.011, 0.005);
+      float here = dot(dot_, EYE), flatness = dot(mean, EYE);
+      vec4 side = vec4(dot(sqrt(texture2D(frame, uv + e).rgb), EYE), dot(sqrt(texture2D(frame, uv - e).rgb), EYE), dot(sqrt(texture2D(frame, uv + vec2(e.x, -e.y)).rgb), EYE), dot(sqrt(texture2D(frame, uv + vec2(-e.x, e.y)).rgb), EYE));
+      vec4 tall = vec4(dot(sqrt(texture2D(frame, uv + e.yx).rgb), EYE), dot(sqrt(texture2D(frame, uv - e.yx).rgb), EYE), dot(sqrt(texture2D(frame, uv + vec2(-e.y, e.x)).rgb), EYE), dot(sqrt(texture2D(frame, uv + vec2(e.y, -e.x)).rgb), EYE));
+      vec2 slope = 0.5 * vec2(side.x - side.y + side.z - side.w, tall.x - tall.y + tall.z - tall.w);
+      slope = clamp(slope / (flatness + 0.2), -0.4, 0.4);
+      vec2 s = vec2(at.x * (1.0 + 0.06 * at.x * at.x) / 2.55 + 0.5, (at.y + 0.22) / 1.36) + vec2(-slope.x, slope.y) * 0.014;
+      s = clamp(s, 0.004, 0.996);
       float next = mod(floor(look) + column, 4.0);
       float wipe = fract(look) * 1.35 - 0.1;
       float pick = look > 0.0 && s.y > wipe ? mod(next + 3.0, 4.0) : next;
-      vec3 print = texture2D(shirts, vec2((pick + s.x) * 0.25, 1.0 - s.y)).rgb;
-      float lum = dot(sqrt(max(real, 0.0)), vec3(0.3, 0.59, 0.11));
-      float fold = clamp(1.0 + (lum / max(light, 0.07) - 1.0) * mix(0.55, 1.0, smoothstep(0.08, 0.4, light)), 0.2, 1.9);
-      vec3 worn = print * pow(fold, 1.55 * cloth) + pow(max(fold - 1.15, 0.0), 2.0) * 0.28 * cloth;
-      if (look > 0.0) worn += accent * exp(-pow((s.y - wipe) * 34.0, 2.0));
-      col = mix(col, worn, there);
+      vec2 sheet = vec2((pick + s.x) * 0.25, 1.0 - s.y);
+      vec2 step_ = vec2(0.25 / 2.55 / max(length(bodyA[int(column)].zw), 0.02), 1.0 / 1.36 / max(length(bodyB[int(column)].xy), 0.02)) * 0.0018;
+      vec3 ink = textureGrad(shirts, sheet, vec2(step_.x, 0.0), vec2(0.0, step_.y)).rgb;
+      float fold = clamp(log((here + 0.05) / (flatness + 0.05)), -0.7, 0.5);
+      float form = clamp(pow((flatness + 0.08) / (light + 0.08), 0.7), 0.6, 1.25);
+      vec3 worked = ink * exp(fold * 1.7 * silk) * form * roomLight;
+      worked += max(fold - 0.1, 0.0) * 0.35 * (silk - 0.75) * roomLight;
+      // A thin shadow where the cloth ends.
+      worked *= 0.72 + 0.28 * smoothstep(0.5, 0.95, m.r);
+      if (backOn + dim > 0.0) worked = worked * mix(vec3(1.0), key, 0.75) + rim * accent * 0.12;
+      if (look > 0.0) worked += accent * exp(-pow((s.y - wipe) * 34.0, 2.0));
+      // Someone new is dressed from the collar down.
+      float hem = on * 1.6 - 0.35;
+      worn *= smoothstep(0.0, 0.04, hem - at.y);
+      worked += accent * 1.5 * exp(-abs(hem - at.y) * 26.0) * step(on, 0.999);
+      col = mix(col, worked, worn * kept);
     }
 
-    // The change runs down the mirror as a line of light.
-    float line = 1.06 - scan * 2.14;
-    float done = smoothstep(-0.012, 0.012, vP.y - line);
-    col = mix(real, col, done);
-    if (scan < 1.0) col += (accent * 1.3 + 0.25) * (exp(-abs(vP.y - line) * 46.0) + 0.16 * exp(-max(vP.y - line, 0.0) * 7.0) * done);
+    if (inside > 0.0) {
+      vec3 lining = mix(vec3(0.05, 0.035, 0.03), accent * 0.1, 0.4) * (0.6 + 0.5 * smoothstep(-0.6, 0.7, vP.y));
+      col = mix(col, lining, pad * (1.0 - kept));
+      col *= 1.0 - 0.62 * bowl;
+    }
+    col *= 1.0 - 0.55 * shade * kept;
+
+    if (spots > 0.0) {
+      // A mirror ball throws its tiles round the room.
+      for (int i = 0; i < PEOPLE; i++) {
+        vec4 h = heads[i];
+        if (h.w <= 0.0) continue;
+        vec2 q = vP - h.xy;
+        vec3 way = normalize(vec3(q, 0.5 - 0.2 * person));
+        float lat = asin(way.y) * 7.0;
+        float row = floor(lat);
+        float many = max(4.0, floor(26.0 * cos((row + 0.5) / 7.0)));
+        float lon = (atan(way.x, way.z) / 6.2832 + now * 0.028 + float(i) * 0.31) * many;
+        vec2 f = vec2(fract(lon), fract(lat)) - 0.5;
+        float pickOne = h21(vec2(mod(floor(lon), many), row + 20.0 + float(i) * 9.0));
+        float spot = smoothstep(0.36, 0.14, length(f * vec2(1.0, 0.8))) * step(0.3, pickOne) * (0.5 + 0.5 * sin(now * 2.0 + pickOne * 40.0) * 0.6);
+        vec3 tint = pickOne < 0.5 ? vec3(1.0, 0.35, 0.72) : pickOne < 0.68 ? vec3(0.3, 0.75, 1.0) : pickOne < 0.84 ? vec3(1.0, 0.75, 0.3) : vec3(0.95);
+        float far = h.w * exp(-dot(q, q) * 0.9);
+        col += spot * far * tint * mix(vec3(0.1), col * 2.2 + 0.07, person);
+      }
+    }
+
+    for (int i = 0; i < HANDS; i++) {
+      vec4 g = grips[i];
+      if (g.w <= 0.0) continue;
+      vec2 q = (vP - g.xy) / g.z;
+      col *= 1.0 - 0.4 * g.w * exp(-dot(q - vec2(0.1, -0.1), q - vec2(0.1, -0.1)) * 9.0) * (0.35 + 0.65 * person);
+      // The product arrives with a ring of light and a few rays.
+      float t = bursts[i];
+      if (t > 1.1) continue;
+      q.y -= 0.3;
+      float r = length(q), fade = (1.0 - t / 1.1) * (1.0 - t / 1.1);
+      float wave = exp(-pow((r - 0.25 - 1.5 * (1.0 - exp(-t * 3.2))) * (16.0 - 8.0 * t), 2.0));
+      float ray = pow(vnoise(vec2(atan(q.y, q.x) * 5.0 + float(i), t * 1.5)), 3.0) * exp(-r * 1.8);
+      col += (mix(accent, vec3(1.0), 0.35) * wave * 0.55 + accent * ray * 1.6 + accent * exp(-r * r * 4.0) * 0.2) * fade;
+    }
+
+    // Above the line everything is new, under it the mirror still shows what was.
+    float done = smoothstep(-0.004, 0.004, d);
+    vec3 was = mix(real, texture2D(old, p * 0.5 + 0.5).rgb, hasOld);
+    col = mix(was, col, done);
+    if (busy > 0.0) {
+      float power = mix(1.0, 0.6, hasOld);
+      vec3 hot = mix(accent, vec3(1.0, 0.97, 0.92), 0.75);
+      float core = exp(-abs(d) * 260.0), glow = exp(-abs(d) * 20.0);
+      float trail = exp(-max(d, 0.0) * 5.0) * done;
+      float thread = pow(vnoise(vec2(vP.x * 64.0, now * 2.5 + vP.y * 1.5)), 4.0);
+      float contour = m.a * (1.0 - m.a) * 4.0;
+      vec2 cell = floor(vP * 110.0);
+      float dust = step(0.94, h21(cell + floor(now * 14.0))) * smoothstep(0.5, 0.1, length(fract(vP * 110.0) - 0.5));
+      col += power * (hot * core * 2.4 + mix(accent, hot, 0.25) * glow * 0.5 + accent * trail * (0.12 + thread * 0.8) + hot * trail * (contour * 0.9 + dust * person * 1.2));
+    }
     gl_FragColor = vec4(mix(vec3(0.012, 0.009, 0.011), col, hasFrame), 1.0);
+  }
+`;
+
+/** Fingers that close over the product: the hand's own skin, once more, in front. */
+const fingers = /* glsl */ `
+  #define HANDS ${MAX_PEOPLE * 2}
+  uniform sampler2D frame, fine; uniform vec4 grips[HANDS]; uniform vec3 faces[${MAX_PEOPLE}]; uniform vec3 key;
+  varying vec2 vP;
+  void main() {
+    float over = 0.0, size = 0.3;
+    for (int i = 0; i < HANDS; i++) {
+      vec4 g = grips[i];
+      if (g.w <= 0.0) continue;
+      vec2 q = (vP - g.xy) / g.z;
+      float k = g.w * smoothstep(1.0, 0.82, length((q + vec2(0.0, 0.05)) / vec2(0.3, 0.22)));
+      if (k > over) { over = k; size = g.z; }
+    }
+    // A drink near the mouth: the chin is skin too, but it holds nothing.
+    for (int i = 0; i < ${MAX_PEOPLE}; i++) over *= smoothstep(0.75, 0.95, length(vP - faces[i].xy) / max(faces[i].z, 1e-3));
+    if (over <= 0.0) discard;
+    vec2 uv = 0.5 - vP * 0.5;
+    float skin = smoothstep(0.42, 0.6, texture2D(fine, uv).g) * over;
+    // The fingers' own shadow on what they hold.
+    float shadow = smoothstep(0.3, 0.7, texture2D(fine, uv + vec2(-0.02, 0.03) * size).g) * over * 0.4;
+    vec3 c = texture2D(frame, uv).rgb * key;
+    float a = skin + shadow * (1.0 - skin);
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(c * skin / a, a);
   }
 `;
 
@@ -116,11 +392,35 @@ const half = /* glsl */ `
   uniform sampler2D frame; uniform float split, hasFrame;
   varying vec2 vP;
   void main() {
-    if (vP.x > split + 0.005) discard;
+    float w = fwidth(vP.x), d = vP.x - split;
+    if (d > 0.012) discard;
     vec3 c = texture2D(frame, vec2(0.5 - vP.x * 0.5, 0.5 - vP.y * 0.5)).rgb * hasFrame;
-    gl_FragColor = vec4(mix(c, vec3(0.94, 0.9, 0.88), smoothstep(split - 0.005, split - 0.003, vP.x)), 1.0);
+    float line = smoothstep(0.0019 + w, 0.0019, abs(d));
+    // Right of the line only its thin shadow, left of it the camera's picture as it came.
+    float a = d < 0.0 ? 1.0 : max(line, 0.35 * exp(-d * 420.0));
+    gl_FragColor = vec4(d < 0.0 ? mix(c, vec3(1.0, 0.97, 0.94), line) : vec3(1.0, 0.97, 0.94) * line, a);
   }
 `;
+
+/** Draws one shader into one small picture. */
+class Step {
+  readonly out: WebGLRenderTarget;
+  private readonly quad: FullScreenQuad;
+
+  constructor(size: number, shader: string, frame: { value: Texture | null }, mask: Texture, float = false, smaller = false) {
+    this.out = new WebGLRenderTarget(size, size, { depthBuffer: false, type: float ? HalfFloatType : UnsignedByteType });
+    this.out.texture.generateMipmaps = smaller;
+    if (smaller) this.out.texture.minFilter = LinearMipmapLinearFilter;
+    this.quad = new FullScreenQuad(
+      new ShaderMaterial({ vertexShader: asFrame, fragmentShader: shader, depthTest: false, depthWrite: false, blending: NoBlending, uniforms: { frame, mask: { value: mask } } }),
+    );
+  }
+
+  run(renderer: WebGLRenderer): void {
+    renderer.setRenderTarget(this.out);
+    this.quad.render(renderer);
+  }
+}
 
 /** What a sponsor would get in a report. Only numbers: no picture is ever kept. */
 export interface Counts {
@@ -150,14 +450,34 @@ export class Mirror implements World {
   private readonly mask = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
   private readonly wall: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly half: Mesh<PlaneGeometry, ShaderMaterial>;
+  private readonly fingers: Mesh<PlaneGeometry, ShaderMaterial>;
+  private readonly steps: Step[];
+  private readonly meter: Step;
   private readonly heads = new Map<string, HeadProp>();
   private readonly items = new Map<string, Group>();
-  private readonly held = new Map<string, number>();
+  private readonly held = new Map<string, { up: number; since: number; spray: number }>();
   private readonly dust = new Dust();
+  private readonly sun = new DirectionalLight('#fff1e0', 2.1);
+  private readonly sky = new HemisphereLight('#fff4ea', '#5a3f48', 0.9);
   private readonly backs: Partial<Record<BackKind, World>>;
   private backTarget: WebGLRenderTarget | null = null;
+  /** The last look, kept as a picture while the next one is drawn down over it. */
+  private old: WebGLRenderTarget | null = null;
+  private party: Texture | null = null;
+  private keepOld: 'no' | 'ask' | 'now' = 'no';
+  private fresh = false;
+  private metering = false;
+  private meterAt = 0;
+  /** The room as the camera sees it: brightness 0..1, colour around 1, and where the light stands. */
+  private readonly room = { level: 0.5, tint: new Color(1, 1, 1), x: -0.3, y: 0.6 };
+  private readonly seenRoom = { level: 0.5, tint: new Color(1, 1, 1), x: -0.3, y: 0.6 };
+  private lettersReady = false;
+  private readonly sheetsToDraw = [...campaigns];
+  /** Everything 3D is cut along the line of the change. */
+  private readonly cut = new Plane(new Vector3(0, 1, 0), 9);
   private index = 0;
   private scan = 0;
+  private hold0 = 0;
   private look = 0;
   private t = 0;
   private readonly eye: Eye = { x: 0, y: 0 };
@@ -171,46 +491,77 @@ export class Mirror implements World {
     tex.minFilter = LinearFilter;
     tex.flipY = false;
     this.mask.magFilter = this.mask.minFilter = LinearFilter;
-    const four = (): Vector4[] => Array.from({ length: MAX_PEOPLE }, () => new Vector4());
+    const many = (n: number): Vector4[] => Array.from({ length: n }, () => new Vector4());
     const number = (value: number): { value: number } => ({ value });
     const hasFrame = number(0);
+    const fine = new Step(768, refine, this.frame, this.mask);
+    const cloth = new Step(256, smooth, this.frame, this.mask, true);
+    const room = new Step(256, empty, this.frame, this.mask, true, true);
+    this.steps = [fine, cloth, room];
+    this.meter = new Step(4, meter, this.frame, this.mask);
+    const grips = { value: many(MAX_PEOPLE * 2) };
+    const key = { value: new Color(1, 1, 1) };
     this.wall = new Mesh(
       new PlaneGeometry(2, 2),
       new ShaderMaterial({
-        vertexShader: flat,
+        vertexShader: pictureCorners,
         fragmentShader: picture,
         depthTest: false,
         depthWrite: false,
         uniforms: {
           frame: this.frame,
-          mask: { value: this.mask },
+          fine: { value: fine.out.texture },
+          cloth: { value: cloth.out.texture },
+          room: { value: room.out.texture },
           shirts: { value: null },
           back: { value: null },
-          bodyA: { value: four() },
-          bodyB: { value: four() },
+          old: { value: null },
+          bodyA: { value: many(MAX_PEOPLE) },
+          bodyB: { value: many(MAX_PEOPLE) },
+          heads: { value: many(MAX_PEOPLE) },
+          grips,
+          bursts: { value: Array.from({ length: MAX_PEOPLE * 2 }, () => 9) },
           accent: { value: new Color() },
+          key,
+          roomLight: { value: new Color(1, 1, 1) },
           hasFrame,
           hasMask: number(0),
           hasShirts: number(0),
-          cloth: number(1),
+          hasOld: number(0),
+          silk: number(1),
           backOn: number(0),
           dim: number(0),
+          inside: number(0),
+          spots: number(0),
+          line: number(2),
           scan: number(0),
           look: number(0),
+          now: number(0),
         },
       }),
     );
     this.wall.renderOrder = -10;
-    this.half = new Mesh(
-      new PlaneGeometry(2, 2),
-      new ShaderMaterial({ vertexShader: flat, fragmentShader: half, transparent: true, depthTest: false, depthWrite: false, uniforms: { frame: this.frame, split: number(-2), hasFrame } }),
-    );
-    this.half.renderOrder = 50;
-    for (const m of [this.wall, this.half]) m.frustumCulled = false;
-    const sun = new DirectionalLight('#fff1e0', 2.1);
-    sun.position.set(-2, 3, 4);
-    this.scene.add(this.wall, this.half, this.dust.points, sun, new HemisphereLight('#fff4ea', '#5a3f48', 0.9));
+    const over = (shader: string, uniforms: ShaderMaterial['uniforms'], order: number): Mesh<PlaneGeometry, ShaderMaterial> => {
+      const m = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: flat, fragmentShader: shader, transparent: true, depthTest: false, depthWrite: false, uniforms }));
+      m.renderOrder = order;
+      return m;
+    };
+    this.fingers = over(fingers, { frame: this.frame, fine: { value: fine.out.texture }, grips, key, faces: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector3()) } }, 20);
+    this.half = over(half, { frame: this.frame, split: number(-2), hasFrame }, 50);
+    for (const m of [this.wall, this.half, this.fingers]) m.frustumCulled = false;
+    this.scene.add(this.wall, this.half, this.fingers, this.dust.points, this.sun, this.sky);
+    this.scene.onBeforeRender = (renderer, _scene, _camera, target) => {
+      const gl = renderer as WebGLRenderer;
+      gl.clippingPlanes = [this.cut];
+      this.dust.points.material.uniforms.px.value = ((target as unknown as WebGLRenderTarget | null)?.height ?? gl.domElement.height) / 2;
+    };
+    this.scene.onAfterRender = (renderer) => void ((renderer as WebGLRenderer).clippingPlanes = []);
     this.cam.onSeen = (seen) => this.take(seen);
+    // Names on shirts and products wait for their letters.
+    void Promise.all(['400', '600', '700', '800', '900'].map((w) => document.fonts.load(`${w} 40px 'Unbounded Variable'`, 'Aă'))).finally(() => {
+      this.lettersReady = true;
+      for (const item of this.items.values()) (item.userData.paint as (own: boolean) => void)(false);
+    });
   }
 
   get campaign(): Campaign {
@@ -222,6 +573,11 @@ export class Mirror implements World {
     return this.people.list.length;
   }
 
+  /** Somebody holds a hand up. */
+  get raised(): boolean {
+    return this.people.list.some((p) => p.hands.some((h) => h.up));
+  }
+
   get tally(): Counts {
     let c = this.counts.get(this.campaign.id);
     if (!c) this.counts.set(this.campaign.id, (c = { people: 0, seconds: 0, raised: 0 }));
@@ -229,9 +585,9 @@ export class Mirror implements World {
   }
 
   choose(step: number): void {
+    if (step % campaigns.length === 0) return;
     this.index = (this.index + step + campaigns.length) % campaigns.length;
-    this.scan = 0;
-    this.look = 0;
+    if (this.scan > 0) this.keepOld = 'ask';
   }
 
   pick(id: string): void {
@@ -259,6 +615,7 @@ export class Mirror implements World {
     tex.needsUpdate = true;
     this.bitmap?.close();
     this.bitmap = seen.frame;
+    this.fresh = true;
     if (seen.mask) {
       if (this.mask.image.width !== seen.maskSize) this.mask.dispose();
       this.mask.image = { data: seen.mask, width: seen.maskSize, height: seen.maskSize };
@@ -272,23 +629,39 @@ export class Mirror implements World {
   }
 
   update(dt: number, t: number, eye: Eye): void {
+    this.cam.tick();
+    if (this.keepOld === 'ask') {
+      // One more drawing of the last look, for the picture that the new one will cover.
+      this.keepOld = 'now';
+      return;
+    }
     this.t = t;
     this.eye.x = eye.x;
     this.eye.y = eye.y;
-    this.cam.tick();
     const live = this.lastSeen > 0 && performance.now() - this.lastSeen < 5000;
     const c = this.campaign;
     const u = this.wall.material.uniforms;
-    if (live) this.scan = Math.min(1, this.scan + dt / SCAN_S);
+    if (!live) {
+      this.scan = this.hold0 = u.hasOld.value = 0;
+    } else if (u.hasOld.value || (this.hold0 += dt) > FIRST_LOOK_S) this.scan = Math.min(1, this.scan + dt / (u.hasOld.value ? SWITCH_S : SCAN_S));
+    const eased = this.scan * 0.45 + this.scan * this.scan * (3 - 2 * this.scan) * 0.55;
+    const line = 1.1 - eased * 2.5;
+    // The cut goes through the viewer's eye and the line, so it lies on the line at any depth.
+    this.cut.normal.set(0, 1, line / DISTANCE);
+    this.cut.constant = this.scan >= 1 ? 9 : -line;
     const sheet = shirtSheet(c);
     u.shirts.value = sheet;
     u.hasShirts.value = sheet ? 1 : 0;
     u.hasFrame.value = live ? 1 : 0;
     u.hasMask.value = this.mask.image.width > 1 ? 1 : 0;
-    u.cloth.value = c.cloth;
+    u.silk.value = c.cloth;
     u.backOn.value = this.backs[c.back] ? 1 : 0;
-    u.dim.value = c.back === 'dim' ? 0.94 : 0;
+    u.dim.value = c.back === 'dim' ? 1 : 0;
+    u.inside.value = c.heads === 'helmet' ? 1 : 0;
+    u.spots.value = c.heads === 'disco' ? 1 : 0;
     u.scan.value = this.scan;
+    u.line.value = line;
+    u.now.value = t % 1000;
     this.half.visible = this.split !== null;
     this.half.material.uniforms.split.value = this.split ?? -2;
     const accent = (u.accent.value as Color).set(c.accent);
@@ -299,25 +672,37 @@ export class Mirror implements World {
       const whole = Math.floor(this.look);
       u.look.value = 1 + whole + Math.min(0.999, (this.look - whole) * (LOOKBOOK_S / 0.9));
     } else u.look.value = 0;
+    this.relight(c.back, dt);
 
     const bodyA = u.bodyA.value as Vector4[];
     const bodyB = u.bodyB.value as Vector4[];
-    for (const b of bodyB) b.w = 0;
-    const line = 1.06 - this.scan * 2.14;
+    const heads = u.heads.value as Vector4[];
+    const grips = u.grips.value as Vector4[];
+    for (const list of [bodyB, heads, grips]) for (const v of list) v.w = 0;
+    const faces = this.fingers.material.uniforms.faces.value as Vector3[];
+    for (const f of faces) f.z = 0;
     const used = new Set<object>();
-    for (const p of live ? this.people.list : []) {
+    // Whoever looks larger stands nearer, so two heads side by side never grow into each other.
+    let z = 0;
+    for (const p of live ? [...this.people.list].sort((a, b) => a.head.r - b.head.r) : []) {
+      const here = Math.max(0, 1 - p.missing / 0.45);
       bodyA[p.slot].set(...p.top, ...p.side);
-      bodyB[p.slot].set(...p.down, p.light, Math.min(1, p.age * 4) * (1 - p.missing / 0.45));
-      const head = this.headFor(c, p.slot);
-      if (head && p.head.y > line) {
+      bodyB[p.slot].set(...p.down, p.light, Math.max(0.001, Math.min(1, p.age * 1.5) * Math.min(1, here * 3)));
+      faces[p.slot].set(p.head.x, p.head.y, p.head.r);
+      const head = this.headFor(c.heads, p.slot);
+      if (head) {
         used.add(head.root);
-        const pop = Math.min(1, Math.min(p.age, (p.head.y - line) * 1.2) * 4);
-        // What stands nearer is pushed away from the middle: pull it back.
-        const k = 1 - 0.3 / DISTANCE;
-        head.root.position.set(p.head.x * k, p.head.y * k, 0.3);
+        const pop = Math.min(1, p.age * 3) * Math.min(1, here * 2.5);
+        const size = Math.max(0.001, p.head.r * head.scale * pop * (1 + Math.sin(pop * Math.PI) * 0.18));
+        z = Math.min(3.4, z + size * 1.2);
+        // Moved towards the eye and shrunk as much: it looks the same, only in front.
+        const k = 1 - z / DISTANCE;
+        head.root.position.set(p.head.x * k, p.head.y * k, z);
+        z = Math.min(3.4, z + size * 1.2);
         head.root.rotation.set(p.head.pitch * 0.8, p.head.yaw, p.head.roll, 'YXZ');
-        head.root.scale.setScalar(Math.max(0.001, p.head.r * head.scale * pop * (1 + Math.sin(pop * Math.PI) * 0.18)));
+        head.root.scale.setScalar(size * k);
         head.act(p.head, t);
+        heads[p.slot].set(p.head.x, p.head.y, size, pop);
       }
       if (c.item !== 'none' && this.scan >= 1) for (const i of [0, 1]) this.hold(p, i, c, dt, used);
     }
@@ -326,88 +711,241 @@ export class Mirror implements World {
       item.visible = used.has(item);
       if (!item.visible) this.held.delete(key);
     }
+    this.fingers.visible = grips.some((g) => g.w > 0);
     this.dust.update(dt);
+    if (dt === 0) this.rehearse();
   }
 
-  private headFor(c: Campaign, slot: number): HeadProp | null {
-    if (c.heads === 'none') return null;
-    const key = `${c.heads}${slot}`;
+  /** The stage draws every world once before the show: let it meet all the materials then, not in front of people. */
+  private rehearse(): void {
+    const all = [...(['planet', 'disco', 'helmet', 'tv'] as const).flatMap((k) => [0, 1].map((s) => this.headFor(k, s)!.root)), ...(['can', 'perfume'] as const).map((k) => this.itemFor(k, `${k}00`))];
+    for (const root of all) {
+      root.visible = true;
+      root.position.set(0, 0, 0.3);
+      root.scale.setScalar(0.02);
+    }
+    this.half.visible = this.fingers.visible = true;
+  }
+
+  /** Props and prints take on the light of the room, or of the place people are sent to. */
+  private relight(back: BackKind, dt: number): void {
+    const { room, seenRoom: s } = this;
+    const k = 1 - Math.exp(-dt * 1.5);
+    room.level += (s.level - room.level) * k;
+    room.x += (s.x - room.x) * k;
+    room.y += (s.y - room.y) * k;
+    room.tint.lerp(s.tint, k);
+    const u = this.wall.material.uniforms;
+    const key = u.key.value as Color;
+    const place = PLACES[back];
+    const bright = Math.min(1.15, 0.5 + room.level * 1.05);
+    (u.roomLight.value as Color).setRGB(1, 1, 1).lerp(room.tint, 0.3).multiplyScalar(bright);
+    if (place) {
+      key.set(place.person).multiplyScalar(Math.max(0.62, Math.min(1.35, place.level / Math.max(0.15, room.level))));
+      this.sun.color.set(place.sun);
+      this.sun.intensity = place.power;
+      this.sun.position.set(...place.from);
+      this.sky.color.set(place.sky);
+      this.sky.groundColor.set(place.ground);
+      this.sky.intensity = 0.8;
+      this.scene.environmentIntensity = 0.7;
+    } else {
+      key.setRGB(1, 1, 1);
+      this.sun.color.set('#fff4e8').lerp(room.tint, 0.5);
+      this.sun.intensity = 0.9 + room.level * 2.2;
+      this.sun.position.set(room.x * 4, 1.6 + room.y * 2, 3);
+      this.sky.color.set('#ffffff').lerp(room.tint, 0.6);
+      this.sky.groundColor.set('#6a4a50').lerp(room.tint, 0.2);
+      this.sky.intensity = 0.4 + room.level * 0.9;
+      this.scene.environmentIntensity = 0.35 + room.level * 0.5;
+    }
+    sunlight.copy(this.sun.position).normalize();
+  }
+
+  /** Gives mirror balls their own lamps to reflect. */
+  private dress(root: Group): void {
+    root.traverse((o) => {
+      if (o.userData.party) (o as Mesh<PlaneGeometry, MeshStandardMaterial>).material.envMap = this.party;
+    });
+  }
+
+  private headFor(kind: HeadKind, slot: number): HeadProp | null {
+    if (kind === 'none') return null;
+    const key = `${kind}${slot}`;
     let head = this.heads.get(key);
     if (!head) {
-      head = makeHead(c.heads, slot, this.frame)!;
+      head = makeHead(kind, slot, this.frame)!;
+      this.dress(head.root);
       this.heads.set(key, head);
       this.scene.add(head.root);
     }
     return head;
   }
 
+  private itemFor(kind: ItemKind, key: string): Group {
+    let item = this.items.get(key);
+    if (!item) {
+      item = makeItem(kind)!;
+      this.items.set(key, item);
+      this.scene.add(item);
+    }
+    return item;
+  }
+
   /** Raise a hand and the product is in it. */
   private hold(p: Person, side: number, c: Campaign, dt: number, used: Set<object>): void {
     const h = p.hands[side];
     const key = `${c.item}${p.slot}${side}`;
-    let age = this.held.get(key);
-    if (!h.up && age === undefined) return;
-    let item = this.items.get(key);
-    if (!item) {
-      item = makeItem(c.item)!;
-      this.items.set(key, item);
-      this.scene.add(item);
-    }
-    const size0 = Math.hypot(...p.side) * 2 * 0.82;
+    let held = this.held.get(key);
+    if (!h.up && !held) return;
+    const item = this.itemFor(c.item, key);
+    // Never too small to read from the back of the room.
+    const size0 = Math.max(0.4, Math.min(0.82, Math.hypot(...p.side) * 2 * 0.98));
     const tint = new Color(c.accent);
     const r = (): number => Math.random() - 0.5;
-    if (age === undefined) {
-      age = 0;
+    const lean = Math.max(-0.4, Math.min(0.4, h.lean * 0.55));
+    const away = h.x > p.head.x ? 1 : -1;
+    let x = h.x + Math.sin(lean) * size0 * 0.3;
+    let y = h.y + Math.cos(lean) * size0 * 0.3;
+    // Stays whole inside the ring.
+    const far = Math.hypot(x, y);
+    const most = 1 - size0 * 0.48;
+    if (far > most) [x, y] = [(x * most) / far, (y * most) / far];
+    if (!held) {
+      held = { up: 0, since: 0, spray: 0.35 };
+      this.held.set(key, held);
       this.tally.raised++;
-      (item.userData.paint as ((own: boolean) => void) | undefined)?.(c.id === 'brand');
-      for (let n = 0; n < 34; n++) this.dust.add(h.x, h.y + size0 * 0.2, r() * 2.2, r() * 2.2, 0.5 + Math.random(), tint, 0.5 + Math.random() * 0.5);
+      (item.userData.paint as (own: boolean) => void)(c.id === 'brand');
+      for (let n = 0; n < 46; n++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 0.9 + Math.random() * 2.4;
+        this.dust.add('spark', x + Math.cos(a) * size0 * 0.25, y + Math.sin(a) * size0 * 0.3, Math.cos(a) * v, Math.sin(a) * v, 0.02 + Math.random() * 0.035, n % 3 ? tint : WARM, 0.5 + Math.random() * 0.8);
+      }
     }
-    age = h.up ? Math.min(1, age + dt * 2.6) : age - dt * 5;
-    if (age <= 0) {
+    held.since += dt;
+    held.up = h.up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
+    if (held.up <= 0) {
       this.held.delete(key);
       return;
     }
-    this.held.set(key, age);
     used.add(item);
     // Grows with a little overshoot.
-    const size = size0 * Math.max(0.001, 1 + 2.7 * (age - 1) ** 3 + 1.7 * (age - 1) ** 2);
-    const lean = Math.max(-0.45, Math.min(0.45, h.lean * 0.6));
-    const z = 0.75;
+    const grown = Math.max(0.001, 1 + 3 * (held.up - 1) ** 3 + 2 * (held.up - 1) ** 2);
+    const size = size0 * grown;
+    const z = 4;
     const k = 1 - z / DISTANCE;
-    const x = h.x + Math.sin(lean) * size * 0.2;
-    const y = h.y + size * 0.2;
     item.position.set(x * k, y * k, z);
-    item.rotation.set(0.1, Math.sin(this.t * 1.3 + side) * 0.28 + (1 - age) * 5, -lean);
-    item.scale.setScalar(size);
-    if (!h.up || Math.random() > dt * 38) return;
+    item.rotation.set(0.1, Math.sin(this.t * 1.1 + side) * 0.3 + (1 - held.up) ** 2 * 7, -lean);
+    item.scale.setScalar(size * k);
+    const u = this.wall.material.uniforms;
+    const slot = p.slot * 2 + side;
+    (u.grips.value as Vector4[])[slot].set(h.x, h.y, size0, Math.min(1, held.up * 1.5) * Math.min(1, Math.max(0, 1.6 - Math.hypot(x - h.x, y - h.y) / size0 / 0.5)));
+    (u.bursts.value as number[])[slot] = held.since;
+    if (!h.up || held.up < 1 || dt === 0) return;
     const mouth = (item.userData.mouth as number) * size;
     const mx = x + Math.sin(lean) * mouth;
     const my = y + Math.cos(lean) * mouth;
     if (c.item === 'perfume') {
-      const way = h.x > p.head.x ? -1 : 1;
-      this.dust.add(mx, my, way * (0.35 + Math.random() * 0.5), 0.12 + r() * 0.35, -(9 + Math.random() * 12), tint, 1.6);
-      this.dust.add(mx, my, way * (0.3 + Math.random() * 0.7), 0.1 + r() * 0.5, 0.35 + Math.random() * 0.4, new Color('#ffe9c2'), 1.3);
-    } else {
-      this.dust.add(mx + r() * size * 0.35, my, r() * 0.35, 0.3 + Math.random() * 0.5, 0.5 + Math.random() ** 2 * 1.7, new Color('#ffffff').lerp(tint, Math.random() * 0.7), 1.4);
+      // A puff now and then, as from a real atomiser: fine drops first, then a cloud that hangs.
+      held.spray -= dt;
+      if (held.spray < -0.34) held.spray = 1.7;
+      if (held.spray > 0) return;
+      const way = -away;
+      const fan = (): [number, number] => {
+        const a = r() * 0.75 + 0.22;
+        const v = 1.1 + Math.random() * 1.3;
+        return [way * Math.cos(a) * v * size0 * 1.6, Math.sin(a) * v * size0 * 1.6];
+      };
+      for (let n = 0; n < 2; n++) this.dust.add('mist', mx, my, ...fan(), size0 * (0.28 + Math.random() * 0.34), MIST, 1.1 + Math.random() * 0.9);
+      for (let n = 0; n < 3; n++) this.dust.add('spark', mx, my, ...fan(), 0.007 + Math.random() * 0.009, WARM, 0.5 + Math.random() * 0.7);
+    } else if (Math.random() < dt * 34) {
+      this.dust.add('bubble', mx + r() * size * 0.36, my, r() * 0.35, 0.3 + Math.random() * 0.4, 0.014 + Math.random() ** 2 * 0.045, new Color('#ffffff').lerp(tint, Math.random() * 0.6), 1.5);
+    }
+  }
+
+  /** Asks the graphics card how bright the room is, without waiting for the answer. */
+  private async measure(renderer: WebGLRenderer): Promise<void> {
+    this.metering = true;
+    const px = new Uint8Array(64);
+    try {
+      this.meter.run(renderer);
+      renderer.setRenderTarget(null);
+      await renderer.readRenderTargetPixelsAsync(this.meter.out, 0, 0, 4, 4, px);
+      const mean = [0, 0, 0];
+      let x = 0;
+      let y = 0;
+      let sum = 1e-3;
+      for (let i = 0; i < 16; i++) {
+        const c = [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]].map((v) => v / 255);
+        const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) ** 2;
+        c.forEach((v, n) => (mean[n] += v / 16));
+        sum += l;
+        x += l * (1 - ((i % 4) / 3) * 2);
+        y += l * (1 - (Math.floor(i / 4) / 3) * 2);
+      }
+      const level = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11;
+      const s = this.seenRoom;
+      s.level = level;
+      s.tint.setRGB(...(mean.map((v) => Math.min(1.5, (v / Math.max(0.05, level)) ** 2)) as [number, number, number]));
+      s.x = Math.max(-1, Math.min(1, (x / sum) * 2.5 - 0.12));
+      s.y = Math.max(-0.2, Math.min(1, 0.4 + (y / sum) * 1.5));
+    } catch (err) {
+      console.warn('[mirror] light meter', err);
+      this.meterAt = Infinity;
+    } finally {
+      this.metering = false;
     }
   }
 
   prepare(renderer: WebGLRenderer): void {
     if (!this.scene.environment) {
       const maker = new PMREMGenerator(renderer);
-      this.scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture;
-      this.scene.environmentIntensity = 0.55;
+      this.scene.environment = maker.fromScene(studio(false), 0.015).texture;
+      this.party = maker.fromScene(studio(true), 0.005).texture;
       maker.dispose();
+      for (const h of this.heads.values()) this.dress(h.root);
     }
-    this.dust.points.material.uniforms.px.value = renderer.domElement.height / 150;
+    const u = this.wall.material.uniforms;
+    if (this.keepOld === 'now') {
+      this.keepOld = 'no';
+      this.old ??= target(1024, 4);
+      const split = this.half.visible;
+      this.half.visible = false;
+      renderer.setRenderTarget(this.old);
+      renderer.render(this.scene, this.camera);
+      renderer.setRenderTarget(null);
+      this.half.visible = split;
+      // The shader reads it from the next drawing on, when the new look begins at the top.
+      u.old.value = this.old.texture;
+      u.hasOld.value = this.scan > 0 ? 1 : 0;
+      this.scan = this.look = 0;
+      return;
+    }
+    if (this.fresh) {
+      this.fresh = false;
+      for (const s of this.steps) s.run(renderer);
+      if (!this.metering && this.t > this.meterAt) {
+        this.meterAt = this.t + 0.7;
+        void this.measure(renderer);
+      }
+    } else if (this.lettersReady && this.sheetsToDraw.length) {
+      // One sheet of shirts per drawing, while the camera wakes up.
+      const sheet = shirtSheet(this.sheetsToDraw.pop()!);
+      if (sheet) renderer.initTexture(sheet);
+    }
     const back = this.backs[this.campaign.back];
-    if (!back) return;
-    this.backTarget ??= target(1024, 4);
-    back.update(0.016, this.t, this.eye);
-    back.prepare?.(renderer);
-    renderer.setRenderTarget(this.backTarget);
-    renderer.render(back.scene, back.camera);
+    if (back) {
+      if (!this.backTarget) {
+        this.backTarget = target(1024, 4);
+        this.backTarget.texture.generateMipmaps = true;
+        this.backTarget.texture.minFilter = LinearMipmapLinearFilter;
+      }
+      back.update(0.016, this.t, this.eye);
+      back.prepare?.(renderer);
+      renderer.setRenderTarget(this.backTarget);
+      renderer.render(back.scene, back.camera);
+      u.back.value = this.backTarget.texture;
+    }
     renderer.setRenderTarget(null);
-    this.wall.material.uniforms.back.value = this.backTarget.texture;
   }
 }

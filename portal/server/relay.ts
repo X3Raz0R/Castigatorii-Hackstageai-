@@ -229,6 +229,24 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     if (m && !isId(m[1])) return json(res, 400, { error: 'bad id' });
     const read = req.method === 'GET' || req.method === 'HEAD';
     if (m && (read || req.method === 'PUT')) return serveMedia(req, res, m[1], m[2] as MediaPart);
+    // A pass to the live video model, for the portal page on this laptop only. The key never leaves it.
+    if (path === '/ai-token' && req.method === 'POST') {
+      const key = process.env.DECART_API_KEY?.trim();
+      const host = req.headers.host ?? '';
+      const here =
+        /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? '') &&
+        /^(localhost|127\.0\.0\.1):\d+$/.test(host) &&
+        req.headers.origin === `http://${host}`;
+      if (!here) return json(res, 403, { error: 'only here' });
+      if (!key) return json(res, 404, { error: 'no key' });
+      const pass = await fetch('https://api.decart.ai/v1/client/tokens', {
+        method: 'POST',
+        headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 60, constraints: { realtime: { maxSessionDuration: 300 } } }),
+        signal: AbortSignal.timeout(8000),
+      });
+      return json(res, pass.ok ? 200 : 502, pass.ok ? await pass.json() : { error: `model: HTTP ${pass.status}` });
+    }
     if (!read) return json(res, 405, { error: 'method' });
     if (path === '/health') return json(res, 200, { ok: true });
     // What the portal page prints in its QR. Asked again now and then: the laptop may change Wi-Fi.

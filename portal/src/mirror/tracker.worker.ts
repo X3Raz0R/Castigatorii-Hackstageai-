@@ -1,55 +1,66 @@
 /**
- * Finds people in a camera picture, off the page's thread. It hands the picture
- * back with what it saw, so masks and heads always sit on the very same frame.
+ * Finds people in a camera picture, off the page's thread. Started three times,
+ * once per job: cut-out, bodies, faces. Nearly all the time goes into waiting
+ * for the GPU to hand numbers back, so the three can wait side by side.
  */
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
-import type { Body, Face, Seen } from './types.ts';
+import { LIGHT, MASK } from './types.ts';
+import type { Body, Face, Found, Job } from './types.ts';
 
-const PEOPLE = 4;
-const post = (m: unknown, move: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, move);
+const BODIES = 4;
+const FACES = 6;
+const post = (m: Found, move: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, move);
 
-let pose: PoseLandmarker;
-let face: FaceLandmarker;
-let segment: ImageSegmenter;
-/** The segmenter answers at the size it is asked: at full size, reading the masks back takes 0.4 s. */
-const MASK = 256;
-const input = new OffscreenCanvas(MASK, MASK);
-const inputInk = input.getContext('2d')!;
-const small = new OffscreenCanvas(64, 64);
-const ink = small.getContext('2d', { willReadFrequently: true })!;
+type Look = (frame: ImageBitmap, t: number) => Promise<void>;
+let look: Look;
 
-async function start(base: string): Promise<void> {
+async function start(base: string, job: Job): Promise<void> {
   const files = await FilesetResolver.forVisionTasks(base.replace(/\/$/, ''), true);
-  // The library uses up this global with every model, and a module loads only once: hand it back each time.
+  // The library looks for this global, and a module loads only once: hand it over by hand.
   const engine: unknown = ((await import(/* @vite-ignore */ files.wasmLoaderPath.toString())) as { default: unknown }).default;
-  const again = (): void => void Object.assign(self, { ModuleFactory: engine });
+  Object.assign(self, { ModuleFactory: engine });
   const at = (name: string) => ({ modelAssetPath: base + name, delegate: 'GPU' as const });
-  again();
-  pose = await PoseLandmarker.createFromOptions(files, {
-    baseOptions: at('pose_landmarker_lite.task'),
-    runningMode: 'VIDEO',
-    numPoses: PEOPLE,
-    minPoseDetectionConfidence: 0.5,
-    minTrackingConfidence: 0.5,
-  });
-  again();
-  face = await FaceLandmarker.createFromOptions(files, {
-    baseOptions: at('face_landmarker.task'),
-    runningMode: 'VIDEO',
-    numFaces: PEOPLE,
-    outputFaceBlendshapes: true,
-    outputFacialTransformationMatrixes: true,
-  });
-  again();
-  segment = await ImageSegmenter.createFromOptions(files, {
-    baseOptions: at('selfie_multiclass_256x256.tflite'),
-    runningMode: 'VIDEO',
-    outputConfidenceMasks: true,
-    outputCategoryMask: false,
-  });
+  if (job === 'bodies') {
+    const pose = await PoseLandmarker.createFromOptions(files, {
+      baseOptions: at('pose_landmarker_lite.task'),
+      runningMode: 'VIDEO',
+      numPoses: BODIES,
+      minPoseDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
+    look = async (frame, t) => {
+      const bodies = pose.detectForVideo(frame, t).landmarks.map(
+        (pts): Body => ({ pose: Float32Array.from(pts.flatMap((p) => [p.x, p.y, p.z, p.visibility ?? 1])), shirtLight: 0.5, late: 0 }),
+      );
+      post({ job, t, bodies });
+    };
+  } else if (job === 'faces') {
+    const face = await FaceLandmarker.createFromOptions(files, {
+      baseOptions: at('face_landmarker.task'),
+      runningMode: 'VIDEO',
+      numFaces: FACES,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    });
+    look = async (frame, t) => post({ job, t, faces: facesOf(face, frame, t) });
+  } else {
+    const canvas = new OffscreenCanvas(MASK, MASK);
+    const segment = await ImageSegmenter.createFromOptions(files, {
+      baseOptions: at('selfie_multiclass_256x256.tflite'),
+      runningMode: 'VIDEO',
+      canvas,
+      outputConfidenceMasks: true,
+      outputCategoryMask: false,
+    });
+    const cut = cutter(segment, canvas.getContext('webgl2')!);
+    look = async (frame, t) => {
+      const { mask, light } = await cut(frame, t);
+      post({ job, t, mask, light }, [mask.buffer, light.buffer]);
+    };
+  }
 }
 
-function facesOf(frame: ImageBitmap, t: number): Face[] {
+function facesOf(face: FaceLandmarker, frame: ImageBitmap, t: number): Face[] {
   const r = face.detectForVideo(frame, t);
   return r.faceLandmarks.map((pts, i) => {
     const m = r.facialTransformationMatrixes[i]?.data;
@@ -60,81 +71,130 @@ function facesOf(frame: ImageBitmap, t: number): Face[] {
       x: (top.x + chin.x) / 2,
       y: (top.y + chin.y) / 2,
       size: Math.hypot(top.x - chin.x, top.y - chin.y) / 2,
-      // Column-major rotation.
+      // Column-major rotation, turned in the order yaw, pitch, roll.
       yaw: m ? Math.atan2(m[8], m[10]) : 0,
       pitch: m ? Math.asin(Math.max(-1, Math.min(1, -m[9]))) : 0,
-      roll: Math.atan2(chin.x - top.x, chin.y - top.y),
+      roll: m ? Math.atan2(m[1], m[5]) : Math.atan2(chin.x - top.x, chin.y - top.y),
       mouth: shapes.get('jawOpen') ?? 0,
       blinkL: shapes.get('eyeBlinkLeft') ?? 0,
       blinkR: shapes.get('eyeBlinkRight') ?? 0,
       smile: ((shapes.get('mouthSmileLeft') ?? 0) + (shapes.get('mouthSmileRight') ?? 0)) / 2,
+      shirtLight: 0.5,
+      late: 0,
     };
   });
 }
 
-function look(frame: ImageBitmap, t: number): Omit<Seen, 'frame' | 'ms'> {
-  const bodies: Body[] = pose.detectForVideo(frame, t).landmarks.map((pts) => ({
-    pose: Float32Array.from(pts.flatMap((p) => [p.x, p.y, p.z, p.visibility ?? 1])),
-    shirtLight: 0.5,
-  }));
-  const faces = facesOf(frame, t);
+/**
+ * The segmenter itself takes a few ms; asking it for six masks one by one took 180.
+ * So the masks are packed into one picture on the GPU and fetched in one go,
+ * without making the GPU process (which also draws the page) stand and wait.
+ */
+function cutter(segment: ImageSegmenter, gl: WebGL2RenderingContext): (frame: ImageBitmap, t: number) => Promise<{ mask: Uint8Array; light: Uint8Array }> {
+  const shader = (type: number, text: string): WebGLShader => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`);
+    gl.compileShader(s);
+    return s;
+  };
+  const program = (text: string): WebGLProgram => {
+    const p = gl.createProgram();
+    gl.attachShader(p, shader(gl.VERTEX_SHADER, 'out vec2 uv; void main() { uv = vec2(gl_VertexID == 1 ? 2 : 0, gl_VertexID == 2 ? 2 : 0); gl_Position = vec4(uv * 2.0 - 1.0, 0, 1); }'));
+    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, text));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'shader');
+    return p;
+  };
+  // background, hair, body skin, face skin, clothes, others
+  const pack = program(`in vec2 uv; out vec4 o; uniform sampler2D m0, m1, m2, m3, m4;
+    void main() { o = vec4(texture(m4, uv).r, max(texture(m2, uv).r, texture(m3, uv).r), texture(m1, uv).r, 1.0 - texture(m0, uv).r); }`);
+  const grey = program('in vec2 uv; out vec4 o; uniform sampler2D m0; void main() { o = vec4(dot(texture(m0, uv).rgb, vec3(0.3, 0.59, 0.11))); }');
+  const texture = (): WebGLTexture => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const HIGH = MASK + LIGHT;
+  const BYTES = MASK * HIGH * 4;
+  const picture = texture();
+  const sheet = texture();
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, MASK, HIGH);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const desk = gl.createFramebuffer();
+  const corners = gl.createVertexArray();
+  const post = gl.createBuffer();
 
-  let mask: Uint8Array | null = null;
-  let maskSize = 0;
-  inputInk.drawImage(frame, 0, 0, MASK, MASK);
-  const found = segment.segmentForVideo(input, t);
-  const layers = found.confidenceMasks?.map((m) => m.getAsUint8Array());
-  if (layers && layers.length >= 5) {
-    // background, hair, body skin, face skin, clothes, others
-    const [back, hair, body, skin, clothes] = layers;
-    maskSize = found.confidenceMasks![0].width;
-    mask = new Uint8Array(back.length * 4);
-    for (let i = 0, o = 0; i < back.length; i++, o += 4) {
-      mask[o] = clothes[i];
-      mask[o + 1] = Math.max(body[i], skin[i]);
-      mask[o + 2] = hair[i];
-      mask[o + 3] = 255 - back[i];
-    }
-    ink.drawImage(frame, 0, 0, 64, 64);
-    const px = ink.getImageData(0, 0, 64, 64).data;
-    for (const b of bodies) {
-      const p = (i: number) => [b.pose[i * 4] * 64, b.pose[i * 4 + 1] * 64];
-      const xs = [p(11), p(12), p(23), p(24)].map((v) => v[0]);
-      const ys = [p(11), p(12), p(23), p(24)].map((v) => v[1]);
-      let sum = 0;
-      let n = 0;
-      for (let y = Math.max(0, Math.min(...ys) | 0); y < Math.min(64, Math.max(...ys)); y++) {
-        for (let x = Math.max(0, Math.min(...xs) | 0); x < Math.min(64, Math.max(...xs)); x++) {
-          const at = (((y + 0.5) / 64) * maskSize) | 0;
-          if (clothes[at * maskSize + ((((x + 0.5) / 64) * maskSize) | 0)] < 150) continue;
-          const o = (y * 64 + x) * 4;
-          sum += (px[o] * 0.3 + px[o + 1] * 0.59 + px[o + 2] * 0.11) / 255;
-          n++;
-        }
-      }
-      if (n > 8) b.shirtLight = sum / n;
-    }
-  }
-  found.close();
-  return { mask, maskSize, bodies, faces };
+  const draw = (p: WebGLProgram, from: WebGLTexture[], y: number, size: number): void => {
+    gl.useProgram(p);
+    gl.viewport(0, y, size, size);
+    from.forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.uniform1i(gl.getUniformLocation(p, `m${i}`), i);
+    });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
+  return async (frame, t) => {
+    segment.segmentForVideo(frame, t, (found) => {
+      const masks = found.confidenceMasks!.slice(0, 5).map((m) => m.getAsWebGLTexture());
+      const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) as boolean;
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, desk);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheet, 0);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(corners);
+      draw(pack, masks, 0, MASK);
+      draw(grey, [picture], MASK, LIGHT);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, post);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, BYTES, gl.STREAM_READ);
+      gl.readPixels(0, 0, MASK, HIGH, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindVertexArray(null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE0);
+    });
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    gl.flush();
+    const began = performance.now();
+    while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - began < 2000) await new Promise((r) => setTimeout(r, 1));
+    gl.deleteSync(done);
+    const all = new Uint8Array(BYTES);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, post);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const light = new Uint8Array(LIGHT * LIGHT);
+    for (let y = 0; y < LIGHT; y++) for (let x = 0; x < LIGHT; x++) light[y * LIGHT + x] = all[((MASK + y) * MASK + x) * 4];
+    return { mask: all.slice(0, MASK * MASK * 4), light };
+  };
 }
 
-self.onmessage = async ({ data }: MessageEvent<{ base: string } | { frame: ImageBitmap; t: number }>) => {
+let job: Job;
+self.onmessage = async ({ data }: MessageEvent<{ base: string; job: Job } | { frame: ImageBitmap; t: number }>) => {
   if ('base' in data) {
+    job = data.job;
     try {
-      await start(data.base);
-      post({ ready: true });
+      await start(data.base, job);
+      post({ job, ready: true });
     } catch (err) {
-      post({ error: String(err) });
+      post({ job, error: String(err) });
     }
     return;
   }
-  const began = performance.now();
+  const { frame, t } = data;
   try {
-    const seen = look(data.frame, data.t);
-    post({ frame: data.frame, ...seen, ms: performance.now() - began }, [data.frame, ...(seen.mask ? [seen.mask.buffer] : [])]);
+    await look(frame, t);
   } catch (err) {
-    console.error('[mirror]', err);
-    post({ frame: data.frame, mask: null, maskSize: 0, bodies: [], faces: [], ms: 0 }, [data.frame]);
+    console.error('[mirror]', job, err);
+    if (job === 'mask') post({ job, t, mask: null, light: new Uint8Array(0) });
+    else post(job === 'bodies' ? { job, t, bodies: [] } : { job, t, faces: [] });
   }
+  frame.close();
 };

@@ -10,6 +10,8 @@ import { custom } from './mirror/campaigns.ts';
 import type { CameraState } from './mirror/camera.ts';
 import { keepsake } from './mirror/keepsake.ts';
 import { Mirror } from './mirror/mirror.ts';
+import { Realism } from './mirror/realism.ts';
+import type { RealismState } from './mirror/realism.ts';
 import { Mosaic } from './mosaic/mosaic.ts';
 import { getPhoto, initPhotos } from './photos.ts';
 import type { Photo } from './photos.ts';
@@ -69,6 +71,15 @@ const golf = new Golf({
 
 const glass = new Mirror({ tokyo: places[0].world, planet: places[1].world });
 
+const real = new Realism({
+  video: glass.cam.video,
+  present: () => glass.present,
+  raised: () => glass.raised,
+  track: (dt, t, eye) => glass.update(dt, t, eye),
+});
+/** The mirror on the wall: made here, or by the video model. */
+let realistic = false;
+
 let mode: Mode = 'throw';
 let golfLabel = 'Golf';
 let showing: Photo | null = null;
@@ -81,7 +92,7 @@ let labelText = '';
 let labelTimer: ReturnType<typeof setTimeout> | undefined;
 
 function refreshLabel(): void {
-  const idle = { throw: places[placeIndex].name, moment: 'Create your moment', golf: golfLabel, mirror: glass.campaign.title }[mode];
+  const idle = { throw: places[placeIndex].name, moment: 'Create your moment', golf: golfLabel, mirror: realistic ? real.look.title : glass.campaign.title }[mode];
   const text = showing ? showing.author || 'Cineva' : idle;
   if (text === labelText) return;
   labelText = text;
@@ -122,6 +133,12 @@ const CAMERA_WORDS: Partial<Record<CameraState, string>> = {
   broken: 'Lipsesc modelele: npm run models',
 };
 
+const MODEL_WORDS: Partial<Record<RealismState, string>> = {
+  connecting: 'Pornesc oglinda realistă',
+  nokey: 'Lipsește cheia Decart din .env.local',
+  failed: 'Fără legătură la model. Reîncerc, sau apasă R pentru oglinda de pe laptop',
+};
+
 function refreshMirror(): void {
   const on = mode === 'mirror';
   if (compare === 'two' && mirror) compare = 'split'; // no room beside the phone
@@ -132,14 +149,16 @@ function refreshMirror(): void {
   const { r, left } = stage.twin;
   document.documentElement.style.setProperty('--twin-r', `${r}px`);
   document.documentElement.style.setProperty('--twin-left', `${left}px`);
-  glass.split = null;
+  glass.split = real.split = null;
   dragged = null;
-  $('sells').textContent = on ? glass.campaign.sells : '';
+  const bad = realistic ? MODEL_WORDS[real.state] : '';
+  $('sells').textContent = on ? bad || (realistic ? real.look.sells : glass.campaign.sells) : '';
   $('notice').textContent = (on && CAMERA_WORDS[glass.cam.state]) || '';
   refreshLabel();
 }
 glass.cam.onState = () => refreshMirror();
-Object.assign(window, { nibiMirror: glass }); // for a look from the console
+real.onState = () => refreshMirror();
+Object.assign(window, { nibiMirror: glass, nibiReal: real }); // for a look from the console
 glass.onFrame = (frame) => {
   if (compare !== 'two') return;
   realCanvas.width = realCanvas.height = frame.width;
@@ -233,7 +252,7 @@ function countDown(dt: number): void {
 
 /** In the frame that was just drawn. Nothing leaves this laptop until someone asks for the photo like this. */
 async function takeHome(): Promise<void> {
-  const shot = keepsake(stage.renderer.domElement, stage.opening, glass.campaign);
+  const shot = keepsake(stage.renderer.domElement, stage.opening, realistic ? real.look : glass.campaign);
   stage.impact(0, 0, 1);
   sound.shuffle();
   const id0 = glass.campaign.id;
@@ -258,13 +277,21 @@ function showGift(url: string | null): void {
   if (url ?? qrText) showQr($('qr'), url ?? qrText);
 }
 
+function setRealistic(on: boolean): void {
+  realistic = on;
+  if (on) real.start();
+  else real.stop();
+  if (mode === 'mirror') stage.show(on ? real : glass);
+}
+
 function mirrorKey(key: string): boolean {
   if (mode !== 'mirror') return false;
   if (key === ' ') {
     startCountdown();
     return true;
   }
-  if (key === 'arrowright' || key === 'arrowleft') glass.choose(key === 'arrowright' ? 1 : -1);
+  if (key === 'arrowright' || key === 'arrowleft') (realistic ? real : glass).choose(key === 'arrowright' ? 1 : -1);
+  else if (key === 'r') setRealistic(!realistic);
   else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
   else if (key === 'n') document.body.classList.toggle('numbers');
   else if (key === 'k') void glass.cam.next();
@@ -276,6 +303,7 @@ function mirrorKey(key: string): boolean {
     void glass.cam.start();
   }
   else if (key === 'b') {
+    if (realistic) setRealistic(false);
     glass.pick('brand');
     showBrand(true);
   } else return false;
@@ -287,7 +315,10 @@ function setMode(next: Mode, instant = false): void {
   mode = next;
   // The camera works only while the mirror is up.
   if (next === 'mirror') void glass.cam.start();
-  else glass.cam.stop();
+  else {
+    glass.cam.stop();
+    if (realistic) setRealistic(false);
+  }
   showBrand(false);
   countdown = 0;
   countEl.textContent = '';
@@ -356,7 +387,15 @@ function removeCurrent(): void {
 }
 
 const throws = new Throws(stage, {
-  landed: (shot) => link.send({ t: 'portal.landed', gateId, shotId: shot.id }),
+  landed: (shot) => {
+    link.send({ t: 'portal.landed', gateId, shotId: shot.id });
+    // A photo of a can or a bottle becomes what the realistic mirror puts in a raised hand.
+    if (shot.media === 'photo')
+      void fetch(`${RELAY_URL}/media/${shot.id}/main`)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => b && real.useProduct(b))
+        .catch(() => {});
+  },
   showing: (p) => {
     showing = p;
     if (p) lastShown = { id: p.id, at: Date.now() };
@@ -566,7 +605,7 @@ function draw(): void {
   time += dt;
   throws.update(dt);
   if (mode !== 'golf' && golf.playing) golf.play(dt);
-  if (mode === 'mirror' && compare === 'split') glass.split = dragged ?? Math.sin(time * 0.55) * 0.55;
+  if (mode === 'mirror' && compare === 'split') glass.split = real.split = dragged ?? Math.sin(time * 0.55) * 0.55;
   stage.render(dt);
   countDown(dt);
   live.film(stage.renderer.domElement, stage.opening);

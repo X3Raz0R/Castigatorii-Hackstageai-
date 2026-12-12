@@ -28,6 +28,9 @@ export const SHIRT_H = 640;
 const CHEST_Y = 235;
 const MID = SHIRT_W / 2;
 
+/** Dots per unit of the drawings: a chest close to the camera fills half the portal. */
+const FINE = 1.75;
+
 const FONT = "'Unbounded Variable', sans-serif";
 
 function fill(g: CanvasRenderingContext2D, color: string | CanvasGradient): void {
@@ -288,11 +291,12 @@ export function shirtSheet(c: Campaign, again = false): CanvasTexture | null {
   let t = sheets.get(c.id);
   if (t && !again) return t;
   const canvas = (t?.image as HTMLCanvasElement | undefined) ?? document.createElement('canvas');
-  canvas.width = SHIRT_W * 4;
-  canvas.height = SHIRT_H;
+  canvas.width = SHIRT_W * 4 * FINE;
+  canvas.height = SHIRT_H * FINE;
   const g = canvas.getContext('2d')!;
   for (let i = 0; i < 4; i++) {
     g.save();
+    g.scale(FINE, FINE);
     g.translate(i * SHIRT_W, 0);
     g.beginPath();
     g.rect(0, 0, SHIRT_W, SHIRT_H);

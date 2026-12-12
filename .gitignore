@@ -35,3 +35,6 @@ portal/public/samples/nibiru-*
 # Body tracking models: portal/scripts/models.mjs fetches them
 portal/public/mp/
 portal/public/film/
+
+# Real brands: for the live demo on this laptop, never published
+portal/public/brands/

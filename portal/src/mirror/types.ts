@@ -5,6 +5,8 @@ export interface Body {
   pose: Float32Array;
   /** Mean brightness of the clothes, 0..1, so a black shirt and a white one take a print alike. */
   shirtLight: number;
+  /** Seconds between the picture this was read from and the picture shown. */
+  late: number;
 }
 
 export interface Face {
@@ -21,14 +23,33 @@ export interface Face {
   blinkL: number;
   blinkR: number;
   smile: number;
+  shirtLight: number;
+  late: number;
 }
 
 export interface Seen {
   frame: ImageBitmap;
-  /** RGBA: clothes, skin, hair, person. */
+  /** RGBA: clothes, skin, hair, person. Always cut from this very picture. */
   mask: Uint8Array | null;
   maskSize: number;
+  /** The newest known; the same array comes again when nothing newer was read since the last picture. */
   bodies: Body[];
   faces: Face[];
+  /** How long this picture took from camera to mirror. */
   ms: number;
 }
+
+/** Each job has its own worker, so a slow one never holds up the picture. */
+export type Job = 'mask' | 'bodies' | 'faces';
+
+export type Found =
+  | { job: Job; ready: true }
+  | { job: Job; error: string }
+  /** The mask, then LIGHT x LIGHT grey pixels of the same picture in one channel. */
+  | { job: 'mask'; t: number; mask: Uint8Array | null; light: Uint8Array }
+  | { job: 'bodies'; t: number; bodies: Body[] }
+  | { job: 'faces'; t: number; faces: Face[] };
+
+/** The people cut-out works at this size. */
+export const MASK = 256;
+export const LIGHT = 64;

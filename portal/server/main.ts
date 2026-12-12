@@ -9,6 +9,12 @@ import type { Relay } from './relay.ts';
 process.on('uncaughtException', (err) => console.error('[relay] uncaught', err));
 process.on('unhandledRejection', (err) => console.error('[relay] unhandled', err));
 
+try {
+  process.loadEnvFile(fileURLToPath(new URL('../../.env.local', import.meta.url)));
+} catch {
+  // no keys on this laptop: the realistic mirror stays off
+}
+
 const port = Number(process.env.PORT) || RELAY_PORT;
 const root = fileURLToPath(new URL('..', import.meta.url));
 
