@@ -56,7 +56,7 @@ export function PortalLiveScreen({ gateId }: { gateId: string }) {
       </div>
 
       <div className="th-foot">
-        {gate?.game ? (
+        {gate?.game || now?.mode === 'golf' ? (
           <Button size="lg" variant={here ? 'secondary' : 'primary'} block={!here} disabled={closed} onClick={() => open({ kind: 'golf', gateId })}>
             Joacă golf
           </Button>

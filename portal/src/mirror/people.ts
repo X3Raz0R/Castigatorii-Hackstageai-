@@ -8,6 +8,10 @@ const PROVE_S = 0.06;
 /** A hand must stay up (or down) this long before the product comes (or goes). */
 const RAISE_S = 0.07;
 const DROP_S = 0.22;
+/** Eyes not read for this long begin to fade. */
+const EYES_S = 0.2;
+/** How eagerly the face is followed. On a film of people dancing, 2 left things 13 px behind in a 1000 px mirror, this leaves under 2. */
+const QUICK = 80;
 /** Never guess further ahead than this. */
 const AHEAD_S = 0.12;
 
@@ -21,11 +25,11 @@ export class Calm {
     this.min = min;
     this.beta = beta;
   }
-  to(v: number, dt: number): number {
+  to(v: number, dt: number, beta = this.beta): number {
     if (this.x === null || dt <= 0) return (this.x ??= v);
     const a = (hz: number) => 1 / (1 + 1 / (2 * Math.PI * hz * dt));
-    this.dx += a(1.5) * ((v - this.x) / dt - this.dx);
-    this.x += a(this.min + this.beta * Math.abs(this.dx)) * (v - this.x);
+    this.dx += a(3) * ((v - this.x) / dt - this.dx);
+    this.x += a(this.min + beta * Math.abs(this.dx)) * (v - this.x);
     return this.x;
   }
   /** Where it will be a moment after the last reading. */
@@ -35,11 +39,14 @@ export class Calm {
 }
 
 export interface Hand {
+  /** The middle of the fist: three quarters of the way from the wrist to the knuckles, where the fingers close. */
   x: number;
   y: number;
   /** Lean of the forearm from straight up, radians, positive to the right. */
   lean: number;
   up: boolean;
+  /** From the wrist to the middle between the index and little finger's knuckles: how big a thing looks in it. */
+  size: number;
 }
 
 export interface Head {
@@ -53,6 +60,12 @@ export interface Head {
   blinkL: number;
   blinkR: number;
   smile: number;
+  /** Between the outer corners of the eyes; `eyeR` is half the true way from one to the other, also when the head is turned. */
+  eyeX: number;
+  eyeY: number;
+  eyeR: number;
+  /** 1 while the eyes are really seen, 0 soon after the face is gone: nothing worn on them may stay behind. */
+  eyes: number;
 }
 
 export interface Person {
@@ -83,6 +96,8 @@ interface Known extends Person {
   bodyLate: number;
   headLate: number;
   faceGone: number;
+  /** How many readings found them: one alone may be a mistake. */
+  reads: number;
   build: Build;
   /** From the head as the body tells it to the head as the face tells it, in head sizes. */
   off: [number, number, number];
@@ -93,6 +108,8 @@ interface Known extends Person {
 const AVERAGE: Build = { top: [0, -1.75], side: [1.4, 0], down: [0, -3.9] };
 /** The whole head, hair included, against the face from hairline to chin. */
 const HEAD = 1.32;
+/** Wrist to knuckles against that head, for most people. */
+const HAND = 0.65;
 
 const X = (b: Body, i: number) => 1 - 2 * b.pose[i * 4];
 const Y = (b: Body, i: number) => 1 - 2 * b.pose[i * 4 + 1];
@@ -142,6 +159,58 @@ export function pair(rows: number, cols: number, cost: (row: number, col: number
   return best(0, 0).pick;
 }
 
+type Point = [number, number];
+/** The corners of a torso, in order round it: shoulder, shoulder, hip, hip. */
+const torso = (b: Body): Point[] => [11, 12, 24, 23].map((i) => [X(b, i), Y(b, i)]);
+/** The same with the neck and the upper arms: everything one person covers below the head. */
+function trunk(b: Body): Point[] {
+  const [p, q, r, s] = torso(b);
+  const [wx, wy] = [(p[0] - q[0]) * 0.25, (p[1] - q[1]) * 0.25];
+  const up = Math.hypot(wx, wy) * 1.6;
+  const [hx, hy] = [(r[0] + s[0]) / 2, (r[1] + s[1]) / 2];
+  return [[p[0] + wx, p[1] + wy + up], [q[0] - wx, q[1] - wy + up], [hx - wx * 3, hy - wy * 3], [hx + wx * 3, hy + wy * 3]];
+}
+const twice = (q: Point[]): number => q.reduce((s, [x, y], i) => s + x * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * y, 0);
+const area = (q: Point[]): number => Math.abs(twice(q)) / 2;
+
+/** How much of one body's torso lies on the other body, 0..1. */
+function covered(b: Body, of: Body): number {
+  const whole = torso(b);
+  const q = trunk(of);
+  const turn = Math.sign(twice(q));
+  // Cut the one along each edge of the other.
+  let cut = whole;
+  q.forEach(([x0, y0], i) => {
+    const [x1, y1] = q[(i + 1) % 4];
+    const side = ([x, y]: Point): number => ((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) * turn;
+    cut = cut.flatMap((c, n) => {
+      const d = cut[(n + 1) % cut.length];
+      const [sc, sd] = [side(c), side(d)];
+      const out: Point[] = sc >= 0 ? [c] : [];
+      if (sc >= 0 !== sd >= 0) out.push([c[0] + ((d[0] - c[0]) * sc) / (sc - sd), c[1] + ((d[1] - c[1]) * sc) / (sc - sd)]);
+      return out;
+    });
+  });
+  return area(cut) / Math.max(1e-4, area(whole));
+}
+
+/**
+ * The pose model sometimes finds a second, smaller body inside a big one that leaves the picture.
+ * A real neighbour shows a head clear of the other's head and above the other's shoulders.
+ */
+function ghost(b: Body, of: Body, head: Spot, ofHead: Spot): boolean {
+  const on = covered(b, of);
+  // An arm is sometimes taken for somebody: whoever looks over a shoulder has the whole head above it.
+  if (head.y < (Y(of, 11) + Y(of, 12)) / 2 + head.r) return on > 0.35;
+  return on > 0.6 && Math.hypot(head.x - ofHead.x, head.y - ofHead.y) < (head.r + ofHead.r) * 0.75;
+}
+
+interface Spot {
+  x: number;
+  y: number;
+  r: number;
+}
+
 interface Sight {
   body: Body | null;
   face: Face | null;
@@ -152,16 +221,28 @@ interface Sight {
 
 /** Who is in the picture: every face on its own body, nobody twice, and a face alone is a person too. */
 export function sights(bodies: Body[], faces: Face[]): Sight[] {
-  const good = bodies.filter((b) => SEEN(b, 11) > 0.4 && SEEN(b, 12) > 0.4 && Math.hypot(X(b, 11) - X(b, 12), Y(b, 11) - Y(b, 12)) > 0.03);
-  const trust = (b: Body) => [0, 7, 8, 11, 12, 13, 14, 23, 24].reduce((s, i) => s + SEEN(b, i), 0);
+  const standing = (b: Body) => (Y(b, 23) + Y(b, 24) - Y(b, 11) - Y(b, 12)) / 2 < Math.hypot(X(b, 11) - X(b, 12), Y(b, 11) - Y(b, 12)) * 0.5;
+  let good = bodies.filter((b) => SEEN(b, 11) > 0.4 && SEEN(b, 12) > 0.4 && Math.hypot(X(b, 11) - X(b, 12), Y(b, 11) - Y(b, 12)) > 0.03 && standing(b));
+  // Whoever stands close has hips below the picture: that must not count against them, and a body inside a body is the smaller one.
+  const trust = (b: Body) => [0, 7, 8, 11, 12, 13, 14].reduce((s, i) => s + SEEN(b, i), 0) + Math.sqrt(area(torso(b))) * 4;
   good.sort((a, b) => trust(b) - trust(a));
-  const heads = good.map(headOf);
-  const on = pair(good.length, faces.length, (i, j) => {
-    const size = faces[j].size * 2;
-    const d = Math.hypot(faceX(faces[j]) - (X(good[i], 0) + heads[i].x) / 2, faceY(faces[j]) - (Y(good[i], 0) + heads[i].y) / 2) / size;
-    const ratio = Math.abs(Math.log(faceR(faces[j]) / heads[i].r));
+  const fit = (b: Body, f: Face): number | null => {
+    const h = headOf(b);
+    const d = Math.hypot(faceX(f) - (X(b, 0) + h.x) / 2, faceY(f) - (Y(b, 0) + h.y) / 2) / (f.size * 2);
+    const ratio = Math.abs(Math.log(faceR(f) / h.r));
     return d < 1.5 && ratio < 1.4 ? d + ratio * 0.3 : null;
+  };
+  const own = pair(good.length, faces.length, (i, j) => fit(good[i], faces[j]));
+  const real: number[] = [];
+  good.forEach((b, i) => {
+    const of = real.find((k) => ghost(b, good[k], headOf(b), headOf(good[k])));
+    // A face that would fit the other body just as well proves nothing, unless that one has its own.
+    const proven = of !== undefined && own[i] >= 0 && (own[of] >= 0 || fit(good[of], faces[own[i]]) === null);
+    if (of === undefined || proven) real.push(i);
   });
+  good = real.map((i) => good[i]);
+  const heads = good.map(headOf);
+  const on = pair(good.length, faces.length, (i, j) => fit(good[i], faces[j]));
   const out: Sight[] = [];
   const taken = new Set(on);
   const add = (body: Body | null, face: Face | null, x: number, y: number, r: number): void => {
@@ -196,9 +277,9 @@ export class People {
       if (p.missing > 0) p.missing += dt;
     }
     if (newBodies || newFaces) this.meet(sights(bodies, faces), newBodies, newFaces, dt);
-    this.known = this.known.filter((p) => p.missing < FORGET_S && !(p.missing > 0 && p.age < PROVE_S * 2));
+    this.known = this.known.filter((p) => p.missing < FORGET_S && !(p.missing > 0 && (p.reads < 2 || p.age < PROVE_S * 2)));
     for (const p of this.known) this.place(p);
-    this.list = this.known.filter((p) => p.age >= PROVE_S);
+    this.list = this.known.filter((p) => p.age >= PROVE_S && p.reads > 1);
     return this.list;
   }
 
@@ -229,13 +310,14 @@ export class People {
         this.known.push(p);
       }
       p.missing = 0;
+      if ((s.body && newBodies) || (s.face && newFaces)) p.reads++;
       this.readHead(p, s, newBodies, newFaces);
       this.readBody(p, s, newBodies);
     });
   }
 
   private born(slot: number, s: Sight): Known {
-    const down = { x: s.x, y: s.y - s.r * 3, lean: 0, up: false };
+    const down = { x: s.x, y: s.y - s.r * 3, lean: 0, up: false, size: s.r * HAND };
     return {
       id: this.nextId++,
       slot,
@@ -245,12 +327,13 @@ export class People {
       side: [0, 0],
       down: [0, 0],
       light: 0.5,
-      head: { x: s.x, y: s.y, r: s.r, yaw: 0, pitch: 0, roll: 0, mouth: 0, blinkL: 0, blinkR: 0, smile: 0.3 },
+      head: { x: s.x, y: s.y, r: s.r, yaw: 0, pitch: 0, roll: 0, mouth: 0, blinkL: 0, blinkR: 0, smile: 0.3, eyeX: s.x, eyeY: s.y, eyeR: s.r * 0.5, eyes: 0 },
       hands: [down, { ...down }],
       calm: new Map(),
       bodyLate: 0,
       headLate: 0,
       faceGone: 9,
+      reads: 0,
       build: { ...AVERAGE },
       off: [0, 0, 1],
       turning: [0, 0],
@@ -274,9 +357,10 @@ export class People {
       p.off[2] += (s.r / h.r - p.off[2]) * k;
     }
     let to: { x: number; y: number; r: number; yaw: number; pitch: number; roll: number; late: number };
+    const gone = p.faceGone;
     if (f) {
-      p.faceGone = 0;
       if (!newFaces) return;
+      p.faceGone = f.late;
       to = { x: s.x, y: s.y, r: s.r, yaw: -f.yaw, pitch: f.pitch, roll: -f.roll, late: f.late };
     } else {
       // A face missed once or twice is not a head that turned away.
@@ -298,12 +382,21 @@ export class People {
     }
     const dt = Math.max(0.008, p.headLate - to.late);
     p.headLate = to.late;
-    this.calm(p, 'headx', 2.2, 2).to(to.x, dt);
-    this.calm(p, 'heady', 2.2, 2).to(to.y, dt);
+    // The face is read finely enough to follow at once; the body model's idea of a head trembles.
+    this.calm(p, 'headx', 1.5).to(to.x, dt, f ? QUICK : 3);
+    this.calm(p, 'heady', 1.5).to(to.y, dt, f ? QUICK : 3);
     this.calm(p, 'headr', 1, 0.6).to(to.r, dt);
-    this.calm(p, 'yaw', 1.6, 0.6).to(to.yaw, dt);
-    this.calm(p, 'pitch', 1.6, 0.6).to(to.pitch, dt);
-    this.calm(p, 'roll', 1.6, 0.6).to(to.roll, dt);
+    this.calm(p, 'yaw', 1.6).to(to.yaw, dt, f ? 6 : 0.6);
+    this.calm(p, 'pitch', 1.6).to(to.pitch, dt, f ? 6 : 0.6);
+    this.calm(p, 'roll', 1.6).to(to.roll, dt, f ? 10 : 0.6);
+    if (f) {
+      // Seen again after a while: start afresh instead of sliding over from where they were.
+      if (gone > EYES_S) for (const n of ['eyeX', 'eyeY', 'eyeR']) p.calm.delete(n);
+      this.calm(p, 'eyeX', 1, QUICK).to(1 - 2 * f.eyeX, dt);
+      this.calm(p, 'eyeY', 1, QUICK).to(1 - 2 * f.eyeY, dt);
+      // Turned away the eyes come closer together in the picture, the glasses do not shrink.
+      this.calm(p, 'eyeR', 1, 3).to((f.eyeSpan * 2) / Math.max(0.5, Math.cos(f.yaw)), dt);
+    }
     this.calm(p, 'mouth', 5, 1).to(f ? f.mouth : 0, dt);
     this.calm(p, 'smile', 2, 1).to(f ? f.smile : 0.3, dt);
     // In a mirror your left eye is on the left.
@@ -313,7 +406,7 @@ export class People {
 
   private readBody(p: Known, s: Sight, newBodies: boolean): void {
     const b = s.body;
-    const feed = (name: string, v: number, dt: number, min?: number, beta?: number): number => this.calm(p, name, min, beta).to(v, dt);
+    const feed = (name: string, v: number, dt: number, min?: number, beta = 6): number => this.calm(p, name, min, beta).to(v, dt);
     if (!b) {
       // Only a face: the shoulders hang where this person had them last, or where most people have them.
       if (!s.face || (!newBodies && p.calm.has('lx'))) return;
@@ -366,8 +459,11 @@ export class People {
       const [sh, el, wr] = [11 + i, 13 + i, 15 + i];
       const hand = (of: typeof X) => (of(b, wr) + of(b, wr + 2) * 1.5 + of(b, wr + 4) * 1.5) / 4;
       const [x, y] = [hand(X), hand(Y)];
-      feed(`hand${i}x`, x, dt, 2.4, 2.4);
-      feed(`hand${i}y`, y, dt, 2.4, 2.4);
+      feed(`hand${i}x`, x, dt, 2.4, 12);
+      feed(`hand${i}y`, y, dt, 2.4, 12);
+      // A hand pointing at the camera looks short, but what it holds does not shrink with it.
+      const long = Math.hypot((X(b, wr + 2) + X(b, wr + 4)) / 2 - X(b, wr), (Y(b, wr + 2) + Y(b, wr + 4)) / 2 - Y(b, wr));
+      feed(`size${i}`, clamp(long, s.r * HAND * 0.75, s.r * HAND * 1.5), dt, 0.5, 0.3);
       const was = p.hands[i].up;
       feed(`lean${i}`, Math.atan2(X(b, wr) - X(b, el), Math.max(0.02, Y(b, wr) - Y(b, el))), dt, 1.4, 0.4);
       const steep = (y - Y(b, el)) / Math.max(1e-3, Math.hypot(x - X(b, el), y - Y(b, el)));
@@ -403,6 +499,10 @@ export class People {
         blinkL: eyes('blinkL'),
         blinkR: eyes('blinkR'),
         smile: eyes('smile'),
+        eyeX: at('eyeX', hl),
+        eyeY: at('eyeY', hl),
+        eyeR: at('eyeR', 0),
+        eyes: p.calm.has('eyeX') ? clamp(1 - (p.faceGone - EYES_S) / 0.15, 0, 1) : 0,
       };
     }
     const [lx, ly, rx, ry] = ['lx', 'ly', 'rx', 'ry'].map((n) => at(n, bl));
@@ -411,7 +511,7 @@ export class People {
     p.down = [at('hx', bl) - p.top[0], at('hy', bl) - p.top[1]];
     p.light = at('light', 0);
     if (p.calm.has('hand0x')) {
-      p.hands = [0, 1].map((i): Hand => ({ x: at(`hand${i}x`, bl), y: at(`hand${i}y`, bl), lean: at(`lean${i}`, 0), up: p.hands[i].up })) as [Hand, Hand];
+      p.hands = [0, 1].map((i): Hand => ({ x: at(`hand${i}x`, bl), y: at(`hand${i}y`, bl), lean: at(`lean${i}`, 0), up: p.hands[i].up, size: at(`size${i}`, 0) })) as [Hand, Hand];
     }
   }
 }

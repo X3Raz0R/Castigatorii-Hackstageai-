@@ -7,7 +7,7 @@
  * The phone remembers the few it knows and uses whichever answers, again after
  * every disconnect, so nobody has to think about it.
  */
-import { RELAY_PORT, mediaPath } from '@shared/v2';
+import { PORTALS, RELAY_PORT, mediaPath } from '@shared/v2';
 import type { ClientMsg, MediaPart, ServerMsg } from '@shared/v2';
 import { create } from 'zustand';
 import { isNative } from '@/lib/platform';
@@ -52,6 +52,13 @@ export function normaliseRelayUrl(input: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Each portal's code carries its own port, yet all of them are one relay: going from one to the next must not reconnect. */
+function mainPort(url: string): string {
+  const u = new URL(url);
+  if (PORTALS.some((p) => String(p.port) === u.port)) u.port = String(RELAY_PORT);
+  return u.origin;
 }
 
 // ── known addresses ──
@@ -105,7 +112,8 @@ export const useRelay = create<RelayState>()((_set, get) => ({
   status: 'off',
   portals: [],
   lan: [],
-  setUrl: (url) => {
+  setUrl: (scanned) => {
+    const url = mainPort(scanned);
     const s = get();
     // Already talking to that laptop, maybe over the cable: keep what works.
     if (s.status === 'online' && (url === s.url || s.lan.includes(url))) return;

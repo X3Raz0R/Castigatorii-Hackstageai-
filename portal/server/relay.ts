@@ -5,8 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
@@ -20,6 +21,10 @@ import { isId, parseClientMsg } from './validate.ts';
 
 export interface RelayOptions {
   port: number;
+  /** The portal that lives at `port`. */
+  gateId?: string;
+  /** More portals of this same relay, each at its own address. */
+  also?: readonly { gateId: string; port: number }[];
   dataDir: string;
   /** Built portal page. */
   pageDir?: string;
@@ -30,6 +35,8 @@ export interface RelayOptions {
 
 export interface Relay {
   port: number;
+  /** Gate id → the port it answers at. A portal whose port was taken is missing. */
+  gates: Map<string, number>;
   close(): Promise<void>;
 }
 
@@ -65,6 +72,7 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
+  '.mp4': 'video/mp4',
   '.apk': 'application/vnd.android.package-archive',
 };
 
@@ -134,14 +142,17 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
   const store = new Store(opts.dataDir);
   const media = new MediaStore(opts.dataDir);
   const conns = new Set<Conn>();
-  const armedAt = new Map<string, { gateId: string; at: number }>();
+  /** Everything below that is about a photo at a portal: the same photo may fly to two of them. */
+  const at = (gateId: string, shotId: string): string => `${gateId}|${shotId}`;
+  const armedAt = new Map<string, { gateId: string; shotId: string; at: number }>();
   let pending: PendingThrow[] = [];
   const nowAt = new Map<string, PortalNow>();
-  /** Shot id → speed of its last throw. Repeats of one gesture carry the same number. */
+  /** Photo at a portal → speed of its last throw. Repeats of one gesture carry the same number. */
   const lastSpeed = new Map<string, number>();
   /** Taken off with X: that same gesture must not bring it back. */
   const removed = new Map<string, number>();
   let port = opts.port;
+  const gateAt = new Map<number, string>();
 
   // ── HTTP ──
 
@@ -275,8 +286,9 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     if (path === '/health') return json(res, 200, { ok: true });
     // What the portal page prints in its QR. Asked again now and then: the laptop may change Wi-Fi.
     if (path === '/info') {
-      const urls = lanAddresses().map((a) => `http://${a}:${port}`);
-      return json(res, 200, { gateId: process.env.PORTAL_GATE || DEMO_GATE_ID, urls });
+      const here = req.socket.localPort ?? port;
+      const urls = lanAddresses().map((a) => `http://${a}:${here}`);
+      return json(res, 200, { gateId: gateAt.get(here) ?? DEMO_GATE_ID, urls });
     }
     const code = /^\/([pj])\/([^/]{1,64})\/?$/.exec(path);
     if (code) return serveLanding(req, res, code[1] as 'p' | 'j', code[2]);
@@ -302,7 +314,7 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     json(res, 404, { error: 'not found' });
   }
 
-  const server = createServer((req, res) => {
+  const newServer = (): Server => createServer((req, res) => {
     handle(req, res).catch((err: unknown) => {
       const bad = err instanceof URIError;
       if (!bad && !req.destroyed) console.error('[relay]', req.method, req.url, err);
@@ -310,8 +322,6 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       else json(res, bad ? 400 : 500, { error: 'failed' });
     });
   });
-  server.on('clientError', (_err, socket) => socket.destroy());
-
   // ── sending ──
 
   function send(conn: Conn, msg: ServerMsg): void {
@@ -450,8 +460,8 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     announcePortals();
     // Whatever it missed while it was away.
     const now = Date.now();
-    for (const [shotId, a] of armedAt) {
-      const shot = store.armed.get(shotId);
+    for (const a of armedAt.values()) {
+      const shot = store.armed.get(a.shotId);
       if (shot && a.gateId === gateId && now - a.at < ARM_FRESH_MS) send(conn, { t: 'portal.arm', gateId, shot });
     }
     pending = pending.filter((p) => now - p.at < REDELIVER_MS);
@@ -470,10 +480,10 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       const author = store.findShot(msg.shotId)?.authorId;
       toGuests(author ? [...told, author] : told, { t: 'portal.landed', gateId, shotId: msg.shotId });
     } else if (msg.t === 'portal.remove') {
-      pending = pending.filter((p) => p.shotId !== msg.shotId);
+      pending = pending.filter((p) => p.gateId !== gateId || p.shotId !== msg.shotId);
       store.takeOffWall(gateId, msg.shotId);
-      const speed = lastSpeed.get(msg.shotId);
-      if (speed !== undefined) removed.set(msg.shotId, speed);
+      const speed = lastSpeed.get(at(gateId, msg.shotId));
+      if (speed !== undefined) removed.set(at(gateId, msg.shotId), speed);
       toPortals(gateId, { t: 'portal.remove', gateId, shotId: msg.shotId });
     } else if (msg.t === 'portal.now') {
       nowAt.set(gateId, msg.now);
@@ -535,19 +545,20 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       case 'portal.arm':
         store.armed.delete(msg.shot.id);
         store.armed.set(msg.shot.id, msg.shot);
-        armedAt.set(msg.shot.id, { gateId: msg.gateId, at: Date.now() });
+        armedAt.set(at(msg.gateId, msg.shot.id), { gateId: msg.gateId, shotId: msg.shot.id, at: Date.now() });
         store.save();
         toPortals(msg.gateId, { t: 'portal.arm', gateId: msg.gateId, shot: msg.shot });
         break;
       case 'portal.throw': {
         const shot = store.findShot(msg.shotId);
         if (!shot) break;
-        lastSpeed.set(shot.id, msg.speed);
-        if (removed.get(shot.id) === msg.speed) {
+        const here = at(msg.gateId, shot.id);
+        lastSpeed.set(here, msg.speed);
+        if (removed.get(here) === msg.speed) {
           send(conn, { t: 'portal.landed', gateId: msg.gateId, shotId: shot.id }); // it did land, before X
           break;
         }
-        removed.delete(shot.id);
+        removed.delete(here);
         // Phones repeat a throw until it is confirmed; one entry per shot is enough.
         pending = pending.filter((p) => !(p.gateId === msg.gateId && p.shotId === msg.shotId && p.by === me));
         pending.push({ gateId: msg.gateId, shotId: msg.shotId, speed: msg.speed, at: Date.now(), by: me });
@@ -566,6 +577,8 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       case 'golf': {
         const guest = store.guests.get(me);
         if (!guest) break;
+        // Nobody plays at two portals: the first one must not wait for them.
+        if (conn.golfGate && conn.golfGate !== msg.gateId) toPortals(conn.golfGate, { t: 'golf', gateId: conn.golfGate, guest, ev: { e: 'leave' } });
         conn.golfGate = msg.ev.e === 'leave' ? null : msg.gateId;
         toPortals(msg.gateId, { t: 'golf', gateId: msg.gateId, guest, ev: msg.ev });
         break;
@@ -609,7 +622,7 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
   }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
-  server.on('upgrade', (req, socket, head) => {
+  const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     socket.on('error', () => socket.destroy());
     if ((req.url ?? '').split('?')[0] !== '/ws') {
       socket.destroy();
@@ -637,7 +650,7 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       ws.on('error', () => ws.terminate());
       ws.on('close', () => onGone(conn));
     });
-  });
+  };
 
   const beat = setInterval(() => {
     for (const c of conns) {
@@ -650,20 +663,42 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     }
   }, 5000);
 
-  await new Promise<void>((done, fail) => {
-    server.once('error', fail);
-    server.listen(opts.port, '0.0.0.0', done);
-  });
-  port = (server.address() as AddressInfo).port;
+  const servers: Server[] = [];
+  async function listen(wanted: number, gateId: string): Promise<number> {
+    const server = newServer();
+    server.on('clientError', (_err, socket) => socket.destroy());
+    server.on('upgrade', onUpgrade);
+    await new Promise<void>((done, fail) => {
+      server.once('error', fail);
+      server.listen(wanted, '0.0.0.0', done);
+    });
+    servers.push(server);
+    const got = (server.address() as AddressInfo).port;
+    gateAt.set(got, gateId);
+    return got;
+  }
+
+  try {
+    port = await listen(opts.port, opts.gateId ?? DEMO_GATE_ID);
+  } catch (err) {
+    clearInterval(beat);
+    throw err;
+  }
+  for (const p of opts.also ?? []) {
+    await listen(p.port, p.gateId).catch((err: NodeJS.ErrnoException) =>
+      console.warn(`[relay] ${p.gateId}: port ${p.port} is not free (${err.code}). It can be opened at http://localhost:${port}/?gate=${p.gateId}`),
+    );
+  }
 
   return {
     port,
+    gates: new Map([...gateAt].map(([p, gateId]) => [gateId, p])),
     close: async () => {
       clearInterval(beat);
       store.flush();
       for (const c of conns) c.ws.terminate();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
+      for (const server of servers) server.closeAllConnections();
+      await Promise.all(servers.map((server) => new Promise<void>((done) => server.close(() => done()))));
     },
   };
 }

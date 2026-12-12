@@ -4,8 +4,8 @@ import { SCAN_MS, pickPortal } from './nearby';
 const NOW = 1_800_000_000_000;
 const TOKYO = { gateId: 'gate-tokyo', lng: 26.1, lat: 44.4 };
 /** About 200 m north of Tokyo. */
-const RIO = { gateId: 'gate-rio', lng: 26.1, lat: 44.4018 };
-const places = [TOKYO, RIO];
+const LOGO = { gateId: 'gate-logo', lng: 26.1, lat: 44.4018 };
+const places = [TOKYO, LOGO];
 const M = 1 / 111_320;
 const at = (p: typeof TOKYO, north: number, accuracy = 10, age = 0) => ({ lng: p.lng, lat: p.lat + north * M, accuracy, at: NOW - age });
 
@@ -23,7 +23,7 @@ describe('the portal I am at', () => {
   });
 
   it('is the nearest of two', () => {
-    expect(pickPortal(null, at(TOKYO, 110, 500), places, NOW)?.gateId).toBe('gate-rio');
+    expect(pickPortal(null, at(TOKYO, 110, 500), places, NOW)?.gateId).toBe('gate-logo');
     expect(pickPortal(null, at(TOKYO, 90, 500), places, NOW)?.gateId).toBe('gate-tokyo');
   });
 
@@ -36,9 +36,16 @@ describe('the portal I am at', () => {
 
   it('changes when I walk to another one after the scan', () => {
     const scan = { gateId: 'gate-tokyo', at: NOW - 10 * 60_000 };
-    expect(pickPortal(scan, at(RIO, 5), places, NOW)).toEqual({ gateId: 'gate-rio', via: 'gps' });
+    expect(pickPortal(scan, at(LOGO, 5), places, NOW)).toEqual({ gateId: 'gate-logo', via: 'gps' });
     // A code scanned just now beats a GPS that is wrong about where I am.
-    expect(pickPortal({ ...scan, at: NOW - 5000 }, at(RIO, 5), places, NOW)?.gateId).toBe('gate-tokyo');
+    expect(pickPortal({ ...scan, at: NOW - 5000 }, at(LOGO, 5), places, NOW)?.gateId).toBe('gate-tokyo');
+  });
+
+  it('keeps the scanned one when only the portal beside it was ever measured', () => {
+    const scan = { gateId: 'gate-tokyo', at: NOW - 10 * 60_000 };
+    const room = [TOKYO, { ...LOGO, measured: true }];
+    expect(pickPortal(scan, at(LOGO, 5), room, NOW)).toEqual({ gateId: 'gate-tokyo', via: 'qr' });
+    expect(pickPortal(scan, at(LOGO, 5), [{ ...TOKYO, measured: true }, room[1]], NOW)?.gateId).toBe('gate-logo');
   });
 
   it('does not trust an old fix', () => {

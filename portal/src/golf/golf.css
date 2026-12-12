@@ -1,0 +1,255 @@
+/* Follows the opening of the ring: RING_SHARE, MIRROR_SHARE and OUTER in stage.ts. */
+.gh {
+  --d: calc(min(95.5vh, 100vw - 46vh) / 1.13);
+  --cx: 50vw;
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+  pointer-events: none;
+}
+
+.mirror .gh {
+  --d: calc(min(90vh, (100vw - 44.6vh) / 1.36) / 1.13);
+  --cx: calc(50vw + 22.3vh);
+}
+
+.gh.is-on {
+  opacity: 1;
+}
+
+.gh-ring {
+  position: fixed;
+  top: 50%;
+  left: var(--cx);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: var(--d);
+  height: var(--d);
+  padding-bottom: calc(var(--d) * 0.085);
+  /* A soft shade, not a shape: it need not follow the rim exactly. */
+  background: radial-gradient(50% 19% at 50% 80%, rgb(20 9 12 / 0.84) 30%, rgb(20 9 12 / 0.5) 65%, transparent);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.gh-title {
+  order: 1;
+  max-width: calc(var(--d) * 0.78);
+  overflow: hidden;
+  font-family: 'Unbounded Variable', sans-serif;
+  font-size: calc(var(--d) * 0.058);
+  font-weight: 640;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-line {
+  order: 2;
+  white-space: nowrap;
+  min-height: 1.4em;
+  margin-top: calc(var(--d) * 0.006);
+  font-size: calc(var(--d) * 0.036);
+  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+  line-height: 1.4;
+}
+
+.gh-dots {
+  display: flex;
+  order: 3;
+  gap: calc(var(--d) * 0.014);
+  height: calc(var(--d) * 0.022);
+  margin-top: calc(var(--d) * 0.012);
+}
+
+.gh-dots i {
+  width: calc(var(--d) * 0.022);
+  border: calc(var(--d) * 0.004) solid var(--text);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* a stroke already spent */
+.gh-dots .is-used {
+  background: none;
+  opacity: 0.55;
+}
+
+.gh-gauge {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
+
+.has-power .gh-gauge {
+  opacity: 1;
+}
+
+.gh-gauge svg {
+  width: 100%;
+  height: 100%;
+  /* from lower left, clockwise over the left side */
+  transform: rotate(130deg);
+}
+
+.gh-gauge circle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 6;
+}
+
+.gh-gauge .t {
+  stroke: rgb(20 9 12 / 0.6);
+}
+
+.gh-gauge .v {
+  stroke: #ff9ecb;
+  transition: stroke-dasharray 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gh-gauge b {
+  position: absolute;
+  top: 50%;
+  left: 8.5%;
+  padding: 0.15em 0.4em;
+  border-radius: 0.5em;
+  background: rgb(20 9 12 / 0.7);
+  font-size: calc(var(--d) * 0.05);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  transform: translateY(-50%);
+}
+
+.gh-shout {
+  position: absolute;
+  top: 21%;
+  left: 50%;
+  display: grid;
+  gap: calc(var(--d) * 0.012);
+  justify-items: center;
+  width: calc(var(--d) * 0.9);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.gh-shout strong {
+  font-family: 'Unbounded Variable', sans-serif;
+  font-size: calc(var(--d) * 0.085);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  text-shadow: 0 0.04em 0.3em rgb(20 9 12 / 0.9);
+}
+
+.gh-shout.win strong {
+  color: #ffc4df;
+  font-size: calc(var(--d) * 0.115);
+}
+
+.gh-shout span {
+  padding: 0.3em 0.9em;
+  border-radius: 2em;
+  background: rgb(20 9 12 / 0.8);
+  font-size: calc(var(--d) * 0.04);
+  font-weight: 600;
+}
+
+.gh-shout.is-in {
+  opacity: 1;
+  animation: gh-in 520ms cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+
+@keyframes gh-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+}
+
+.gh-panel {
+  position: fixed;
+  top: var(--edge);
+  right: var(--edge);
+  width: calc(50vw - var(--ring) - var(--edge) + 1vh);
+  min-width: 21vh;
+  max-width: 34vh;
+  font-size: 2.5vh;
+}
+
+.mirror .gh-panel {
+  top: 18vh;
+  width: 17.5vh;
+  min-width: 0;
+  font-size: 1.9vh;
+}
+
+/* No room there beside the ring. */
+.mirror .gh-panel small,
+.mirror .gh-panel p {
+  display: none;
+}
+
+.gh-panel h2 {
+  margin-bottom: 1.6vh;
+  overflow: hidden;
+  font-family: 'Unbounded Variable', sans-serif;
+  font-size: 1.1em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-panel ol {
+  padding: 0;
+  list-style: none;
+}
+
+.gh-panel li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1vh;
+  padding: 0.7vh 0;
+  color: var(--text-2);
+}
+
+.gh-panel li.is-on {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.gh-panel li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-panel small {
+  margin-left: 0.7vh;
+  font-size: 0.72em;
+  font-weight: 500;
+}
+
+.gh-panel b {
+  color: var(--text);
+  font-size: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-panel p {
+  margin-top: 1.2vh;
+  color: var(--text-2);
+  font-size: 0.76em;
+  line-height: 1.35;
+}
+
+/* A thrown photo fills the ring: the words of the game step aside. */
+body:has(#label.author) .gh-ring {
+  visibility: hidden;
+}

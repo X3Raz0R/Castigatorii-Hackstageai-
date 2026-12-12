@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Shot } from '@shared/v2';
-import { animate, motion } from 'motion/react';
+import { AnimatePresence, animate, motion } from 'motion/react';
 import { Image, Images, Settings, UserRound } from 'lucide-react';
 import { BLANK_POSTER } from '@/lib/blankPoster';
 import { ShotImage } from '@/features/albums/ShotImage';
@@ -16,8 +16,10 @@ import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
 import { Button, cx, haptic, spring } from '@/ui';
 import { DoubleCameraIcon } from './DoubleCameraIcon';
+import { SpottedCard } from './SpottedCard';
 import { useCamera } from './useCamera';
 import type { CameraPhase } from './useCamera';
+import { useSpotted } from './useSpotted';
 import './camera.css';
 
 type Mode = 'photo' | 'video';
@@ -38,6 +40,8 @@ export function CameraScreen({ active }: { active: boolean }) {
   const pairMode = double && mode === 'photo';
   const cam = useCamera(active, pairMode);
   const [job, setJob] = useState<Job>(null);
+  // Not while something is being taken: the capture comes first.
+  const spotted = useSpotted(cam.videoRef, active && cam.phase === 'live' && !cam.held && !cam.demo && !job);
   const [seconds, setSeconds] = useState(0);
   const discRef = useRef<HTMLSpanElement>(null);
   const ringRef = useRef<HTMLSpanElement>(null);
@@ -249,6 +253,8 @@ export function CameraScreen({ active }: { active: boolean }) {
           {last ? <ShotImage key={last.id} shot={last} eager /> : <Images size={26} strokeWidth={1.5} />}
         </Tile>
       </div>
+
+      <AnimatePresence>{spotted.code ? <SpottedCard key={spotted.code} code={spotted.code} onDismiss={spotted.dismiss} /> : null}</AnimatePresence>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 /** What the mirror does to people, one entry per sponsor idea. All brand names here are invented. */
 import { CanvasTexture, SRGBColorSpace } from 'three';
+import type { EffectKind } from './effects.ts';
+import type { WornKind } from './worn.ts';
 
 export type HeadKind = 'none' | 'planet' | 'disco' | 'helmet' | 'tv';
 export type ItemKind = 'none' | 'perfume' | 'can';
@@ -11,11 +13,14 @@ export interface Campaign {
   /** What is for sale here, for the operator and the jury. */
   sells: string;
   heads: HeadKind;
+  wear?: 'shades' | WornKind;
+  /** Over the whole picture. */
+  effect?: EffectKind;
   item: ItemKind;
   back: BackKind;
   /** Four shirts side by side, or none: clothes stay as they are. */
   shirts: ((g: CanvasRenderingContext2D, column: number) => void) | null;
-  /** A new shirt every few seconds. */
+  /** A new shirt, or pair of glasses, every few seconds. */
   lookbook?: boolean;
   /** How much of the cloth's own folds and shine stay: silk 1.3, cotton 1. */
   cloth: number;
@@ -87,36 +92,6 @@ const nibiru = (g: CanvasRenderingContext2D, i: number): void => {
   fill(g, bg);
   orbit(g, CHEST_Y - 30, 62, ball, ink, 11);
   chest(g, 'NIBIRU', CHEST_Y + 105, 270, ink);
-};
-
-const cola = (g: CanvasRenderingContext2D, i: number): void => {
-  const flip = i % 2 === 1;
-  const [bg, ink] = flip ? ['#fff1dc', '#e8430f'] : ['#e8430f', '#fff1dc'];
-  fill(g, bg);
-  // One wide swoosh, like the ring of a planet seen from close by.
-  g.fillStyle = flip ? '#ffb300' : '#7a1230';
-  g.beginPath();
-  g.moveTo(0, 400);
-  g.bezierCurveTo(170, 300, 330, 470, SHIRT_W, 330);
-  g.lineTo(SHIRT_W, 425);
-  g.bezierCurveTo(330, 560, 170, 390, 0, 490);
-  g.fill();
-  chest(g, 'orbita', CHEST_Y, 285, ink, 900, 110);
-  chest(g, 'COLA', CHEST_Y + 72, 120, ink, 600, 40);
-};
-
-const perfume = (g: CanvasRenderingContext2D, i: number): void => {
-  fill(g, down(g, '#17100f', i % 2 ? '#2c1a12' : '#1d1517', '#0c0808'));
-  g.strokeStyle = '#d9a860';
-  g.lineWidth = 3;
-  for (let k = 0; k < 5; k++) {
-    g.globalAlpha = 0.9 - k * 0.17;
-    g.beginPath();
-    g.ellipse(MID, CHEST_Y + 10, 60 + k * 27, 17 + k * 9, -0.35, 0, Math.PI * 2);
-    g.stroke();
-  }
-  g.globalAlpha = 1;
-  chest(g, 'KEPRA', CHEST_Y + 130, 190, '#e9c48b', 400, 60);
 };
 
 const nova = (g: CanvasRenderingContext2D, i: number): void => {
@@ -272,9 +247,20 @@ const own = (g: CanvasRenderingContext2D, i: number): void => {
 };
 
 export const campaigns: Campaign[] = [
+  // Products first: they look filmed. Then the filters, then the party.
+  { id: 'ochelari', title: 'Lumo, ochelari de soare', sells: 'Ochelari: îi probezi din mers', heads: 'none', wear: 'shades', item: 'none', back: 'none', shirts: null, lookbook: true, cloth: 1, accent: '#ffc27a' },
+  { id: 'cola', title: 'Orbita Cola', sells: 'Băuturi: ridică mâna, prinzi doza', heads: 'none', item: 'can', back: 'none', shirts: null, cloth: 1, accent: '#ff6a2b' },
+  { id: 'parfum', title: 'Parfum Kepra', sells: 'Parfumuri: ridică mâna, apare sticla', heads: 'none', item: 'perfume', back: 'none', shirts: null, cloth: 1.35, accent: '#e9c48b' },
+  { id: 'flori', title: 'Coroană de flori', sells: 'Filtru de festival: flori și sclipici', heads: 'none', wear: 'flori', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ff9ccb' },
+  { id: 'neon', title: 'Contur neon', sells: 'Filtru: conturul tău se aprinde', heads: 'none', effect: 'neon', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ff4fa3' },
+  { id: 'casti', title: 'Căști cu urechi', sells: 'Filtru: căști luminoase, deschide gura', heads: 'none', wear: 'casti', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#7ad7ff' },
+  { id: 'ecou', title: 'Ecou', sells: 'Filtru: mișcă-te și lași urme', heads: 'none', effect: 'ecou', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ffb45c' },
+  { id: 'fluturi', title: 'Fluturi', sells: 'Filtru: ridică mâna, se așază pe ea', heads: 'none', wear: 'fluturi', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ffcf6b' },
+  { id: 'desen', title: 'Bandă desenată', sells: 'Filtru: ești într-o revistă', heads: 'none', effect: 'desen', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ffd23d' },
+  { id: 'coroana', title: 'Regatul tău', sells: 'Filtru: coroană și sclipici', heads: 'none', wear: 'coroana', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#ffd166' },
+  { id: 'stele', title: 'Praf de stele', sells: 'Filtru: ridică mâna, curg stele', heads: 'none', effect: 'stele', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#b79cff' },
+  { id: 'caseta', title: 'Casetă video', sells: 'Filtru: petrecerea, ca pe casetă', heads: 'none', effect: 'caseta', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#8fd6ff' },
   { id: 'planete', title: 'Capete de planete', sells: 'Portalul festivalului', heads: 'planet', item: 'none', back: 'none', shirts: nibiru, cloth: 1, accent: '#ff9ccb' },
-  { id: 'cola', title: 'Orbita Cola', sells: 'Băuturi: ridică mâna, prinzi doza', heads: 'none', item: 'can', back: 'none', shirts: cola, cloth: 1, accent: '#ff6a2b' },
-  { id: 'parfum', title: 'Parfum Kepra', sells: 'Parfumuri: ridică mâna, apare sticla', heads: 'none', item: 'perfume', back: 'dim', shirts: perfume, cloth: 1.35, accent: '#e9c48b' },
   { id: 'haine', title: 'Nova, colecția de vară', sells: 'Haine: le probezi fără cabină', heads: 'none', item: 'none', back: 'none', shirts: nova, lookbook: true, cloth: 1, accent: '#ff5fb0' },
   { id: 'disco', title: 'Discoteca', sells: 'Aftermovie și petreceri', heads: 'disco', item: 'none', back: 'dim', shirts: disco, cloth: 1.2, accent: '#b79cff' },
   { id: 'kepra', title: 'Vacanță pe Kepra', sells: 'Turism și telecom', heads: 'helmet', item: 'none', back: 'planet', shirts: suit, cloth: 1, accent: '#ff8a4d' },

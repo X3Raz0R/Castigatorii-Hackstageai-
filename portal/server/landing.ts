@@ -22,14 +22,14 @@ export interface Landing {
 }
 
 /** Gates the wall or the map can point to; any other id gets a page without a name. */
-const GATES: Record<string, { name: string; picture: string }> = {
+const GATES: Record<string, { name: string; picture: string; line?: string }> = {
   'gate-tokyo': { name: 'Tokyo', picture: 'portal-tokyo.webp' },
-  'gate-rio': { name: 'Rio', picture: 'portal-rio.webp' },
-  'gate-vantor': { name: 'Vantor', picture: 'nibiru-planete-seara.webp' },
-  'gate-lumo': { name: 'Lumo', picture: 'nibiru-planete-seara.webp' },
-  'gate-orbita': { name: 'Orbita', picture: 'nibiru-planete-seara.webp' },
-  'gate-berlin': { name: 'Berlin', picture: 'nibiru-planete-seara.webp' },
-  'gate-seoul': { name: 'Seul', picture: 'nibiru-planete-seara.webp' },
+  'gate-logo': { name: 'Brand', picture: 'nibiru-planete-seara.webp', line: 'Aruncă o poză: se așază în cerc, lângă logo.' },
+  'gate-golf': { name: 'Golf', picture: 'nibiru-beer-garden-roata.webp', line: 'Telefonul tău e crosa: ochești, dai drumul și mingea pleacă în portal.' },
+  'gate-boulevard': { name: 'Bulevard', picture: 'alee.webp' },
+  'gate-festival': { name: 'Festival', picture: 'nibiru-central-stage-noapte.webp' },
+  'gate-mirror': { name: 'Oglinda', picture: 'nibiru-space-theater-dans.webp' },
+  'gate-kepra': { name: 'Planeta Kepra', picture: 'planete.webp' },
 };
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -63,7 +63,7 @@ export function landingPage(l: Landing): string {
         ? 'Nibi nu e încă pe telefonul ăsta. Instalează-l, apoi scanează din nou codul.'
         : 'Nibi nu e încă pe telefonul ăsta.'
       : l.kind === 'p'
-        ? 'Fă o poză în Nibi și arunc-o aici, cu un gest.'
+        ? (gate?.line ?? 'Fă o poză în Nibi și arunc-o aici, cu un gest.')
         : 'Vă vedeți pe hartă și vă trimiteți poze, doar între voi.';
   const picture = l.kind === 'p' ? (gate?.picture ?? 'portal-tokyo.webp') : 'nibiru-central-stage-noapte.webp';
   // These two show the ring itself; here only what is in it.

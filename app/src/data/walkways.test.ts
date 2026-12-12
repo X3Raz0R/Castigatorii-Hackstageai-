@@ -124,7 +124,7 @@ describe('routeOnGraph', () => {
 describe('Nibiru routes', () => {
   const gates = gatesOf(NIBIRU_ID);
   const tokyo = gates.find((g) => g.id === 'gate-tokyo')!;
-  const rio = gates.find((g) => g.id === 'gate-rio')!;
+  const logo = gates.find((g) => g.id === 'gate-logo')!;
 
   it('draws one segment per graph edge', () => {
     const graph = walkGraphOf(NIBIRU_ID);
@@ -160,12 +160,12 @@ describe('Nibiru routes', () => {
   });
 
   it('measures route length as the sum of its legs', () => {
-    const path = routeBetween(NIBIRU_ID, rio.position, stageFront('essence')!);
+    const path = routeBetween(NIBIRU_ID, logo.position, stageFront('essence')!);
     let sum = 0;
     for (let i = 1; i < path.length; i++) sum += haversine(path[i - 1], path[i]);
     expect(pathLength(path)).toBeCloseTo(sum, 9);
     expect(pathLength([])).toBe(0);
-    expect(pathLength([rio.position])).toBe(0);
+    expect(pathLength([logo.position])).toBe(0);
     // 100 m due north is 100 m.
     expect(pathLength([[28.64, 43.96], [28.64, 43.96 + 100 / 111_320]])).toBeCloseTo(100, 0);
   });

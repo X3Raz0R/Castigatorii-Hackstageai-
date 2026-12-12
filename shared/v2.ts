@@ -22,6 +22,28 @@ export const QR_GROUP_PREFIX = 'nibi://j/';
 /** The gate the laptop plays in the demo: the city gate "Tokyo". */
 export const DEMO_GATE_ID = 'gate-tokyo';
 
+/** What a portal shows when nobody touches it. */
+export type PortalShow = 'tokyo' | 'golf' | 'boulevard' | 'festival' | 'mirror' | 'planet' | 'logo';
+
+export interface PortalSpot {
+  gateId: string;
+  /** Its own address on the portal laptop: http://localhost:<port>. All of them are the same relay. */
+  port: number;
+  name: string;
+  show: PortalShow;
+}
+
+/** Every portal of the demo. The first one keeps all the operator's keys; the others do one thing only. */
+export const PORTALS: readonly PortalSpot[] = [
+  { gateId: DEMO_GATE_ID, port: RELAY_PORT, name: 'Tokyo', show: 'tokyo' },
+  { gateId: 'gate-golf', port: 5181, name: 'Golf', show: 'golf' },
+  { gateId: 'gate-boulevard', port: 5182, name: 'Bulevard', show: 'boulevard' },
+  { gateId: 'gate-festival', port: 5183, name: 'Festival', show: 'festival' },
+  { gateId: 'gate-mirror', port: 5184, name: 'Oglinda', show: 'mirror' },
+  { gateId: 'gate-kepra', port: 5185, name: 'Planeta Kepra', show: 'planet' },
+  { gateId: 'gate-logo', port: 5186, name: 'Brand', show: 'logo' },
+];
+
 /** An anonymous person on one device. `name` is '' until they first share. */
 export interface Guest {
   id: string;

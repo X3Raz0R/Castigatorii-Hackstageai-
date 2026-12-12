@@ -22,9 +22,9 @@ import { target } from './worlds/world.ts';
 import type { Eye, World } from './worlds/world.ts';
 
 /** Stage units: the round screen has radius 1 and lies at z = 0. */
-const OUTER = 1.235;
+const OUTER = 1.13;
 /** Outer diameter as a share of the window's height. */
-const RING_SHARE = 0.945; // the face is closer than the screen, so it looks a little larger than this
+const RING_SHARE = 0.955; // the face is closer than the screen, so it looks a little larger than this
 /** Room kept beside the ring for the words and the code, in window heights: matters on 4:3 projectors. */
 const SIDE = 0.23;
 /**
@@ -95,8 +95,8 @@ function makeRing(): Mesh<LatheGeometry, ShaderMaterial> {
     [0.992, 0.085],
     [1.006, 0.116],
     [1.014, 0.12],
-    [1.213, 0.12],
-    [1.222, 0.115],
+    [OUTER - 0.016, 0.12],
+    [OUTER - 0.01, 0.115],
     [OUTER, 0.085],
     [OUTER, -0.2],
   ];
@@ -143,18 +143,18 @@ function makeRing(): Mesh<LatheGeometry, ShaderMaterial> {
         if (nz > 0.93) {
           // Every scratch tips the light a little its own way.
           col = room(a + (hair - 0.5) * 0.34) * (0.78 + 0.44 * hair);
-          col *= 0.93 + 0.14 * smoothstep(1.01, 1.21, r);
+          col *= 0.93 + 0.14 * smoothstep(1.01, 1.11, r);
           col *= 0.94 + 0.12 * vnoise(vec2(a * 9.0, r * 14.0));
         } else if (nz > 0.2) {
           // Bevels are polished: sharper, brighter, turned towards other lamps.
-          bool inner = r < 1.1;
+          bool inner = r < 1.06;
           col = room(a + (inner ? 2.9 : 0.35)) * (inner ? 0.9 : 1.5) + (inner ? 0.02 : 0.1);
           if (inner) col += spill * 0.07;
         } else {
           // The inside wall sees only the world behind it.
-          col = r < 1.1 ? spill * (0.035 + 0.05 * smoothstep(0.02, 0.1, vP.z)) : vec3(0.03);
+          col = r < 1.06 ? spill * (0.035 + 0.05 * smoothstep(0.02, 0.1, vP.z)) : vec3(0.03);
         }
-        col += flash * vec3(0.42, 0.36, 0.30) * (0.45 + 0.55 * hair) * smoothstep(1.26, 0.98, r);
+        col += flash * vec3(0.42, 0.36, 0.30) * (0.45 + 0.55 * hair) * smoothstep(1.15, 0.98, r);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

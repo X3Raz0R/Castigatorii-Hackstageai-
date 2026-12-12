@@ -67,10 +67,14 @@ function facesOf(face: FaceLandmarker, frame: ImageBitmap, t: number): Face[] {
     const shapes = new Map(r.faceBlendshapes[i]?.categories.map((c) => [c.categoryName, c.score]));
     const top = pts[10];
     const chin = pts[152];
+    const [eyeA, eyeB] = [pts[33], pts[263]];
     return {
       x: (top.x + chin.x) / 2,
       y: (top.y + chin.y) / 2,
       size: Math.hypot(top.x - chin.x, top.y - chin.y) / 2,
+      eyeX: (eyeA.x + eyeB.x) / 2,
+      eyeY: (eyeA.y + eyeB.y) / 2,
+      eyeSpan: Math.hypot(eyeA.x - eyeB.x, eyeA.y - eyeB.y) / 2,
       // Column-major rotation, turned in the order yaw, pitch, roll.
       yaw: m ? Math.atan2(m[8], m[10]) : 0,
       pitch: m ? Math.asin(Math.max(-1, Math.min(1, -m[9]))) : 0,

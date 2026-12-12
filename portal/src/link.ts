@@ -1,11 +1,28 @@
 /** The portal's side of the relay socket: reconnects for ever, notices dead sockets. */
-import { RELAY_PORT, mediaPath } from '../../shared/v2.ts';
-import type { ClientMsg, MediaPart, ServerMsg } from '../../shared/v2.ts';
+import { PORTALS, RELAY_PORT, mediaPath } from '../../shared/v2.ts';
+import type { ClientMsg, MediaPart, PortalSpot, ServerMsg } from '../../shared/v2.ts';
 
 /** The relay serves the built page itself; vite (dev) runs next to it. */
 export const RELAY_URL = import.meta.env.DEV ? `http://${location.hostname}:${RELAY_PORT}` : location.origin;
 
 export const remoteUrl = (shotId: string, part: MediaPart): string => RELAY_URL + mediaPath(shotId, part);
+
+/** The phones' way to this very address, best first, and which portal stands here. */
+export async function askInfo(): Promise<{ gateId: string; urls: string[] }> {
+  const res = await fetch(`${RELAY_URL}/info`, { signal: AbortSignal.timeout(10_000) });
+  return (await res.json()) as { gateId: string; urls: string[] };
+}
+
+/** Which of the portals this page is: the address decides, or ?gate=<id>. */
+export async function whichPortal(): Promise<PortalSpot> {
+  const byId = (id: string | null): PortalSpot | undefined => PORTALS.find((p) => p.gateId === id);
+  return (
+    byId(new URLSearchParams(location.search).get('gate')) ??
+    PORTALS.find((p) => p.port === Number(location.port)) ??
+    byId(await askInfo().then((i) => i.gateId, () => null)) ??
+    PORTALS[0]
+  );
+}
 
 export interface Link {
   send(msg: ClientMsg): void;

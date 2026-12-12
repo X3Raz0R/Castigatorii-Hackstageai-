@@ -8,7 +8,7 @@ import { useUi } from '@/state/ui';
 import { Button, haptic } from '@/ui';
 import { isIos, readMotion } from './motionSensor';
 import { createSwing, slingshot } from './swing';
-import { useGolf } from './useGolf';
+import { HOLES, useGolf } from './useGolf';
 import '@/features/throw/throw.css';
 import './golf.css';
 
@@ -18,16 +18,22 @@ const REACH = 150;
 /** The phone is the club: hold the button, swing, and the portal's ball goes. */
 export function GolfScreen({ gateId }: { gateId: string }) {
   const { close, open } = useUi.getState();
-  const { state, mine, result, trouble, send, again } = useGolf(gateId);
+  const { state, mine, result, scores, trouble, send, again } = useGolf(gateId);
   const sensor = useMotionPermission();
   const [holding, setHolding] = useState(false);
   /** The button was let go without a swing. */
   const [missed, setMissed] = useState(false);
+  /** Strength of the last swing, 0..1, shown until the next turn. */
+  const [felt, setFelt] = useState<number | null>(null);
+  /** Motion events with a gyroscope really arrive; a laptop or a cheap phone has none. */
+  const [moves, setMoves] = useState(false);
   const canHit = mine && state?.phase === 'aim' && !result && !trouble;
 
   // The button can vanish under the finger (the Wi-Fi blinks, the turn ends): then nobody holds the club.
   useEffect(() => {
-    if (!canHit) setHolding(false);
+    if (canHit) return;
+    setHolding(false);
+    endCharge(false);
   }, [canHit]);
 
   // Drawn straight from motion values: sixty updates a second, no React renders.
@@ -47,8 +53,19 @@ export function GolfScreen({ gateId }: { gateId: string }) {
     send({ e: 'aim', yaw: v });
   });
 
+  useEffect(() => {
+    const onMotion = (e: DeviceMotionEvent): void => {
+      if (!readMotion(e, isIos)) return;
+      setMoves(true);
+      window.removeEventListener('devicemotion', onMotion);
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [sensor.state]);
+
   const hit = (p: number, y: number): void => {
     haptic('heavy');
+    setFelt(p);
     power.set(p);
     send({ e: 'swing', power: p, yaw: y });
     setHolding(false);
@@ -82,7 +99,14 @@ export function GolfScreen({ gateId }: { gateId: string }) {
     if (state?.phase !== 'aim') return;
     power.set(0);
     yaw.set(0);
+    setFelt(null);
   }, [turnKey, state?.phase, power, yaw]);
+
+  // My turn: a tap on the hand, for someone who looks at the portal.
+  const myTurn = canHit;
+  useEffect(() => {
+    if (myTurn) haptic('medium');
+  }, [myTurn]);
 
   useEffect(() => {
     if (result) haptic(result.sunk ? 'success' : 'warning');
@@ -104,25 +128,57 @@ export function GolfScreen({ gateId }: { gateId: string }) {
     else power.set(0);
   };
 
+  // ── the button, when there is no sensor: held it fills and empties, let go it hits ──
+  const charge = useRef<{ x: number; at: number; frame: number } | null>(null);
+  const startCharge = (e: ReactPointerEvent): void => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    haptic('medium');
+    const c = { x: e.clientX, at: performance.now(), frame: 0 };
+    const tick = (now: number): void => {
+      const k = (Math.max(0, now - c.at) / 1300) % 2;
+      power.set(k > 1 ? 2 - k : k);
+      c.frame = requestAnimationFrame(tick);
+    };
+    c.frame = requestAnimationFrame(tick);
+    charge.current = c;
+  };
+  const endCharge = (fire: boolean): void => {
+    if (!charge.current) return;
+    cancelAnimationFrame(charge.current.frame);
+    charge.current = null;
+    if (fire && canHit) hit(Math.max(0.04, power.get()), yaw.get());
+    else power.set(0);
+  };
+  useEffect(
+    () => () => {
+      if (charge.current) cancelAnimationFrame(charge.current.frame);
+    },
+    [],
+  );
+
   const shots = state?.shots ?? 3;
   const shot = state?.shot ?? 1;
+  const total = scores.reduce((a, b) => a + b, 0);
+  const club = sensor.state === 'granted' && moves;
   const text = words();
 
   function words(): { title: string; line: string; warn?: boolean } {
     if (trouble === 'noRelay') return { title: 'Golf', line: 'Nu găsesc portalul. Intră pe același Wi-Fi sau scanează codul de pe el.', warn: true };
     if (trouble === 'noPortal') return { title: 'Golf', line: 'Portalul e oprit acum.', warn: true };
+    if (result && scores.length >= HOLES) return { title: `Total ${total}`, line: `${scores.join(' + ')} lovituri. Locul tău e pe portal.` };
     if (result?.sunk) return { title: result.shot === 1 ? 'Din prima!' : `Din ${result.shot} lovituri!`, line: 'Mingea e în gaură' };
-    if (result) return { title: 'Aproape', line: 'Trei lovituri s-au dus. Mai încearcă una bună.' };
+    if (result) return { title: 'Aproape', line: 'Gaura asta n-a vrut. Urmează alta.' };
     if (!state) return { title: 'Golf', line: 'Caut portalul' };
     if (!mine) {
       if (state.phase === 'waiting') return { title: 'Golf', line: 'Terenul e liber' };
       return { title: 'Urmezi tu', line: state.playerName ? `Acum joacă ${state.playerName}` : 'Acum joacă altcineva' };
     }
-    if (state.phase === 'rolling') return { title: 'Uită-te la minge', line: 'E pe ecranul mare' };
-    const title = `Lovitura ${shot} din ${shots}`;
+    if (state.phase === 'rolling')
+      return { title: felt === null ? 'Uită-te la minge' : `Putere ${Math.round(felt * 100)}%`, line: felt === null ? 'E pe ecranul mare' : `${felt > 0.75 ? 'Tare!' : felt < 0.25 ? 'Ușor.' : 'Bună lovitură.'} Uită-te la portal.` };
+    const title = shot === 1 ? `E rândul tău, gaura ${Math.min(HOLES, scores.length + 1)}` : `Lovitura ${shot} din ${shots}`;
     if (missed) return { title, line: 'Ține apăsat cât lovești, nu da drumul butonului' };
     if (holding) return { title, line: 'Rotește-te spre steag și lovește' };
-    return { title, line: sensor.state === 'granted' ? 'Telefonul e crosa. Poți și să tragi mingea înapoi.' : 'Trage mingea înapoi și dă-i drumul' };
+    return { title, line: club ? 'Telefonul e crosa. Încet sau tare, portalul simte.' : 'Ține butonul, mișcă degetul ca să țintești, apoi dă-i drumul' };
   }
 
   return (
@@ -179,7 +235,7 @@ export function GolfScreen({ gateId }: { gateId: string }) {
               Gata
             </Button>
             <Button size="lg" className="th-grow" onClick={again}>
-              Încă un joc
+              {scores.length >= HOLES || !mine ? 'Încă un joc' : 'Gaura următoare'}
             </Button>
           </>
         ) : state && !mine && state.phase === 'waiting' ? (
@@ -190,7 +246,7 @@ export function GolfScreen({ gateId }: { gateId: string }) {
           <Button block size="lg" onClick={() => void sensor.ask()}>
             Pornește crosa
           </Button>
-        ) : mine && sensor.state === 'granted' ? (
+        ) : mine && club ? (
           <button
             type="button"
             className={`gf-hold${holding ? ' is-held' : ''}`}
@@ -210,6 +266,21 @@ export function GolfScreen({ gateId }: { gateId: string }) {
             onContextMenu={(e) => e.preventDefault()}
           >
             Ține apăsat și lovește
+          </button>
+        ) : mine ? (
+          <button
+            type="button"
+            className="gf-hold"
+            disabled={!canHit}
+            onPointerDown={startCharge}
+            onPointerMove={(e) => {
+              if (charge.current) yaw.set(Math.max(-70, Math.min(70, (e.clientX - charge.current.x) * 0.35)));
+            }}
+            onPointerUp={() => endCharge(true)}
+            onPointerCancel={() => endCharge(false)}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            Ține pentru putere
           </button>
         ) : null}
       </div>

@@ -3,6 +3,7 @@
  * the new clothes and the new place; heads and products are real 3D in front.
  */
 import {
+  BackSide,
   Color,
   DataTexture,
   DirectionalLight,
@@ -20,8 +21,10 @@ import {
   SRGBColorSpace,
   Scene,
   ShaderMaterial,
+  SphereGeometry,
   Texture,
   UnsignedByteType,
+  Vector2,
   Vector3,
   Vector4,
   WebGLRenderTarget,
@@ -35,11 +38,16 @@ import { Camera } from './camera.ts';
 import { campaigns, custom, shirtSheet } from './campaigns.ts';
 import type { BackKind, Campaign, HeadKind, ItemKind } from './campaigns.ts';
 import { Dust } from './dust.ts';
+import { Effects } from './effects.ts';
+import { makeEyewear } from './eyewear.ts';
+import type { Eyewear } from './eyewear.ts';
 import { MAX_PEOPLE, People } from './people.ts';
 import type { Person } from './people.ts';
 import { makeHead, makeItem, studio, sunlight } from './props.ts';
 import type { HeadProp } from './props.ts';
 import type { Seen } from './types.ts';
+import { makeWorn } from './worn.ts';
+import type { Worn, WornKind } from './worn.ts';
 
 const DISTANCE = 7;
 /** The change from real to new, and the quicker one from one look to the next. */
@@ -163,7 +171,6 @@ const picture = /* glsl */ `
   uniform sampler2D frame, fine, cloth, room, shirts, back, old;
   uniform vec4 heads[PEOPLE]; // middle, size, how much of it is there
   uniform vec4 grips[HANDS]; // the hand, the product's size, how much of it is there
-  uniform float bursts[HANDS]; // seconds since the product came
   uniform float hasFrame, hasMask, hasShirts, hasOld, silk, backOn, dim, inside, spots, line, scan, look, now;
   uniform vec3 accent, key, roomLight;
   varying vec2 vP;
@@ -330,14 +337,6 @@ const picture = /* glsl */ `
       if (g.w <= 0.0) continue;
       vec2 q = (vP - g.xy) / g.z;
       col *= 1.0 - 0.4 * g.w * exp(-dot(q - vec2(0.1, -0.1), q - vec2(0.1, -0.1)) * 9.0) * (0.35 + 0.65 * person);
-      // The product arrives with a ring of light and a few rays.
-      float t = bursts[i];
-      if (t > 1.1) continue;
-      q.y -= 0.3;
-      float r = length(q), fade = (1.0 - t / 1.1) * (1.0 - t / 1.1);
-      float wave = exp(-pow((r - 0.25 - 1.5 * (1.0 - exp(-t * 3.2))) * (16.0 - 8.0 * t), 2.0));
-      float ray = pow(vnoise(vec2(atan(q.y, q.x) * 5.0 + float(i), t * 1.5)), 3.0) * exp(-r * 1.8);
-      col += (mix(accent, vec3(1.0), 0.35) * wave * 0.55 + accent * ray * 1.6 + accent * exp(-r * r * 4.0) * 0.2) * fade;
     }
 
     // Above the line everything is new, under it the mirror still shows what was.
@@ -355,14 +354,15 @@ const picture = /* glsl */ `
       float dust = step(0.94, h21(cell + floor(now * 14.0))) * smoothstep(0.5, 0.1, length(fract(vP * 110.0) - 0.5));
       col += power * (hot * core * 2.4 + mix(accent, hot, 0.25) * glow * 0.5 + accent * trail * (0.12 + thread * 0.8) + hot * trail * (contour * 0.9 + dust * person * 1.2));
     }
-    gl_FragColor = vec4(mix(vec3(0.012, 0.009, 0.011), col, hasFrame), 1.0);
+    // Alpha 0: the camera saw this, or cloth that already carries its grain.
+    gl_FragColor = vec4(mix(vec3(0.012, 0.009, 0.011), col, hasFrame), 0.0);
   }
 `;
 
 /** Fingers that close over the product: the hand's own skin, once more, in front. */
 const fingers = /* glsl */ `
   #define HANDS ${MAX_PEOPLE * 2}
-  uniform sampler2D frame, fine; uniform vec4 grips[HANDS]; uniform vec3 faces[${MAX_PEOPLE}]; uniform vec3 key;
+  uniform sampler2D frame, fine; uniform vec4 grips[HANDS]; uniform vec3 faces[${MAX_PEOPLE}]; uniform vec3 key; uniform vec2 reach;
   varying vec2 vP;
   void main() {
     float over = 0.0, size = 0.3;
@@ -370,7 +370,7 @@ const fingers = /* glsl */ `
       vec4 g = grips[i];
       if (g.w <= 0.0) continue;
       vec2 q = (vP - g.xy) / g.z;
-      float k = g.w * smoothstep(1.0, 0.82, length((q + vec2(0.0, 0.05)) / vec2(0.3, 0.22)));
+      float k = g.w * smoothstep(1.0, 0.75, length((q + vec2(0.0, 0.02)) / reach));
       if (k > over) { over = k; size = g.z; }
     }
     // A drink near the mouth: the chin is skin too, but it holds nothing.
@@ -399,6 +399,48 @@ const half = /* glsl */ `
     // Right of the line only its thin shadow, left of it the camera's picture as it came.
     float a = d < 0.0 ? 1.0 : max(line, 0.35 * exp(-d * 420.0));
     gl_FragColor = vec4(d < 0.0 ? mix(c, vec3(1.0, 0.97, 0.94), line) : vec3(1.0, 0.97, 0.94) * line, a);
+  }
+`;
+
+/**
+ * What was added goes through the same lens as the rest: as soft as the camera, with its
+ * grain, its greyish blacks and its highlights that give in. `lens` carries in alpha what
+ * is added (1) and what the camera saw (0).
+ */
+const finish = /* glsl */ `
+  uniform sampler2D lens; uniform float size, now, split; uniform vec3 veil;
+  varying vec2 vP;
+  float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  void main() {
+    vec2 uv = vP * 0.5 + 0.5;
+    vec4 here = texture2D(lens, uv);
+    vec3 c = here.rgb;
+    if (vP.x > split) {
+      vec4 soft = here * 0.24;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7854 + 0.39;
+        soft += texture2D(lens, uv + vec2(cos(a), sin(a)) * (i % 2 == 0 ? 0.0017 : 0.0009)) * 0.095;
+      }
+      float added = smoothstep(0.02, 0.6, soft.a);
+      vec3 p = soft.rgb;
+      p = mix(vec3(dot(p, vec3(0.3, 0.59, 0.11))), p, 0.9);
+      p = p * 0.96 / (1.0 + max(p - 0.55, 0.0) * 0.55) + veil * 0.028;
+      // Two sizes of grain, as a small sensor and its video coding leave them.
+      vec2 cell = gl_FragCoord.xy / max(size / 620.0, 1.0);
+      float grain = h21(floor(cell) + floor(now * 24.0) * 17.0) - 0.5 + (h21(floor(cell * 0.45) + floor(now * 24.0) * 31.0) - 0.5) * 0.7;
+      p += grain * 0.05 * sqrt(max(p, 0.0)) * (1.0 - 0.6 * p);
+      c = mix(c, max(p, 0.0), added);
+    }
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+/** The room all round, as far as the camera knows it: what shiny things reflect. */
+const around = /* glsl */ `
+  uniform sampler2D frame; varying vec3 way;
+  void main() {
+    vec3 d = normalize(way);
+    gl_FragColor = vec4(texture2D(frame, vec2(0.5 - d.x * 0.48, 0.5 - d.y * 0.48)).rgb * 1.15, 1.0);
   }
 `;
 
@@ -431,7 +473,17 @@ export interface Counts {
 }
 
 export class Mirror implements World {
+  /** The finished picture. Everything is put together in `inner` first. */
   readonly scene = new Scene();
+  private readonly inner = new Scene();
+  private readonly finish: Mesh<PlaneGeometry, ShaderMaterial>;
+  private lens: WebGLRenderTarget | null = null;
+  private size = 1024;
+  private readonly effects: Effects;
+  private effected: WebGLRenderTarget | null = null;
+  /** The look on the glass; `campaign` is already the next one while the old picture is put aside. */
+  private shown: Campaign = campaigns[0];
+  private sinceDrawn = 0;
   readonly camera = new PerspectiveCamera((Math.atan(1 / DISTANCE) * 360) / Math.PI, 1, 1, 30);
   readonly toned = false;
   glow: [number, number, number] = [0.3, 0.25, 0.25];
@@ -454,8 +506,12 @@ export class Mirror implements World {
   private readonly steps: Step[];
   private readonly meter: Step;
   private readonly heads = new Map<string, HeadProp>();
+  private readonly shades = new Map<number, Eyewear>();
+  private readonly worn = new Map<string, Worn>();
   private readonly items = new Map<string, Group>();
   private readonly held = new Map<string, { up: number; since: number; spray: number }>();
+  private readonly palms = new Map<string, { x: number; y: number; skin: number }>();
+  private readonly moves = new Map<string, { x: number; y: number; speed: number }>();
   private readonly dust = new Dust();
   private readonly sun = new DirectionalLight('#fff1e0', 2.1);
   private readonly sky = new HemisphereLight('#fff4ea', '#5a3f48', 0.9);
@@ -464,6 +520,9 @@ export class Mirror implements World {
   /** The last look, kept as a picture while the next one is drawn down over it. */
   private old: WebGLRenderTarget | null = null;
   private party: Texture | null = null;
+  private reflection: WebGLRenderTarget | null = null;
+  private reflected = -1;
+  private reflectedRoom = false;
   private keepOld: 'no' | 'ask' | 'now' = 'no';
   private fresh = false;
   private metering = false;
@@ -498,6 +557,7 @@ export class Mirror implements World {
     const cloth = new Step(256, smooth, this.frame, this.mask, true);
     const room = new Step(256, empty, this.frame, this.mask, true, true);
     this.steps = [fine, cloth, room];
+    this.effects = new Effects(this.frame, fine.out.texture);
     this.meter = new Step(4, meter, this.frame, this.mask);
     const grips = { value: many(MAX_PEOPLE * 2) };
     const key = { value: new Color(1, 1, 1) };
@@ -520,7 +580,6 @@ export class Mirror implements World {
           bodyB: { value: many(MAX_PEOPLE) },
           heads: { value: many(MAX_PEOPLE) },
           grips,
-          bursts: { value: Array.from({ length: MAX_PEOPLE * 2 }, () => 9) },
           accent: { value: new Color() },
           key,
           roomLight: { value: new Color(1, 1, 1) },
@@ -546,16 +605,21 @@ export class Mirror implements World {
       m.renderOrder = order;
       return m;
     };
-    this.fingers = over(fingers, { frame: this.frame, fine: { value: fine.out.texture }, grips, key, faces: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector3()) } }, 20);
+    this.fingers = over(fingers, { frame: this.frame, fine: { value: fine.out.texture }, grips, key, reach: { value: new Vector2() }, faces: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector3()) } }, 20);
     this.half = over(half, { frame: this.frame, split: number(-2), hasFrame }, 50);
     for (const m of [this.wall, this.half, this.fingers]) m.frustumCulled = false;
-    this.scene.add(this.wall, this.half, this.fingers, this.dust.points, this.sun, this.sky);
-    this.scene.onBeforeRender = (renderer, _scene, _camera, target) => {
+    this.inner.add(this.wall, this.half, this.fingers, this.dust.points, this.sun, this.sky);
+    this.finish = over(finish, { lens: { value: null }, size: number(1024), now: number(0), split: number(-2), veil: { value: new Color() } }, 0);
+    this.finish.material.transparent = false;
+    this.finish.frustumCulled = false;
+    this.scene.add(this.finish);
+    this.scene.onBeforeRender = (renderer, _scene, _camera, target) => void (this.size = (target as unknown as WebGLRenderTarget | null)?.height ?? renderer.domElement.height);
+    this.inner.onBeforeRender = (renderer, _scene, _camera, target) => {
       const gl = renderer as WebGLRenderer;
       gl.clippingPlanes = [this.cut];
       this.dust.points.material.uniforms.px.value = ((target as unknown as WebGLRenderTarget | null)?.height ?? gl.domElement.height) / 2;
     };
-    this.scene.onAfterRender = (renderer) => void ((renderer as WebGLRenderer).clippingPlanes = []);
+    this.inner.onAfterRender = (renderer) => void ((renderer as WebGLRenderer).clippingPlanes = []);
     this.cam.onSeen = (seen) => this.take(seen);
     // Names on shirts and products wait for their letters.
     void Promise.all(['400', '600', '700', '800', '900'].map((w) => document.fonts.load(`${w} 40px 'Unbounded Variable'`, 'Aă'))).finally(() => {
@@ -624,8 +688,51 @@ export class Mirror implements World {
     const before = new Set(this.people.list.map((p) => p.id));
     const list = this.people.update(seen.bodies, seen.faces, dt);
     for (const p of list) if (!before.has(p.id)) this.tally.people++;
+    for (const p of list) for (const i of [0, 1]) this.feel(p, i);
     this.tally.seconds += list.length * dt;
     this.onFrame?.(seen.frame);
+  }
+
+  /**
+   * Where the hand really is in this very picture: the skeleton comes late and guesses hands it cannot see,
+   * but the cut-out belongs to the picture. Moves from the guess to the skin around it, face and neck left out.
+   */
+  private feel(p: Person, side: number): void {
+    const { data, width } = this.mask.image as { data: Uint8Array; width: number };
+    const h = p.hands[side];
+    const key = `${p.slot}${side}`;
+    const spot = this.palms.get(key) ?? { x: h.x, y: h.y, skin: 0 };
+    this.palms.set(key, spot);
+    if (!h.up || width < 2) return void (spot.skin = 0);
+    let [x, y, skin] = [h.x, h.y, 0];
+    for (const reach of [p.head.r * 1.1, p.head.r * 0.6]) {
+      const n = Math.max(2, Math.round((reach * width) / 2));
+      const step = Math.max(1, Math.floor(n / 9));
+      const [cx, cy] = [(0.5 - x * 0.5) * width, (0.5 - y * 0.5) * width];
+      let [sum, all, sx, sy] = [0, 0, 0, 0];
+      for (let j = -n; j <= n; j += step)
+        for (let i = -n; i <= n; i += step) {
+          const d = (i * i + j * j) / (n * n);
+          if (d > 1) continue;
+          const [u, v] = [Math.round(cx + i), Math.round(cy + j)];
+          const w = 1 - d;
+          all += w;
+          if (u < 0 || v < 0 || u >= width || v >= width) continue;
+          const [px, py] = [1 - (2 * u) / width, 1 - (2 * v) / width];
+          if (this.people.list.some(({ head: f }) => Math.hypot(px - f.x, py - f.y) < f.r * 1.05 || (Math.abs(px - f.x) < f.r * 0.75 && py < f.y && py > f.y - f.r * 1.9))) continue;
+          const g = (w * data[(v * width + u) * 4 + 1]) / 255;
+          sum += g;
+          sx += g * px;
+          sy += g * py;
+        }
+      skin = sum / all;
+      if (skin < 0.08) break;
+      [x, y] = [sx / sum, sy / sum];
+    }
+    const jump = spot.skin === 0 || Math.hypot(x - spot.x, y - spot.y) > p.head.r * 0.5 ? 1 : 0.55;
+    spot.x += (x - spot.x) * jump;
+    spot.y += (y - spot.y) * jump;
+    spot.skin = skin;
   }
 
   update(dt: number, t: number, eye: Eye): void {
@@ -639,7 +746,8 @@ export class Mirror implements World {
     this.eye.x = eye.x;
     this.eye.y = eye.y;
     const live = this.lastSeen > 0 && performance.now() - this.lastSeen < 5000;
-    const c = this.campaign;
+    const c = (this.shown = this.campaign);
+    this.sinceDrawn += dt;
     const u = this.wall.material.uniforms;
     if (!live) {
       this.scan = this.hold0 = u.hasOld.value = 0;
@@ -704,21 +812,34 @@ export class Mirror implements World {
         head.act(p.head, t);
         heads[p.slot].set(p.head.x, p.head.y, size, pop);
       }
+      if (c.wear && p.head.eyes > 0) {
+        const shades = c.wear === 'shades' ? this.shadesFor(p.slot) : null;
+        const worn = c.wear === 'shades' ? null : this.wornFor(c.wear, p.slot);
+        const root = (shades ?? worn)!.root;
+        used.add(root);
+        const k = 1 - 1 / DISTANCE;
+        root.position.set(p.head.eyeX * k, p.head.eyeY * k, 1);
+        root.rotation.set(p.head.pitch, p.head.yaw, p.head.roll, 'YXZ');
+        root.scale.setScalar(p.head.eyeR * k);
+        shades?.act(Math.floor(this.look) + p.slot);
+        worn?.act(p, t, dt);
+      }
       if (c.item !== 'none' && this.scan >= 1) for (const i of [0, 1]) this.hold(p, i, c, dt, used);
     }
-    for (const h of this.heads.values()) h.root.visible = used.has(h.root);
+    for (const h of [...this.heads.values(), ...this.shades.values(), ...this.worn.values()]) h.root.visible = used.has(h.root);
     for (const [key, item] of this.items) {
       item.visible = used.has(item);
       if (!item.visible) this.held.delete(key);
     }
     this.fingers.visible = grips.some((g) => g.w > 0);
+    (this.fingers.material.uniforms.reach.value as Vector2).set(...((c.item === 'perfume' ? [0.42, 0.2] : [0.46, 0.36]) as [number, number]));
     this.dust.update(dt);
     if (dt === 0) this.rehearse();
   }
 
   /** The stage draws every world once before the show: let it meet all the materials then, not in front of people. */
   private rehearse(): void {
-    const all = [...(['planet', 'disco', 'helmet', 'tv'] as const).flatMap((k) => [0, 1].map((s) => this.headFor(k, s)!.root)), ...(['can', 'perfume'] as const).map((k) => this.itemFor(k, `${k}00`))];
+    const all = [...(['planet', 'disco', 'helmet', 'tv'] as const).flatMap((k) => [0, 1].map((s) => this.headFor(k, s)!.root)), ...(['can', 'perfume'] as const).map((k) => this.itemFor(k, `${k}00`)), this.shadesFor(0).root, ...(['flori', 'casti', 'fluturi', 'coroana'] as const).map((k) => this.wornFor(k, 0).root)];
     for (const root of all) {
       root.visible = true;
       root.position.set(0, 0, 0.3);
@@ -748,7 +869,7 @@ export class Mirror implements World {
       this.sky.color.set(place.sky);
       this.sky.groundColor.set(place.ground);
       this.sky.intensity = 0.8;
-      this.scene.environmentIntensity = 0.7;
+      this.inner.environmentIntensity = 0.7;
     } else {
       key.setRGB(1, 1, 1);
       this.sun.color.set('#fff4e8').lerp(room.tint, 0.5);
@@ -757,7 +878,7 @@ export class Mirror implements World {
       this.sky.color.set('#ffffff').lerp(room.tint, 0.6);
       this.sky.groundColor.set('#6a4a50').lerp(room.tint, 0.2);
       this.sky.intensity = 0.4 + room.level * 0.9;
-      this.scene.environmentIntensity = 0.35 + room.level * 0.5;
+      this.inner.environmentIntensity = 0.35 + room.level * 0.5;
     }
     sunlight.copy(this.sun.position).normalize();
   }
@@ -777,9 +898,30 @@ export class Mirror implements World {
       head = makeHead(kind, slot, this.frame)!;
       this.dress(head.root);
       this.heads.set(key, head);
-      this.scene.add(head.root);
+      this.inner.add(head.root);
     }
     return head;
+  }
+
+  private shadesFor(slot: number): Eyewear {
+    let pair = this.shades.get(slot);
+    if (!pair) {
+      pair = makeEyewear(this.frame);
+      this.shades.set(slot, pair);
+      this.inner.add(pair.root);
+    }
+    return pair;
+  }
+
+  private wornFor(kind: WornKind, slot: number): Worn {
+    const key = `${kind}${slot}`;
+    let worn = this.worn.get(key);
+    if (!worn) {
+      worn = makeWorn(kind, slot);
+      this.worn.set(key, worn);
+      this.inner.add(worn.root);
+    }
+    return worn;
   }
 
   private itemFor(kind: ItemKind, key: string): Group {
@@ -787,46 +929,46 @@ export class Mirror implements World {
     if (!item) {
       item = makeItem(kind)!;
       this.items.set(key, item);
-      this.scene.add(item);
+      this.inner.add(item);
     }
     return item;
   }
 
   /** Raise a hand and the product is in it. */
   private hold(p: Person, side: number, c: Campaign, dt: number, used: Set<object>): void {
-    const h = p.hands[side];
+    const palm = this.palms.get(`${p.slot}${side}`);
+    const h = { ...p.hands[side], ...(palm?.skin ? { x: palm.x, y: palm.y } : {}) };
     const key = `${c.item}${p.slot}${side}`;
     let held = this.held.get(key);
-    // Never too small to read from the back of the room.
-    const size0 = Math.max(0.4, Math.min(0.82, Math.hypot(...p.side) * 2 * 0.98));
+    // As tall as it is in life next to this person: a can is 17 cm, a head 24, and a raised hand is nearer.
+    const body = (p.head.r * 1.6 + Math.hypot(...p.side) * 1.05) / 2;
+    const size0 = Math.max(0.2, Math.min(0.7, body * (c.item === 'perfume' ? 0.85 : 1)));
     // Two hands together hold one product, not two grown into each other.
     // The hand that had it first keeps it. Side 0 is already dt older this frame when side 1 asks.
-    const other = p.hands[1 - side];
+    const other = this.palms.get(`${p.slot}${1 - side}`)?.skin ? { ...p.hands[1 - side], ...this.palms.get(`${p.slot}${1 - side}`) } : p.hands[1 - side];
     const theirs = this.held.get(`${c.item}${p.slot}${1 - side}`);
     const older = theirs && (!held || (side === 1 ? theirs.since - dt >= held.since : theirs.since > held.since));
-    const up = h.up && !(other.up && older && Math.hypot(h.x - other.x, h.y - other.y) < size0 * (held ? 0.6 : 0.8));
-    if (!up && !held) return;
+    const up = h.up && !!palm && palm.skin > (held ? 0.16 : 0.26) && !(other.up && older && Math.hypot(h.x - other.x, h.y - other.y) < size0 * (held ? 0.6 : 0.8));
+    // It comes into a hand that has come to rest, not one that flies by.
+    const last = this.moves.get(key) ?? { x: h.x, y: h.y, speed: 9 };
+    if (dt > 0) last.speed += (Math.hypot(h.x - last.x, h.y - last.y) / dt - last.speed) * (1 - Math.exp(-dt / 0.09));
+    last.x = h.x;
+    last.y = h.y;
+    this.moves.set(key, last);
+    if (!held && (!up || last.speed > size0 * 2)) return;
     const item = this.itemFor(c.item, key);
-    const tint = new Color(c.accent);
     const r = (): number => Math.random() - 0.5;
     const lean = Math.max(-0.4, Math.min(0.4, h.lean * 0.55));
     const away = h.x > p.head.x ? 1 : -1;
-    let x = h.x + Math.sin(lean) * size0 * 0.3;
-    let y = h.y + Math.cos(lean) * size0 * 0.3;
-    // Stays whole inside the ring.
-    const far = Math.hypot(x, y);
-    const most = 1 - size0 * 0.48;
-    if (far > most) [x, y] = [(x * most) / far, (y * most) / far];
+    // A can is held round its middle, a bottle by its foot: the fingers must not hide the glass.
+    const above = c.item === 'perfume' ? 0.38 : 0.16;
+    const x = h.x + Math.sin(lean) * size0 * above;
+    const y = h.y + Math.cos(lean) * size0 * above;
     if (!held) {
       held = { up: 0, since: 0, spray: 0.35 };
       this.held.set(key, held);
       this.tally.raised++;
       (item.userData.paint as (own: boolean) => void)(c.id === 'brand');
-      for (let n = 0; n < 46; n++) {
-        const a = Math.random() * Math.PI * 2;
-        const v = 0.9 + Math.random() * 2.4;
-        this.dust.add('spark', x + Math.cos(a) * size0 * 0.25, y + Math.sin(a) * size0 * 0.3, Math.cos(a) * v, Math.sin(a) * v, 0.02 + Math.random() * 0.035, n % 3 ? tint : WARM, 0.5 + Math.random() * 0.8);
-      }
     }
     held.since += dt;
     held.up = up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
@@ -842,12 +984,11 @@ export class Mirror implements World {
     const z = 4 - (p.slot * 2 + side) * 0.1;
     const k = 1 - z / DISTANCE;
     item.position.set(x * k, y * k, z);
-    item.rotation.set(0.1, Math.sin(this.t * 1.1 + side) * 0.3 + (1 - held.up) ** 2 * 7, -lean);
+    item.rotation.set(0.1, p.head.yaw * 0.4 + Math.sin(this.t * 0.7 + side) * 0.05 + (1 - held.up) ** 2 * 1.6, -lean);
     item.scale.setScalar(size * k);
     const u = this.wall.material.uniforms;
     const slot = p.slot * 2 + side;
-    (u.grips.value as Vector4[])[slot].set(h.x, h.y, size0, Math.min(1, held.up * 1.5) * Math.min(1, Math.max(0, 1.6 - Math.hypot(x - h.x, y - h.y) / size0 / 0.5)));
-    (u.bursts.value as number[])[slot] = held.since;
+    (u.grips.value as Vector4[])[slot].set(h.x, h.y, size0, Math.min(1, held.up * 1.5));
     if (!up || held.up < 1 || dt === 0) return;
     const mouth = (item.userData.mouth as number) * size;
     const mx = x + Math.sin(lean) * mouth;
@@ -865,8 +1006,6 @@ export class Mirror implements World {
       };
       for (let n = 0; n < 2; n++) this.dust.add('mist', mx, my, ...fan(), size0 * (0.28 + Math.random() * 0.34), MIST, 1.1 + Math.random() * 0.9);
       for (let n = 0; n < 3; n++) this.dust.add('spark', mx, my, ...fan(), 0.007 + Math.random() * 0.009, WARM, 0.5 + Math.random() * 0.7);
-    } else if (Math.random() < dt * 34) {
-      this.dust.add('bubble', mx + r() * size * 0.36, my, r() * 0.35, 0.3 + Math.random() * 0.4, 0.014 + Math.random() ** 2 * 0.045, new Color('#ffffff').lerp(tint, Math.random() * 0.6), 1.5);
     }
   }
 
@@ -904,22 +1043,63 @@ export class Mirror implements World {
     }
   }
 
+  /** Shiny things reflect this very room and a few lamps. Done anew for every look, the light may have changed. */
+  private reflect(renderer: WebGLRenderer): void {
+    this.reflected = this.index;
+    this.reflectedRoom = this.lastSeen > 0;
+    const scene = studio(false);
+    if (this.reflectedRoom) {
+      scene.add(
+        new Mesh(
+          new SphereGeometry(9.5, 32, 24),
+          new ShaderMaterial({ side: BackSide, uniforms: { frame: this.frame }, vertexShader: `varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: around }),
+        ),
+      );
+    }
+    const maker = new PMREMGenerator(renderer);
+    const made = maker.fromScene(scene, 0.02);
+    maker.dispose();
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      (o.geometry as PlaneGeometry).dispose();
+      (o.material as Partial<MeshStandardMaterial>).map?.dispose();
+      (o.material as ShaderMaterial).dispose();
+    });
+    this.reflection?.dispose();
+    this.reflection = made;
+    this.inner.environment = made.texture;
+  }
+
+  private affect(renderer: WebGLRenderer, out: WebGLRenderTarget, split: number): void {
+    const c = this.shown;
+    const line = this.wall.material.uniforms.line.value as number;
+    this.effects.run(renderer, c.effect!, { lens: this.lens!.texture, size: this.size, t: this.t, dt: this.sinceDrawn, people: this.people.list, line, split, accent: c.accent }, out);
+    this.sinceDrawn = 0;
+  }
+
   prepare(renderer: WebGLRenderer): void {
-    if (!this.scene.environment) {
+    if (!this.party) {
       const maker = new PMREMGenerator(renderer);
-      this.scene.environment = maker.fromScene(studio(false), 0.015).texture;
       this.party = maker.fromScene(studio(true), 0.005).texture;
       maker.dispose();
       for (const h of this.heads.values()) this.dress(h.root);
+      this.effects.warm(renderer);
     }
+    if (this.reflected !== this.index || (this.lastSeen > 0 && !this.reflectedRoom)) this.reflect(renderer);
     const u = this.wall.material.uniforms;
     if (this.keepOld === 'now') {
       this.keepOld = 'no';
       this.old ??= target(1024, 4);
       const split = this.half.visible;
       this.half.visible = false;
-      renderer.setRenderTarget(this.old);
-      renderer.render(this.scene, this.camera);
+      if (this.shown.effect && this.lens) {
+        renderer.setRenderTarget(this.lens);
+        renderer.render(this.inner, this.camera);
+        this.affect(renderer, this.old, -2);
+      } else {
+        renderer.setRenderTarget(this.old);
+        renderer.render(this.inner, this.camera);
+      }
       renderer.setRenderTarget(null);
       this.half.visible = split;
       // The shader reads it from the next drawing on, when the new look begins at the top.
@@ -953,6 +1133,23 @@ export class Mirror implements World {
       renderer.render(back.scene, back.camera);
       u.back.value = this.backTarget.texture;
     }
+    this.lens ??= target(this.size, 4);
+    if (this.lens.width !== this.size) this.lens.setSize(this.size, this.size);
+    renderer.setRenderTarget(this.lens);
+    renderer.render(this.inner, this.camera);
+    const affected = this.shown.effect && this.lastSeen > 0;
+    if (!affected) this.effects.use(null);
+    if (affected) {
+      this.effected ??= target(this.size, 0);
+      if (this.effected.width !== this.size) this.effected.setSize(this.size, this.size);
+      this.affect(renderer, this.effected, this.split ?? -2);
+    }
+    const f = this.finish.material.uniforms;
+    f.lens.value = affected ? this.effected!.texture : this.lens.texture;
+    f.size.value = this.size;
+    f.now.value = this.t % 100;
+    f.split.value = this.split ?? -2;
+    (f.veil.value as Color).copy(this.room.tint).multiplyScalar(0.3 + this.room.level);
     renderer.setRenderTarget(null);
   }
 }

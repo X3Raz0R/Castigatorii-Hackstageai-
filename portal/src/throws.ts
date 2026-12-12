@@ -3,6 +3,7 @@
  * edge to edge. It stays, exactly as it was taken, until the next one.
  */
 import { Vector3 } from 'three';
+import type { Object3D } from 'three';
 import type { Shot } from '../../shared/v2.ts';
 import { Card, fitInCircle } from './card.ts';
 import { fill } from './fill.ts';
@@ -21,6 +22,16 @@ export interface Place {
   turn: number;
 }
 
+/** A photo that goes round the ring straight to its own place, and never fills it. The host draws the card and owns it. */
+export interface Orbit {
+  card: Object3D;
+  seconds: number;
+  /** Where it ends. */
+  at: { x: number; y: number };
+  /** 0 in the hand, 1 in its place. */
+  pose(p: number): void;
+}
+
 export interface ThrowHost {
   /** First pixels are on the screen. */
   landed(shot: Shot): void;
@@ -30,6 +41,17 @@ export interface ThrowHost {
   place(photo: Photo): (() => Place) | null;
   joined(photo: Photo): void;
   holdSeconds(): number;
+  /** Set and not null: this one circles to its place from `from`, at the window's edge; joined() tells when it is there. */
+  orbit?(photo: Photo, from: Vector3, speed: number): Orbit | null;
+}
+
+interface Orbiting {
+  shot: Shot;
+  photo: Photo;
+  speed: number;
+  age: number;
+  seen: boolean;
+  orbit: Orbit;
 }
 
 interface Flight {
@@ -63,6 +85,10 @@ const MIN_HOLD = 1.9;
 const INSET_R = 0.2;
 const INSET_AT = -0.52;
 
+/** Orbits start this far apart, so each one is seen to leave, and its author's name stays up this long. */
+const ORBIT_GAP_S = 0.2;
+const NAME_S = 4.5;
+
 const inOut = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 /** Past the mark and back. */
 const punch = (p: number): number => 1 + 2.1 * (p - 1) ** 3 + 1.1 * (p - 1) ** 2;
@@ -81,6 +107,10 @@ export class Throws {
   private readonly queue: Waiting[] = [];
   private active: Flight | null = null;
   private readonly leaving: Flight[] = [];
+  private readonly orbiting: Orbiting[] = [];
+  /** Whose name is up, of those that circled. */
+  private named: { shot: Shot; age: number } | null = null;
+  private sinceOrbit = 9;
   private readonly landedAt = new Map<string, { speed: number }>();
   private order = 0;
 
@@ -90,12 +120,13 @@ export class Throws {
   }
 
   get showing(): Shot | null {
-    return this.active?.shot ?? null;
+    return this.active?.shot ?? this.named?.shot ?? null;
   }
 
   add(shot: Shot, speed: number): void {
     const last = this.landedAt.get(shot.id);
-    if ((this.active?.shot.id === shot.id && this.active.speed === speed) || last?.speed === speed) {
+    const same = (f: { shot: Shot; speed: number } | null): boolean => f?.shot.id === shot.id && f.speed === speed;
+    if (same(this.active) || this.orbiting.some(same) || last?.speed === speed) {
       this.host.landed(shot);
       return;
     }
@@ -120,6 +151,13 @@ export class Throws {
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       if (this.leaving[i].shot.id === shotId) this.drop(this.leaving.splice(i, 1)[0]);
     }
+    for (let i = this.orbiting.length - 1; i >= 0; i--) {
+      if (this.orbiting[i].shot.id === shotId) this.orbiting.splice(i, 1)[0].orbit.card.removeFromParent();
+    }
+    if (this.named?.shot.id === shotId) {
+      this.named = null;
+      this.host.showing(null);
+    }
     if (this.active?.shot.id === shotId) {
       this.drop(this.active);
       this.active = null;
@@ -130,6 +168,11 @@ export class Throws {
 
   /** The operator changed the scene: the photo makes room. */
   release(): void {
+    for (const o of this.orbiting.splice(0)) this.settle(o);
+    if (this.named) {
+      this.named = null;
+      if (!this.active) this.host.showing(null);
+    }
     const f = this.active;
     if (!f) return;
     this.active = null;
@@ -152,6 +195,70 @@ export class Throws {
     const to = this.host.place(f.photo);
     f.exit = to ? { at: f.age, kind: 'place', to } : { at: f.age, kind: 'dissolve' };
     this.leaving.push(f);
+  }
+
+  /** Told once, when the first frame with the photo in it has been on the screen. */
+  private tell(f: { shot: Shot; speed: number }, then: () => void): void {
+    let told = false;
+    const tell = (): void => {
+      if (told) return;
+      told = true;
+      this.landedAt.set(f.shot.id, { speed: f.speed });
+      this.host.landed(f.shot);
+      then();
+    };
+    requestAnimationFrame(tell);
+    setTimeout(tell, 40); // a covered window gets no animation frames
+  }
+
+  /** In its place, wherever it was on the way. */
+  private settle(o: Orbiting): void {
+    o.orbit.card.removeFromParent();
+    this.host.joined(o.photo);
+  }
+
+  /** False when the host has no place to circle to, and the photo fills the ring as ever. */
+  private launchOrbit({ shot, speed }: Waiting, photo: Photo): boolean {
+    const z = 1.1;
+    const near = (3.5 - z) / 3.5;
+    const floor = -this.stage.view.halfH * near;
+    const edge = this.stage.phoneEdge;
+    // Half of it already inside the window, so the very first frame shows it.
+    const from = edge === null ? new Vector3((Math.random() - 0.5) * 0.5, floor, z) : new Vector3(edge * near, floor * 0.42, z);
+    const orbit = this.host.orbit?.(photo, from, speed);
+    if (!orbit) return false;
+    orbit.card.renderOrder = 20 + (this.order++ % 10) * 2;
+    this.stage.scene.add(orbit.card);
+    this.orbiting.push({ shot, photo, speed, age: 0, seen: false, orbit });
+    this.sinceOrbit = 0;
+    sound.whoosh(speed);
+    return true;
+  }
+
+  private updateOrbits(dt: number): void {
+    this.sinceOrbit += dt;
+    if (this.named && (this.named.age += dt) > NAME_S) {
+      this.named = null;
+      if (!this.active) this.host.showing(null);
+    }
+    for (const o of [...this.orbiting]) {
+      if (o.seen) o.age += dt;
+      const p = clamp(o.age / o.orbit.seconds);
+      o.orbit.pose(p);
+      if (!o.seen) {
+        o.seen = true;
+        this.tell(o, () => {
+          if (!this.orbiting.includes(o)) return;
+          this.named = { shot: o.shot, age: 0 };
+          this.host.showing(o.photo);
+        });
+      }
+      if (p < 1) continue;
+      this.orbiting.splice(this.orbiting.indexOf(o), 1);
+      this.settle(o);
+      this.stage.impact(o.orbit.at.x, o.orbit.at.y, o.speed * 0.3);
+      sound.thud(o.speed * 0.5);
+    }
   }
 
   private launch(shot: Shot, photo: Photo, speed: number): void {
@@ -268,7 +375,17 @@ export class Throws {
 
   update(dt: number): void {
     // The first one that is ready: a photo that never arrives must not hold up the others.
-    const next = this.queue.find((q) => q.photo);
+    let next = this.queue.find((q) => q.photo);
+    if (next?.photo) {
+      const { id } = next.shot;
+      const wait = this.orbiting.length > 0 && (this.sinceOrbit < ORBIT_GAP_S || this.orbiting.some((o) => o.shot.id === id));
+      if (wait) next = undefined;
+      else if (this.launchOrbit(next, next.photo)) {
+        this.queue.splice(this.queue.indexOf(next), 1);
+        next = undefined;
+      }
+    }
+    this.updateOrbits(dt);
     const f0 = this.active;
     if (f0 && next && f0.age > MIN_HOLD) {
       // It stays behind the new one until that one hits.
@@ -288,16 +405,9 @@ export class Throws {
       if (!f.seen) {
         // This frame draws it; by the next one it has been presented.
         f.seen = true;
-        let told = false;
-        const tell = (): void => {
-          if (told) return;
-          told = true;
-          this.landedAt.set(f.shot.id, { speed: f.speed });
-          this.host.landed(f.shot);
+        this.tell(f, () => {
           if (this.active === f) this.host.showing(f.photo);
-        };
-        requestAnimationFrame(tell);
-        setTimeout(tell, 40); // a covered window gets no animation frames
+        });
       }
     }
     for (let i = this.leaving.length - 1; i >= 0; i--) {

@@ -26,6 +26,8 @@ interface Picture {
   t: number;
   frame: ImageBitmap;
   cut: { mask: Uint8Array | null; light: Uint8Array } | null;
+  /** The face tracker was free and got this very picture too. */
+  face: boolean;
 }
 
 /** Mean brightness of the clothes in a box of the picture, 0..1; null: hardly any clothes there. */
@@ -51,7 +53,8 @@ export class Camera {
   onState: (state: CameraState) => void = () => {};
   readonly video = document.createElement('video');
   private readonly trackers = new Map<Job, Tracker>();
-  private picture: Picture | null = null;
+  /** Oldest first; at most two: one may wait for its faces while the next is being cut out. */
+  private line: Picture[] = [];
   private making = false;
   private bodies: { t: number; list: Body[] } = { t: 0, list: [] };
   private faces: { t: number; list: Face[] } = { t: 0, list: [] };
@@ -90,7 +93,8 @@ export class Camera {
         me.busySince = 0;
         me.answered = true;
         if (data.job === 'mask') {
-          if (this.picture?.t === data.t) this.picture.cut = data;
+          const p = this.line.find((q) => q.t === data.t);
+          if (p) p.cut = data;
         } else if (data.job === 'bodies') this.bodies = { t: data.t, list: data.bodies };
         else this.faces = { t: data.t, list: data.faces };
       }
@@ -122,8 +126,12 @@ export class Camera {
   private close(): void {
     for (const track of (this.video.srcObject as MediaStream | null)?.getTracks() ?? []) track.stop();
     this.video.srcObject = null;
-    this.picture?.frame.close();
-    this.picture = null;
+    this.drop();
+  }
+
+  private drop(): void {
+    for (const p of this.line) p.frame.close();
+    this.line = [];
   }
 
   private async open(): Promise<void> {
@@ -170,15 +178,16 @@ export class Camera {
       console.warn('[mirror] tracker stuck, starting another:', job);
       w.worker.terminate();
       this.hire(job);
-      if (job === 'mask') {
-        this.picture?.frame.close();
-        this.picture = null;
-      }
+      if (job === 'mask') this.drop();
     }
-    if (this.picture?.cut) this.deliver(this.picture, now);
+    // Glasses sit still on a face only if picture and face belong together. So a picture waits for its own
+    // faces, but never longer than it takes to cut out the next one: that costs no pictures a second.
+    const [first, next] = this.line;
+    const coming = first?.face && this.faces.list.length > 0 && this.faces.t < first.t;
+    if (first?.cut && (!coming || next?.cut)) this.deliver(this.line.shift()!, now);
 
     const v = this.video;
-    if (this.making || this.picture || this.state !== 'on' || !v.videoWidth || v.currentTime === this.lastTime) return;
+    if (this.making || this.line.length > 1 || this.trackers.get('mask')?.busySince || this.state !== 'on' || !v.videoWidth || v.currentTime === this.lastTime) return;
     if (!JOBS.every((job) => this.trackers.get(job)?.ready)) return;
     this.lastTime = v.currentTime;
     this.making = true;
@@ -199,7 +208,7 @@ export class Camera {
       for (const b of [frame, ...small]) b.close();
       return;
     }
-    this.picture = { t, frame, cut: null };
+    this.line.push({ t, frame, cut: null, face: free.includes('faces') });
     free.forEach((job, i) => {
       const w = this.trackers.get(job)!;
       w.busySince = performance.now();
@@ -209,7 +218,6 @@ export class Camera {
 
   private deliver(p: Picture, now: number): void {
     const { mask, light } = p.cut!;
-    this.picture = null;
     for (const found of [this.bodies, this.faces]) for (const one of found.list) one.late = Math.max(0, (p.t - found.t) / 1000);
     if (mask) {
       for (const b of this.bodies.list) {

@@ -7,23 +7,33 @@ import {
   CapsuleGeometry,
   CatmullRomCurve3,
   Color,
+  CustomBlending,
   CylinderGeometry,
+  DataTexture,
   DoubleSide,
   Euler,
+  ExtrudeGeometry,
   Group,
   InstancedMesh,
   LatheGeometry,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
   Object3D,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  Path,
   PlaneGeometry,
   Quaternion,
+  RepeatWrapping,
+  RGBAFormat,
   RingGeometry,
   Scene,
   ShaderMaterial,
+  Shape,
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
@@ -609,198 +619,515 @@ export function makeHead(kind: HeadKind, slot: number, film: { value: Texture | 
 
 // ── things in the hand: about one unit tall, held a third of the way up ──
 
-const CREAM = '#fff3dc';
+const CREAM = '#efe4cf';
 
-function perfume(): Group {
-  const root = new Group();
-  // Thick clear glass that bends what is behind it.
-  const glass = new MeshPhysicalMaterial({
-    color: '#fff6ea',
-    roughness: 0,
-    transmission: 1,
-    thickness: 0.16,
-    ior: 1.5,
-    attenuationColor: '#ffc98a',
-    attenuationDistance: 0.9,
-    envMapIntensity: 1.5,
-  });
-  const gold = new MeshPhysicalMaterial({ color: '#f2c279', metalness: 1, roughness: 0.16, envMapIntensity: 1.7 });
-  const edge = Array.from({ length: 15 }, (_, i): [number, number] => {
-    const a = (i / 14) * Math.PI;
-    return [0.385 + Math.sin(a) * 0.06, -Math.cos(a) * 0.125];
-  });
-  const flask = turned([[0, -0.125], ...edge, [0, 0.125]], glass, 96);
-  // The liquid stays level while the bottle leans.
-  const level = { value: 0 };
-  const juice = turned(
-    [[0, -0.07], [0.33, -0.07], [0.352, -0.05], [0.36, 0], [0.352, 0.05], [0.33, 0.07], [0, 0.07]],
-    new ShaderMaterial({
-      side: DoubleSide,
-      clipping: true,
-      uniforms: { level },
-      vertexShader: `#include <clipping_planes_pars_vertex>
-        varying vec3 at; varying float up; uniform float level;
-        void main() { ${CLIP_VERTEX}
-          at = vec3(position.x, -position.z, position.y);
-          up = (modelMatrix * vec4(position, 0.0)).y - level; }`,
-      fragmentShader: `#include <clipping_planes_pars_fragment>
-        varying vec3 at; varying float up;
-        void main() {
-          #include <clipping_planes_fragment>
-          if (up > 0.0) discard;
-          float r = length(at.xy) / 0.36;
-          // Light falls in from the upper left and gathers at the lower right.
-          float pool = smoothstep(0.8, 0.0, length(at.xy / 0.36 - vec2(0.36, -0.5)));
-          vec3 c = mix(vec3(0.95, 0.3, 0.035), vec3(0.28, 0.05, 0.006), smoothstep(0.1, 1.0, r));
-          c += vec3(1.0, 0.5, 0.1) * pool * 0.85;
-          c += vec3(1.0, 0.6, 0.22) * smoothstep(0.9, 1.0, r) * smoothstep(0.2, 0.9, dot(at.xy / max(r, 0.01) / 0.36, vec2(0.5, -0.8))) * 0.7;
-          if (!gl_FrontFacing) c = vec3(1.0, 0.62, 0.2);
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-    }),
-    96,
+/** Made the first time somebody needs it, then shared by every hand. */
+function once<T>(make: () => T): () => T {
+  let made: T | undefined;
+  return () => (made ??= make());
+}
+
+/** Adds our own lines to a standard material. Lamps on its edges stay near white, as `tamed` does for the rest. */
+function reworked(m: MeshStandardMaterial, vertex: Record<string, string>, fragment: Record<string, string>, uniforms: Record<string, { value: unknown }> = {}): void {
+  m.userData.own = true;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    for (const [k, v] of Object.entries(vertex)) s.vertexShader = s.vertexShader.replace(k, v);
+    for (const [k, v] of Object.entries(fragment)) s.fragmentShader = s.fragmentShader.replace(k, v);
+  };
+  const key = JSON.stringify([vertex, fragment]);
+  m.customProgramCacheKey = () => key;
+}
+
+const gold = once(() => {
+  const m = new MeshPhysicalMaterial({ color: '#e0b878', metalness: 1, roughness: 0.2, envMapIntensity: 1.5 });
+  // Handled metal: rubbed dull here and there, never a perfect mirror.
+  reworked(
+    m,
+    { '#include <common>': '#include <common>\nvarying vec3 vAt;', '#include <begin_vertex>': '#include <begin_vertex>\nvAt = position;' },
+    {
+      '#include <common>': `#include <common>\nvarying vec3 vAt;\n${NOISE3}`,
+      '#include <roughnessmap_fragment>': `float worn = fbm3(vAt * vec3(34.0, 60.0, 34.0)); float roughnessFactor = roughness + 0.2 * smoothstep(0.4, 0.75, worn); diffuseColor.rgb *= 1.0 - 0.1 * smoothstep(0.5, 0.8, worn);`,
+      '#include <opaque_fragment>': 'outgoingLight = min(outgoingLight, vec3(1.1));\n#include <opaque_fragment>',
+    },
   );
-  juice.onBeforeRender = () => void (level.value = root.scale.y * 0.21);
-  flask.rotation.x = juice.rotation.x = Math.PI / 2;
-  const ring = new Mesh(new TorusGeometry(0.452, 0.03, 20, 96), gold);
-  const neck = turned([[0.1, 0.43], [0.105, 0.46], [0.085, 0.475], [0.085, 0.53], [0.11, 0.54], [0.11, 0.56], [0, 0.56]], gold, 48);
-  // The stopper is a planet with its ring.
-  const ball = new Mesh(new SphereGeometry(0.125, 48, 36), new MeshPhysicalMaterial({ color: '#2a0d08', roughness: 0.12, clearcoat: 1, envMapIntensity: 1.6 }));
-  const orbit = new Mesh(new TorusGeometry(0.195, 0.014, 12, 72), gold);
-  ball.position.y = orbit.position.y = 0.665;
-  orbit.rotation.set(Math.PI / 2 - 0.32, 0.22, 0);
+  return m;
+});
+
+const FLASK_R = 0.365;
+/** The glass stands on a flat foot. */
+const FOOT = -0.335;
+
+/**
+ * Thick glass with the perfume inside, in one drawing: each ray is bent at the surface and followed to
+ * the hollow in the middle, where it meets air, perfume or the solid glass around. Real transmission
+ * would make three render the whole scene once more.
+ */
+const flaskGlass = once(() => {
+  const m = new MeshPhysicalMaterial({
+    color: '#000000',
+    roughness: 0.045,
+    envMapIntensity: 1.35,
+    transparent: true,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+  });
+  reworked(
+    m,
+    {
+      '#include <common>': '#include <common>\nvarying vec3 vAt, vFrom, vUp; varying mat3 vOut;',
+      '#include <begin_vertex>': `#include <begin_vertex>
+        vAt = position;
+        vFrom = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+        vUp = normalize(vec3(modelMatrix[0].y, modelMatrix[1].y, modelMatrix[2].y));
+        vOut = mat3(normalize(modelMatrix[0].xyz), normalize(modelMatrix[1].xyz), normalize(modelMatrix[2].xyz));`,
+    },
+    {
+      '#include <common>': `#include <common>
+        varying vec3 vAt, vFrom, vUp; varying mat3 vOut;
+        // A lamp seen through so much glass is bright, not blinding.
+        vec3 dimmed(vec3 c) { return c / (1.0 + c); }`,
+      '#include <opaque_fragment>': `
+        #ifdef USE_ENVMAP
+        #define THROUGH(way, rough) dimmed(textureLod(envMap, envMapRotation * (vOut * normalize(way)), roughnessToMip(rough)).rgb * envMapIntensity)
+        #else
+        #define THROUGH(way, rough) vec3(0.2)
+        #endif
+        vec3 nW = transformNormalByInverseViewMatrix(normal, viewMatrix);
+        vec3 nL = normalize(nW * vOut);
+        vec3 ray = refract(normalize(vAt - vFrom), nL, 0.66);
+        // Where the ray passes the front and the back of the hollow.
+        vec2 run = ray.xy / max(-ray.z, 0.25);
+        vec3 pf = vec3(vAt.xy + run * (vAt.z - 0.05), 0.05), pb = vec3(vAt.xy + run * (vAt.z + 0.06), -0.06);
+        const vec2 MID = vec2(0.0, 0.035);
+        const float HOLLOW = 0.294;
+        float rf = length(pf.xy - MID) / HOLLOW, rb = length(pb.xy - MID) / HOLLOW;
+        float w = fwidth(rf) + 0.004;
+        float within = smoothstep(1.0 + w, 1.0 - w, rf), behind = smoothstep(1.0 + w, 1.0 - w, rb);
+        // Level with the room, whichever way the bottle leans.
+        const float LEVEL = 0.196;
+        float uf = dot(pf, vUp) - LEVEL, ub = dot(pb, vUp) - LEVEL;
+        float e = fwidth(uf) + 0.0015;
+        float wet = smoothstep(e, -e, uf), wetBack = smoothstep(e, -e, ub);
+        // Light in the room falls on it as on everything else.
+        vec3 lit = (irradiance + iblIrradiance) * 0.32;
+        // Solid glass bends the room hard: bands of light and dark, a little green.
+        vec3 solid = THROUGH(vec3(ray.xy * 2.6 - nL.xy * 0.8, ray.z), 0.16) * vec3(0.8, 0.86, 0.82);
+        float side = length(vAt.xy) / ${FLASK_R.toFixed(3)};
+        vec3 c = solid * solid * 0.6 + solid * 0.06;
+        float a = 0.2 + 0.5 * smoothstep(0.84, 1.0, side) + 0.22 * smoothstep(-0.24, -0.335, vAt.y);
+        // The perfume is a lens too: what is above shows below. Thin at its rim, deep in the middle.
+        vec2 q = (pf.xy - MID) / HOLLOW;
+        float deep = sqrt(max(1.0 - rf * rf, 0.0));
+        vec3 through = THROUGH(vec3(-q * 1.3, -0.75), 0.45) * 0.75 + lit * (0.42 + 1.0 * smoothstep(0.5, -0.95, q.y));
+        vec3 perfume = through * exp(-vec3(0.2, 1.22, 4.2) * (0.66 + 0.66 * deep));
+        // Light gathers low in the perfume, away from the window.
+        vec2 pool = (q - vec2(0.3, -0.6)) / vec2(0.62, 0.3);
+        perfume += lit * vec3(0.95, 0.38, 0.04) * exp(-dot(pool, pool)) * 0.5;
+        vec3 air = THROUGH(ray, 0.3) * 0.05;
+        vec3 inner = mix(air, perfume, wet);
+        float ia = mix(0.1, 0.88, wet);
+        // The pump's thin tube goes down to the bottom, and looks broken where the perfume begins.
+        float tube = (pf.x + pb.x) * 0.5 - 0.004 - wet * 0.007 - pf.y * 0.02, thick = 0.0065;
+        float inTube = smoothstep(thick, thick * 0.7, abs(tube)) * step(-0.2, pf.y);
+        inner = mix(inner, inner * mix(vec3(0.62), vec3(1.5, 1.45, 1.3), smoothstep(thick, 0.0, abs(tube + 0.0025))), inTube * 0.75);
+        // Between the front and the back edge of the perfume one sees its surface.
+        float top = (1.0 - wet) * wetBack * behind;
+        inner = mix(inner, perfume * 0.6 + lit * vec3(0.5, 0.33, 0.16), top * 0.85);
+        ia = mix(ia, 0.7, top);
+        // It climbs a little up the glass: a thin dark line with light on top.
+        inner *= 1.0 - 0.5 * exp(-pow((uf + 0.006) / 0.005, 2.0));
+        inner += lit * vec3(1.0, 0.8, 0.5) * 0.55 * exp(-pow((uf - 0.003) / 0.0035, 2.0));
+        c = mix(c, inner, within);
+        a = mix(a, ia, within);
+        // The wall of the hollow turns away from us: dark outside, bright inside.
+        float wall = exp(-pow((rf - 1.012) / 0.02, 2.0));
+        c = mix(c, lit * vec3(0.16, 0.13, 0.1), wall * 0.55);
+        a = max(a, wall * 0.6);
+        float gleam = exp(-pow((rf - 0.972) / 0.014, 2.0)) * (0.25 + 0.75 * max(dot(normalize(q), vec2(0.55, -0.83)), 0.0));
+        c += lit * mix(vec3(0.7), vec3(1.0, 0.62, 0.22), wet) * gleam * 0.8;
+        outgoingLight = min(c * mix(1.0, 0.72, smoothstep(0.9, 1.0, side)) + totalSpecular, vec3(1.1));
+        diffuseColor.a = clamp(a + dot(totalSpecular, vec3(0.2)), 0.0, 1.0);
+        #include <opaque_fragment>`,
+    },
+  );
+  return m;
+});
+
+const flaskShape = once(() => {
+  // Nearly flat faces with a round edge, so the front catches long soft reflections.
+  const half: Turned = [[0, 0.122], [0.1, 0.12], [0.2, 0.114], [0.28, 0.103], [0.325, 0.09], [0.347, 0.074], [0.36, 0.05], [FLASK_R, 0.02]];
+  const shape = new LatheGeometry([...half.map(([x, y]): [number, number] => [x, -y]), ...half.reverse()].map(([x, y]) => new Vector2(x, y)), 128).rotateX(Math.PI / 2);
+  const p = shape.attributes.position;
+  const n = shape.attributes.normal;
+  const v = new Vector3();
+  const down = new Vector3(0, -1, 0);
+  for (let i = 0; i < p.count; i++) {
+    const over = (p.getY(i) - FOOT) / 0.007;
+    if (over > 6) continue;
+    p.setY(i, FOOT + 0.007 * Math.log1p(Math.exp(over)));
+    v.fromBufferAttribute(n, i).lerp(down, 0.8 / (1 + Math.exp(over))).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return shape;
+});
+
+/** Small gold print, as on real bottles. */
+const kepraPrint = once(() => {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = canvas.height = 1024;
   const map = new CanvasTexture(canvas);
   map.colorSpace = 'srgb';
   map.anisotropy = 8;
   const paint = (): void => {
     const g = canvas.getContext('2d')!;
     g.setTransform(2, 0, 0, 2, 0, 0);
-    g.clearRect(0, 0, 512, 256);
-    g.shadowColor = 'rgba(60,14,0,.7)';
-    g.shadowBlur = 14;
-    chest(g, 'KEPRA', 128, 470, CREAM, 700, 130);
+    g.clearRect(0, 0, 512, 512);
+    g.strokeStyle = CREAM;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.ellipse(256, 120, 92, 20, -0.3, 0, Math.PI * 2);
+    g.stroke();
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    g.arc(256, 120, 45, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = CREAM;
+    g.beginPath();
+    g.arc(256, 120, 38, 0, Math.PI * 2);
+    g.fill();
+    g.letterSpacing = '14px';
+    chest(g, 'KEPRA', 250, 440, CREAM, 600, 96);
+    g.letterSpacing = '6px';
+    chest(g, 'EAU DE PARFUM', 330, 330, CREAM, 400, 30);
+    g.letterSpacing = '2px';
+    chest(g, '50 ml  ·  1.7 fl.oz', 440, 200, CREAM, 400, 18);
+    g.letterSpacing = '0px';
     map.needsUpdate = true;
   };
   paint();
-  root.userData.paint = paint;
-  const label = new Mesh(new PlaneGeometry(0.76, 0.38), new MeshBasicMaterial({ transparent: true, depthWrite: false, map }));
-  label.position.set(0, 0.01, 0.135);
+  // Lit like the rest, so it is never brighter than the room.
+  const material = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.45, color: '#fff6e6' });
+  return { material, paint };
+});
+
+const perfumeShapes = once(() => {
+  const spin = (pts: Turned, parts = 64): LatheGeometry => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), parts);
+  return {
+    // A pressed collar, then the pump under the stopper.
+    neck: spin([[0.1, -0.004], [0.104, 0.004], [0.104, 0.016], [0.099, 0.022], [0.078, 0.026], [0.0755, 0.031], [0.0755, 0.078], [0.078, 0.082], [0.078, 0.092], [0.072, 0.098], [0.03, 0.1], [0.026, 0.104], [0.026, 0.125]]),
+    ball: new SphereGeometry(0.088, 48, 32),
+    orbit: new TorusGeometry(0.138, 0.0085, 10, 72),
+    print: new PlaneGeometry(0.34, 0.34),
+    lacquer: new MeshPhysicalMaterial({ color: '#1c0b08', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.07 }),
+  };
+});
+
+function perfume(): Group {
+  const root = new Group();
+  const s = perfumeShapes();
+  const print = kepraPrint();
+  const flask = new Mesh(flaskShape(), flaskGlass());
+  // Glass is drawn after what stands behind it.
+  flask.renderOrder = 2;
+  flask.position.y = -0.14;
+  const neck = new Mesh(s.neck, gold());
+  neck.position.y = 0.22;
+  const ball = new Mesh(s.ball, s.lacquer);
+  const orbit = new Mesh(s.orbit, gold());
+  ball.position.y = orbit.position.y = 0.408;
+  orbit.rotation.set(Math.PI / 2 - 0.3, 0.24, 0);
+  const label = new Mesh(s.print, print.material);
+  label.position.set(0, -0.13, 0.124);
   label.renderOrder = 3;
-  root.add(juice, flask, ring, neck, ball, orbit, label);
-  root.userData.mouth = 0.52;
+  root.add(flask, neck, ball, orbit, label);
+  root.userData.paint = print.paint;
+  root.userData.mouth = 0.33;
   return root;
 }
 
-/** Cold drops on metal, as a picture of slopes: each one bends the light like a small lens. */
-function drops(): CanvasTexture {
-  const [w, h] = [1024, 512];
-  const t = painted(w, h, (g) => {
-    const img = g.createImageData(w, h);
-    const px = img.data;
-    for (let i = 0; i < px.length; i += 4) px.set([128, 128, 255, 255], i);
-    const rnd = seeded(11);
-    for (let n = 0; n < 520; n++) {
-      const r = 2.5 + rnd() ** 4 * 15;
-      const cx = rnd() * w;
-      const cy = rnd() * h;
-      const long = r * (1 + rnd() * 0.35);
-      for (let y = Math.floor(-long); y <= long; y++) {
-        const py = Math.floor(cy + y);
-        if (py < 0 || py >= h) continue;
-        for (let x = Math.floor(-r); x <= r; x++) {
-          const u = x / r;
-          const v = y / long;
-          const d = Math.hypot(u, v);
-          if (d > 1) continue;
-          const slope = (Math.sqrt(d) * 112);
-          px.set([128 + u * slope, 128 - v * slope, 128 + Math.sqrt(1 - d * d * d * 0.76) * 127], (py * w + ((Math.floor(cx + x) + w) % w)) * 4);
-        }
+/** The can's print, as tall as the ink goes. Half a litre: 66 mm wide, 168 tall. */
+const CAN_R = 0.196;
+const INK_LOW = -0.472;
+const INK_HIGH = 0.462;
+
+/**
+ * Cold water on the can. Red and green: how the surface leans; blue: under a drop; alpha: how misty.
+ * Fine beads everywhere, more below; some grew, ran down and took the mist with them.
+ */
+const condensation = once(() => {
+  const [w, h] = [1024, 768];
+  const px = new Uint8Array(w * h * 4);
+  const rnd = seeded(11);
+  const brushed = Array.from({ length: w }, () => 128 + (rnd() - 0.5) * 9);
+  const blur = Array.from({ length: 24 }, () => rnd());
+  for (let y = 0; y < h; y++) {
+    const low = 1 - y / h;
+    for (let x = 0; x < w; x++) {
+      // Patches where warm fingers or air kept the mist away.
+      const patch = blur[Math.floor((x / w) * 6) + 6 * Math.floor((y / h) * 4)] * 0.12 + 0.5 + 0.5 * Math.sin(x * 0.0184 + Math.sin(y * 0.017) * 1.6) * Math.sin(y * 0.013 + 1);
+      px.set([brushed[x], 128, 0, 255 * Math.min(1, (0.2 + 0.65 * low) * (0.65 + 0.35 * patch))], (y * w + x) * 4);
+    }
+  }
+  const drop = (cx: number, cy: number, r: number, tall: number): void => {
+    for (let y = Math.floor(-r * tall); y <= r * tall; y++) {
+      const py = Math.floor(cy + y);
+      if (py < 0 || py >= h) continue;
+      for (let x = Math.floor(-r); x <= r; x++) {
+        const u = x / r;
+        // Heavy at the bottom, pulled thin at the top.
+        const v = y / (r * tall);
+        const d = Math.hypot(u * (tall > 1.2 ? 1 + 0.45 * Math.max(v, 0) : 1), v);
+        if (d > 1) continue;
+        const i = (py * w + ((Math.floor(cx + x) + w) % w)) * 4;
+        const lean = d ** 1.3 * 120;
+        px.set([128 + (u / Math.max(d, 0.01)) * lean, 128 + (v / Math.max(d, 0.01)) * lean, 255 * Math.min(1, (1 - d) * r * 0.9 + 0.25), 0], i);
       }
     }
-    g.putImageData(img, 0, 0);
-  });
-  t.colorSpace = NoColorSpace;
+  };
+  // Below there is more of it: the cold drink stands there.
+  const deep = (): number => (rnd() < 0.62 ? rnd() * 0.55 : rnd()) * h;
+  for (let n = 0; n < 8200; n++) drop(rnd() * w, deep(), 0.8 + rnd() ** 2 * 1.5, 1);
+  for (let n = 0; n < 900; n++) drop(rnd() * w, deep(), 2 + rnd() ** 2 * 2.6, 1 + rnd() * 0.15);
+  for (let n = 0; n < 95; n++) drop(rnd() * w, deep(), 4 + rnd() ** 2 * 3.6, 1 + rnd() * 0.35);
+  for (let n = 0; n < 15; n++) {
+    let x = ((n + rnd() * 0.8) / 15) * w;
+    const from = h * (0.35 + rnd() * 0.6);
+    const to = Math.max(14, from - h * (0.15 + rnd() * 0.5));
+    const wide = 2.2 + rnd() * 2;
+    let drift = 0;
+    for (let y = from; y > to; y--) {
+      drift = drift * 0.94 + (rnd() - 0.5) * 0.12;
+      x += drift;
+      for (let k = -wide; k <= wide; k++) {
+        // A wet track: clear, smooth, a little raised at its sides.
+        px.set([128 + (k / wide) * 14, 128, 18, 0], (Math.floor(y) * w + ((Math.floor(x + k) + w) % w)) * 4);
+      }
+      if (rnd() < 0.035) drop(x, y, 1.2 + rnd() * 1.6, 1.2);
+    }
+    drop(x, to, wide + 1.8 + rnd() * 2, 1.45);
+  }
+  const t = new DataTexture(px, w, h, RGBAFormat);
+  t.wrapS = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
   return t;
+});
+
+const LABEL_W = 1024;
+const LABEL_H = 768;
+
+/** What stands in small print on the side of every can. */
+function smallPrint(g: CanvasRenderingContext2D, x: number, ink: string, maker: string): void {
+  const lines = (text: string[], y: number, size: number, step: number, weight = 400): void => {
+    g.font = `${weight} ${size}px 'Inter Variable', sans-serif`;
+    text.forEach((t, i) => g.fillText(t, x - 62, y + i * step));
+  };
+  g.fillStyle = ink;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.globalAlpha = 0.9;
+  lines(['BĂUTURĂ RĂCORITOARE', 'CARBOGAZOASĂ'], 190, 10, 13, 700);
+  lines(['Ingrediente: apă, zahăr,', 'dioxid de carbon, colorant:', 'caramel, acidifiant: acid', 'citric, arome naturale,', 'cofeină (max. 150 mg/l).', 'A se păstra la loc răcoros.', 'A se consuma rece.', `Produs pentru ${maker}`], 226, 8.5, 11.5);
+  g.globalAlpha = 1;
+  g.fillStyle = '#e9e6df';
+  g.fillRect(x - 62, 336, 124, 78);
+  const rnd = seeded(5);
+  g.fillStyle = '#15120f';
+  for (let at = x - 54; at < x + 52; ) {
+    const bar = 1 + Math.floor(rnd() * 3);
+    g.fillRect(at, 343, bar, 54);
+    at += bar + 1 + Math.floor(rnd() * 3);
+  }
+  g.font = "500 9px 'Inter Variable', sans-serif";
+  g.textAlign = 'center';
+  g.fillText('0 594 000 500 016', x, 406);
+  // Returned for the deposit, emptied, pressed.
+  g.strokeStyle = g.fillStyle = ink;
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.arc(x - 44, 446, 15, 0.5, Math.PI * 2 - 0.4);
+  g.stroke();
+  g.font = "700 10px 'Inter Variable', sans-serif";
+  g.fillText('Al', x - 44, 447);
+  g.font = "700 17px 'Inter Variable', sans-serif";
+  g.fillText('500 ml  ℮', x + 22, 447);
 }
 
-function can(): Group {
-  const root = new Group();
+/** The whole print, unrolled. The front stands at a quarter, the back at three quarters, small print between. */
+function drawLabel(g: CanvasRenderingContext2D, own: boolean): void {
+  const ink = own ? inkOn(custom.color) : CREAM;
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  g.fillStyle = own ? custom.color : '#c23a12';
+  g.fillRect(0, 0, LABEL_W, LABEL_H);
+  // Two thin lines under the shoulder and one at the foot run all the way round.
+  g.fillStyle = own ? ink : '#d9972e';
+  g.globalAlpha = own ? 0.75 : 1;
+  g.fillRect(0, 84, LABEL_W, 5);
+  g.fillRect(0, 94, LABEL_W, 1.6);
+  g.globalAlpha = 1;
+  for (const x of [0, 512]) {
+    g.save();
+    g.translate(x, 0);
+    g.beginPath();
+    g.rect(0, 0, 512, LABEL_H);
+    g.clip();
+    // Half a planet and its ring, cut by the can's edge.
+    g.globalAlpha = own ? 0.16 : 1;
+    g.fillStyle = own ? ink : '#571024';
+    g.beginPath();
+    g.arc(256, 858, 258, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = own ? 0.7 : 1;
+    g.strokeStyle = own ? ink : '#d9972e';
+    for (const [line, up] of [[9, 0], [2, -13]]) {
+      g.lineWidth = line;
+      g.beginPath();
+      // Behind the planet the ring goes out of sight.
+      g.ellipse(256, 676 + up, 236, 34, -0.12, -0.35, Math.PI + 0.35);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (own && custom.logo) {
+      const { width, height } = custom.logo;
+      const k = Math.min(250 / width, 330 / height);
+      g.drawImage(custom.logo, 256 - (width * k) / 2, 350 - (height * k) / 2, width * k, height * k);
+    } else {
+      // The name runs up the can, as large as the can allows.
+      g.save();
+      g.translate(262, 356);
+      g.rotate(-Math.PI / 2);
+      g.translate(-256, 0);
+      chest(g, own ? custom.name : 'orbita', 0, 470, ink, 900, 178);
+      g.restore();
+    }
+    if (!own) {
+      g.letterSpacing = '9px';
+      chest(g, 'COLA', 648, 130, CREAM, 700, 30);
+      g.letterSpacing = '0px';
+    }
+    g.letterSpacing = '1.5px';
+    chest(g, '500 ml', 736, 80, ink, 600, 13);
+    g.letterSpacing = '0px';
+    g.restore();
+  }
+  const maker = own ? custom.name.slice(0, 18) : 'Orbita Cola SRL';
+  // The side at the seam is drawn in two halves.
+  for (const x of [0, 512, 1024]) smallPrint(g, x, ink, maker);
+}
+
+/** One print for every can of a kind: raising a hand must not send a new picture to the graphics card. */
+function printed(own: boolean): { material: MeshPhysicalMaterial; paint: () => void } {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 1280;
+  canvas.width = LABEL_W * 2;
+  canvas.height = LABEL_H * 2;
   const map = new CanvasTexture(canvas);
   map.colorSpace = 'srgb';
   map.anisotropy = 8;
-  const paint = (own: boolean): void => {
-    const g = canvas.getContext('2d')!;
-    const ink = own ? inkOn(custom.color) : CREAM;
-    g.setTransform(2, 0, 0, 2, 0, 0);
-    g.fillStyle = own ? custom.color : '#e8360a';
-    g.fillRect(0, 0, 1024, 640);
-    // The same label on both sides.
-    for (const x of [0, 512]) {
-      g.save();
-      g.translate(x, 0);
-      g.beginPath();
-      g.rect(0, 0, 512, 640);
-      g.clip();
-      // Half a planet and its ring, cut by the can's edge.
-      g.globalAlpha = own ? 0.14 : 1;
-      g.fillStyle = own ? ink : '#7a1230';
-      g.beginPath();
-      g.arc(256, 740, 250, 0, Math.PI * 2);
-      g.fill();
-      g.globalAlpha = own ? 0.5 : 1;
-      g.strokeStyle = own ? ink : '#ffb300';
-      g.lineWidth = 14;
-      g.beginPath();
-      g.ellipse(256, 590, 300, 40, -0.12, 0, Math.PI * 2);
-      g.stroke();
-      g.globalAlpha = 1;
-      if (own && custom.logo) {
-        const { width, height } = custom.logo;
-        const k = Math.min(250 / width, 300 / height);
-        g.drawImage(custom.logo, 256 - (width * k) / 2, 270 - (height * k) / 2, width * k, height * k);
-      } else {
-        // The name runs up the can, as large as the can allows.
-        g.translate(256, 275);
-        g.rotate(-Math.PI / 2);
-        g.translate(-256, 0);
-        chest(g, own ? custom.name : 'orbita', 0, 480, ink, 900, 190);
-      }
-      g.restore();
-    }
-    map.needsUpdate = true;
-  };
-  paint(false);
-  root.userData.paint = paint;
-  const steel = new MeshPhysicalMaterial({ color: '#e4e2de', metalness: 1, roughness: 0.2, envMapIntensity: 1.5, side: DoubleSide });
-  const wet = drops();
-  const wall = new Mesh(
-    new CylinderGeometry(0.27, 0.27, 0.84, 96, 1, true),
-    new MeshPhysicalMaterial({
-      map,
-      metalness: 0.55,
-      roughness: 0.3,
-      normalMap: wet,
-      normalScale: new Vector2(0.35, 0.35),
-      clearcoat: 1,
-      clearcoatRoughness: 0.03,
-      clearcoatNormalMap: wet,
-      clearcoatNormalScale: new Vector2(0.9, 0.9),
-      envMapIntensity: 1.5,
-    }),
+  map.wrapS = RepeatWrapping;
+  const material = new MeshPhysicalMaterial({ map, metalness: 0.82, roughness: 0.36, clearcoat: 0.55, clearcoatRoughness: 0.16, envMapIntensity: 1.25 });
+  reworked(
+    material,
+    {
+      '#include <common>': '#include <common>\nvarying vec3 vRound;',
+      '#include <defaultnormal_vertex>': '#include <defaultnormal_vertex>\nvRound = normalMatrix * vec3(objectNormal.z, 0.0, -objectNormal.x);',
+    },
+    {
+      '#include <common>': '#include <common>\nvarying vec3 vRound; uniform sampler2D water;',
+      '#include <map_fragment>': `#include <map_fragment>
+        vec4 cold = texture2D(water, vMapUv);
+        vec2 tilt = (cold.rg * 255.0 - 128.0) / 127.0;
+        float bead = cold.b, mist = cold.a;
+        // Seen from the side a drop is a speck: smooth there, or the can's edge glitters.
+        float facing = smoothstep(0.15, 0.6, dot(normalize(vNormal), normalize(vViewPosition)));
+        tilt *= facing; bead *= facing;
+        // Strong colours are ink through which the metal shines, pale ones are solid white paint under them.
+        float pale = smoothstep(0.34, 0.62, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+        // A drop is a small lens: it turns the light over, dark above and bright below, and darkens the ink under it.
+        diffuseColor.rgb *= 1.0 - bead * (0.16 + 0.75 * tilt.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 0.8 + 0.1), mist * 0.16);`,
+      '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(mix(roughness, 0.55, mist * 0.7), 0.3, bead);',
+      '#include <metalnessmap_fragment>': 'float metalnessFactor = metalness * (1.0 - 0.95 * pale) * (1.0 - 0.3 * mist);',
+      '#include <clearcoat_normal_fragment_begin>': `vec3 roundWay = normalize(vRound);
+        normal = normalize(normal + (roundWay * tilt.x + cross(normal, roundWay) * tilt.y) * mix(0.8, 0.45, bead));
+        vec3 clearcoatNormal = normalize(nonPerturbedNormal + (roundWay * tilt.x + cross(nonPerturbedNormal, roundWay) * tilt.y) * bead * 1.1);`,
+      '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
+        material.clearcoat = mix(clearcoat * (1.0 - 0.55 * mist), 1.0, bead);
+        material.clearcoatRoughness = mix(mix(clearcoatRoughness, 0.5, mist), 0.05, bead);`,
+      '#include <opaque_fragment>': 'outgoingLight = min(outgoingLight, vec3(1.1));\n#include <opaque_fragment>',
+    },
+    { water: { value: condensation() } },
   );
+  let drawn = '';
+  let logo: ImageBitmap | null = null;
+  return {
+    material,
+    paint: () => {
+      // Drawn again only when the brand changed or the letters came.
+      const now = `${document.fonts.check("900 40px 'Unbounded Variable'")}${own ? custom.name + custom.color : ''}`;
+      if (now === drawn && (!own || logo === custom.logo)) return;
+      drawn = now;
+      logo = custom.logo;
+      drawLabel(canvas.getContext('2d')!, own);
+      map.needsUpdate = true;
+    },
+  };
+}
+const orbitaPrint = once(() => printed(false));
+const ownPrint = once(() => printed(true));
+
+const canShapes = once(() => {
+  const spin = (pts: Turned, parts = 96): LatheGeometry => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), parts);
+  // Straight wall, then an S into the narrow neck; the foot draws in the same way.
+  const wall: Turned = [[0.157, INK_LOW], [0.167, -0.463], [0.179, -0.447], [0.189, -0.428], [0.1945, -0.41], [CAN_R, -0.39], [CAN_R, -0.2], [CAN_R, 0.1], [CAN_R, 0.375], [0.1945, 0.388], [0.19, 0.402], [0.182, 0.418], [0.173, 0.434], [0.166, 0.447], [0.162, INK_HIGH]];
+  const print = spin(wall);
+  // The picture is laid on by height, not by how many rings the shape has.
+  const uv = print.attributes.uv;
+  const at = print.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (at.getY(i) - INK_LOW) / (INK_HIGH - INK_LOW));
+  const lid = spin([[0.162, INK_HIGH], [0.1605, 0.47], [0.161, 0.474], [0.1655, 0.477], [0.1675, 0.482], [0.1675, 0.489], [0.1645, 0.494], [0.16, 0.4955], [0.1555, 0.493], [0.153, 0.487], [0.1505, 0.468], [0.147, 0.461], [0.142, 0.4605], [0.139, 0.465], [0.1375, 0.476], [0.134, 0.48], [0.128, 0.4795], [0.124, 0.477], [0, 0.477]]);
+  const foot = spin([[0, -0.43], [0.06, -0.435], [0.105, -0.452], [0.131, -0.48], [0.137, -0.494], [0.142, -0.4985], [0.147, -0.496], [0.1505, -0.487], [0.157, INK_LOW]]);
+  // The tab: a long loop with a hole for the finger, riveted at its nose.
+  const loop = new Shape();
+  loop.absellipse(0, -0.03, 0.034, 0.033, Math.PI, Math.PI * 2, false, 0);
+  loop.absellipse(0, 0.034, 0.03, 0.03, 0, Math.PI, false, 0);
+  const hole = new Path();
+  hole.absellipse(0, 0.034, 0.018, 0.017, 0, Math.PI * 2, false, 0);
+  loop.holes.push(hole);
+  const tab = new ExtrudeGeometry(loop, { depth: 0.003, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.0025, bevelSegments: 3, curveSegments: 20 }).rotateX(-Math.PI / 2);
+  const score = new TorusGeometry(0.05, 0.0016, 6, 48).rotateX(Math.PI / 2).scale(0.88, 1, 1.12);
+  const rivet = new SphereGeometry(0.013, 20, 12).scale(1, 0.5, 1);
+  return { print, lid, foot, tab, score, rivet };
+});
+
+const aluminium = once(() => new MeshStandardMaterial({ color: '#c3c4c6', metalness: 1, roughness: 0.27, envMapIntensity: 1.25, side: DoubleSide }));
+const groove = once(() => new MeshStandardMaterial({ color: '#4c4d50', metalness: 1, roughness: 0.5 }));
+
+function can(): Group {
+  const root = new Group();
+  const s = canShapes();
+  const wall = new Mesh(s.print, orbitaPrint().material);
+  root.userData.paint = (own: boolean): void => {
+    const print = own ? ownPrint() : orbitaPrint();
+    print.paint();
+    wall.material = print.material;
+  };
+  root.userData.paint(false);
   wall.rotation.y = -Math.PI / 2; // a label in front
-  const lid = turned([[0.27, 0.42], [0.266, 0.44], [0.23, 0.495], [0.229, 0.512], [0.222, 0.518], [0.214, 0.512], [0.206, 0.49], [0.19, 0.487], [0, 0.49]], steel, 96);
-  const foot = turned([[0, -0.46], [0.18, -0.47], [0.2, -0.49], [0.215, -0.485], [0.262, -0.44], [0.27, -0.42]], steel, 96);
-  const tab = new Mesh(new TorusGeometry(0.055, 0.016, 10, 28), steel);
-  tab.rotation.x = Math.PI / 2;
-  tab.position.set(0, 0.512, 0.05);
-  root.add(wall, lid, foot, tab);
+  const metal = aluminium();
+  const tab = new Mesh(s.tab, metal);
+  tab.position.set(0, 0.485, -0.028);
+  tab.rotation.x = -0.05;
+  const rivet = new Mesh(s.rivet, metal);
+  rivet.position.set(0, 0.49, 0.004);
+  const score = new Mesh(s.score, groove());
+  score.position.set(0, 0.4775, 0.062);
+  root.add(wall, new Mesh(s.lid, metal), new Mesh(s.foot, metal), tab, rivet, score);
   root.userData.mouth = 0.5;
   return root;
 }
@@ -827,10 +1154,25 @@ export function studio(party: boolean): Scene {
     }
     return scene;
   }
-  lamp('#fff4e6', 9, 2.6, 9, 0.15, -1.05);
-  lamp('#ffffff', 5.5, 1.1, 9, 0.1, 1.15);
-  lamp('#fff8f0', 5, 8, 4, 1.25, 0);
-  lamp('#ffd9b8', 1.3, 12, 4, -0.9, 0.3);
-  lamp('#ffffff', 4, 2, 8, 0.1, Math.PI);
+  // A room: light from a window, a ceiling, something bright far behind. Soft edges, or every can looks like a drawing.
+  const soft = painted(64, 64, (g) => {
+    const img = g.createImageData(64, 64);
+    const edge = (v: number): number => Math.min(1, Math.max(0, (1 - Math.abs(v / 31.5 - 1)) * 2.6)) ** 1.6;
+    for (let i = 0; i < 4096; i++) img.data.fill(255 * edge(i % 64) * edge(i >> 6), i * 4, i * 4 + 3).fill(255, i * 4 + 3, i * 4 + 4);
+    g.putImageData(img, 0, 0);
+  });
+  const softer = (...a: Parameters<typeof lamp>): void => {
+    lamp(...a);
+    const m = (scene.children.at(-1) as Mesh<PlaneGeometry, MeshBasicMaterial>).material;
+    m.map = soft;
+    m.blending = AdditiveBlending;
+    m.depthWrite = false;
+    m.transparent = true;
+  };
+  softer('#fff3e4', 6.5, 5.4, 10, 0.2, -1.15);
+  softer('#f4f6ff', 3.4, 2.6, 9, 0.12, 1.3);
+  softer('#fff6ec', 3.6, 9, 5, 1.2, 0);
+  softer('#ffd9b8', 0.9, 12, 5, -0.9, 0.3);
+  softer('#ffffff', 3, 4, 9, 0.15, Math.PI);
   return scene;
 }

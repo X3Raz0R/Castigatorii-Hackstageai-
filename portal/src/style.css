@@ -227,6 +227,19 @@ body.nohelp #phone {
   font-size: 3.6vh;
 }
 
+.film #label {
+  bottom: 8.4vh;
+}
+
+/* With the phone at the left the name stands at the top right, and the small line under it. */
+.mirror.film #label {
+  bottom: auto;
+}
+
+.mirror.film #sells {
+  top: 11.5vh;
+}
+
 #notice {
   top: 50%;
   left: 50%;
@@ -420,7 +433,10 @@ body.nohelp #phone {
   outline-offset: 2px;
 }
 
-body:not(.glass) .only-glass {
+body:not(.glass) #help .only-glass,
+body:not([data-show='logo']) #help .only-logo,
+body:not([data-show='tokyo']) #help .only-tokyo,
+body:not([data-show='golf']) #help .only-golf {
   display: none;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rooms } from '@shared/contracts';
-import { DEMO_GATE_ID } from '@shared/v2';
+import { PORTALS } from '@shared/v2';
 import { haversine } from '@/lib/geo';
 import {
   NIBIRU_CENTER,
@@ -47,10 +47,16 @@ describe('venue data', () => {
     expect(new Set(gates.map((g) => g.id)).size).toBe(gates.length);
     for (const g of gates) {
       expect(g.story.length).toBeGreaterThan(10);
-      // Real cities show their local time; imagined planets have none.
-      expect(Boolean(g.timeZone)).toBe(g.world === 'city');
+      // Only a real city has a local time.
+      if (g.timeZone) expect(g.world).toBe('city');
       if (g.timeZone) expect(() => new Intl.DateTimeFormat('ro-RO', { timeZone: g.timeZone })).not.toThrow();
     }
-    expect(gateById(DEMO_GATE_ID)).toMatchObject({ name: 'Tokyo', game: 'golf' });
+  });
+
+  it('has every portal of the demo on the map, golf only on its own', () => {
+    for (const p of PORTALS) {
+      expect(gateById(p.gateId), p.gateId).toMatchObject({ name: p.name });
+      expect(gateById(p.gateId)?.game === 'golf', p.gateId).toBe(p.show === 'golf');
+    }
   });
 });

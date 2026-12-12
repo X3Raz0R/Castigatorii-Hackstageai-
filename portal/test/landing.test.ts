@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { PORTALS } from '../../shared/v2.ts';
 import { landingPage } from '../server/landing.ts';
 import type { Landing } from '../server/landing.ts';
 
@@ -33,4 +34,9 @@ test('offers only what can work', () => {
   expect(ios).not.toContain('intent:');
   // After a failed try it must not try again by itself.
   expect(landingPage({ ...base, missing: true })).not.toContain('<script>');
+});
+
+test('every portal of the demo has its own page, and golf says how to play', () => {
+  for (const p of PORTALS) expect(landingPage({ ...base, id: p.gateId })).toContain(`<h1>Portal ${p.name}</h1>`);
+  expect(landingPage({ ...base, id: 'gate-golf' })).toContain('crosa');
 });

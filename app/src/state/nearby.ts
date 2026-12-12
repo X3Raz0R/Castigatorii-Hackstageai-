@@ -13,7 +13,7 @@ import { persist } from 'zustand/middleware';
 import { gates } from '@/data';
 import { haversine } from '@/lib/geo';
 import { startLocation, useMyLocation } from '@/lib/location';
-import { onRelay, sendRelay } from '@/lib/relay';
+import { onRelay, sendRelay, useRelay } from '@/lib/relay';
 import { persisted } from '@/lib/storage';
 
 export interface NearbyPortal {
@@ -54,13 +54,15 @@ interface Place {
   gateId: string;
   lng: number;
   lat: number;
+  /** Where a phone found it, not where the map plans it. */
+  measured?: boolean;
 }
 
 /** Measured position where there is one, the map's otherwise. */
 export function portalPlaces(anchors: Record<string, PortalAnchor>): Place[] {
   return gates.map((g) => {
     const a = anchors[g.id];
-    return a ? { gateId: g.id, lng: a.lng, lat: a.lat } : { gateId: g.id, lng: g.position[0], lat: g.position[1] };
+    return a ? { gateId: g.id, lng: a.lng, lat: a.lat, measured: true } : { gateId: g.id, lng: g.position[0], lat: g.position[1] };
   });
 }
 
@@ -79,6 +81,9 @@ export function pickPortal(scan: NearbyState['scan'], fix: Fix | null, places: P
       if (!near || m < near.m) near = { gateId: p.gateId, m };
     }
   }
+  // A measured portal close by says nothing about one that was only scanned: both may be in this room.
+  const measured = (id: string): boolean => !!places.find((p) => p.gateId === id)?.measured;
+  if (scanned && near && measured(near.gateId) && !measured(scanned)) return { gateId: scanned, via: 'qr' };
   // Standing at another portal since the scan.
   if (near) return { gateId: near.gateId, via: 'gps' };
   return scanned ? { gateId: scanned, via: 'qr' } : null;
@@ -87,7 +92,11 @@ export function pickPortal(scan: NearbyState['scan'], fix: Fix | null, places: P
 /** The same answer outside React. */
 export function nearbyPortal(): NearbyPortal | null {
   const { scan, anchors } = useNearby.getState();
-  return pickPortal(scan, useMyLocation.getState().fix, portalPlaces(anchors), Date.now());
+  const all = portalPlaces(anchors);
+  const live = useRelay.getState().portals;
+  // A closed portal next to me is no place to throw a photo while others are open.
+  const open = all.filter((p) => live.includes(p.gateId));
+  return pickPortal(scan, useMyLocation.getState().fix, open.length ? open : all, Date.now());
 }
 
 /** Null when no portal is within reach. */
@@ -100,7 +109,7 @@ export function useNearbyPortal(): NearbyPortal | null {
         return before?.gateId === next?.gateId && before?.via === next?.via ? before : next;
       });
     check();
-    const offs = [useNearby.subscribe(check), useMyLocation.subscribe(check)];
+    const offs = [useNearby.subscribe(check), useMyLocation.subscribe(check), useRelay.subscribe(check)];
     const tick = setInterval(check, 15_000); // a scan grows old by itself
     return () => {
       offs.forEach((off) => off());
@@ -110,12 +119,17 @@ export function useNearbyPortal(): NearbyPortal | null {
   return near;
 }
 
-/** Where to send someone who is at no portal. */
+/** Where to send someone who is at no portal: an open one, the nearest when I know where I am, else the last one scanned. */
 export function nearestPortalId(): string {
+  const { scan, anchors } = useNearby.getState();
   const { fix } = useMyLocation.getState();
-  if (!fix) return DEMO_GATE_ID;
+  const all = portalPlaces(anchors);
+  const live = useRelay.getState().portals;
+  const open = all.filter((p) => live.includes(p.gateId));
+  const places = open.length ? open : all;
+  if (!fix) return (places.find((p) => p.gateId === scan?.gateId) ?? places.find((p) => p.gateId === DEMO_GATE_ID) ?? places[0]).gateId;
   const from = (p: Place): number => haversine([fix.lng, fix.lat], [p.lng, p.lat]);
-  return portalPlaces(useNearby.getState().anchors).reduce((a, b) => (from(b) < from(a) ? b : a)).gateId;
+  return places.reduce((a, b) => (from(b) < from(a) ? b : a)).gateId;
 }
 
 // ── measuring ──

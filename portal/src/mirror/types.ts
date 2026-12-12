@@ -14,6 +14,10 @@ export interface Face {
   y: number;
   /** Half the face's height. */
   size: number;
+  /** The middle between the outer corners of the eyes, and half the way from one to the other. */
+  eyeX: number;
+  eyeY: number;
+  eyeSpan: number;
   /** Radians, as seen in the unmirrored picture. */
   yaw: number;
   pitch: number;

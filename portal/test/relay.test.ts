@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { ClientMsg, Group, Guest, ServerMsg, Shot } from '../../shared/v2.ts';
 import { rankAddresses } from '../server/lan.ts';
@@ -367,4 +367,93 @@ test('the way to the video models is open only to this laptop, and only to the c
     if (before === undefined) delete process.env.FAL_KEY;
     else process.env.FAL_KEY = before;
   }
+});
+
+// ── several portals, one relay ──
+
+const GOLF = 'gate-golf';
+async function twoPortals(): Promise<{ tokyo: Client; other: Client; ana: Client }> {
+  await relay.close();
+  relay = await createRelay({ port: 0, dataDir: dir, also: [{ gateId: GOLF, port: 0 }] });
+  const other = await connect({ t: 'hello', role: 'portal', gateId: GOLF });
+  const tokyo = await portal();
+  const ana = await phone('ana');
+  await Promise.all([other, tokyo].map((c) => c.next('welcome')));
+  expect((await ana.next('welcome')).portals).toEqual([GOLF, GATE]);
+  return { tokyo, other, ana };
+}
+
+test('every address says which portal it is, and leads phones to itself', async () => {
+  await twoPortals();
+  expect([...relay.gates.keys()]).toEqual([GATE, GOLF]);
+  for (const [gateId, port] of relay.gates) {
+    const info = (await (await fetch(`http://127.0.0.1:${port}/info`)).json()) as { gateId: string; urls: string[] };
+    expect(info.gateId).toBe(gateId);
+    expect(info.urls.every((u) => u.endsWith(`:${port}`))).toBe(true);
+  }
+});
+
+test('a port that is taken costs one portal, not the relay', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const second = await createRelay({ port: 0, dataDir: join(dir, 'b'), also: [{ gateId: GOLF, port: relay.port }, { gateId: 'gate-mirror', port: 0 }] });
+  expect([...second.gates.keys()]).toEqual([GATE, 'gate-mirror']);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
+  await second.close();
+});
+
+test('the same photo can fly to two portals; each has its own wall and its own X', async () => {
+  const { tokyo, other, ana } = await twoPortals();
+  const s = shot('s1');
+  for (const gateId of [GATE, GOLF]) {
+    ana.send({ t: 'portal.arm', gateId, shot: s });
+    ana.send({ t: 'portal.throw', gateId, shotId: 's1', speed: 0.5 });
+  }
+  expect((await tokyo.next('portal.throw')).gateId).toBe(GATE);
+  expect((await other.next('portal.throw')).gateId).toBe(GOLF);
+  tokyo.send({ t: 'portal.remove', gateId: GATE, shotId: 's1' });
+  await tokyo.next('portal.remove');
+  await other.settle();
+  expect(other.inbox.some((m) => m.t === 'portal.remove')).toBe(false);
+  // The late repeat of the gesture is dead at Tokyo and alive at the other.
+  ana.send({ t: 'portal.throw', gateId: GATE, shotId: 's1', speed: 0.5 });
+  expect((await ana.next('portal.landed')).gateId).toBe(GATE);
+  ana.send({ t: 'portal.throw', gateId: GOLF, shotId: 's1', speed: 0.5 });
+  await other.next('portal.throw');
+  await tokyo.settle();
+  expect(tokyo.inbox.some((m) => m.t === 'portal.throw')).toBe(false);
+  // Not confirmed there yet, so a reload gets it again, armed as well.
+  other.ws.close();
+  const back = await connect({ t: 'hello', role: 'portal', gateId: GOLF });
+  expect((await back.next('welcome')).wall).toHaveLength(1);
+  await back.next('portal.arm');
+  await back.next('portal.throw');
+  expect((await (await portal()).next('welcome')).wall).toHaveLength(0);
+});
+
+test('watchers and live pictures stay with their own portal', async () => {
+  const { tokyo, other } = await twoPortals();
+  const eye = await connect({ t: 'portal.watch', gateId: GOLF, on: true });
+  await vi.waitFor(() => expect(other.inbox.findLast((m) => m.t === 'portal.watchers')).toMatchObject({ count: 1 }));
+  expect(tokyo.inbox.some((m) => m.t === 'portal.watchers' && m.count > 0)).toBe(false);
+  const frames: string[] = [];
+  eye.ws.on('message', (d, binary) => {
+    if (binary) frames.push(d.toString());
+  });
+  tokyo.ws.send(Buffer.from('tokyo'), { binary: true });
+  other.ws.send(Buffer.from('golf'), { binary: true });
+  await vi.waitFor(() => expect(frames).toEqual(['golf']));
+  // Moving on to the next portal leaves the first one alone.
+  eye.send({ t: 'portal.watch', gateId: GATE, on: true });
+  await vi.waitFor(() => expect(tokyo.inbox.findLast((m) => m.t === 'portal.watchers')).toMatchObject({ count: 1 }));
+  expect(other.inbox.findLast((m) => m.t === 'portal.watchers')).toMatchObject({ count: 0 });
+});
+
+test('who starts golf at another portal leaves the first', async () => {
+  const { tokyo, other, ana } = await twoPortals();
+  ana.send({ t: 'golf', gateId: GATE, ev: { e: 'join' } });
+  expect((await tokyo.next('golf')).ev.e).toBe('join');
+  ana.send({ t: 'golf', gateId: GOLF, ev: { e: 'join' } });
+  expect((await other.next('golf')).ev.e).toBe('join');
+  expect((await tokyo.next('golf')).ev.e).toBe('leave');
 });

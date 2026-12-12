@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { CameraOff, Flashlight, FlashlightOff, Keyboard, RefreshCw } from 'lucide-react';
 import { useStrings } from '@/lib/i18n';
 import { Button, IconButton, Spinner, cx, haptic } from '@/ui';
+import { nativeDetector } from './detector';
+import type { BarcodeDetectorLike } from './detector';
 import { qrStrings } from './strings';
 import './qr.css';
 
@@ -32,35 +34,11 @@ const CAMERA = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 const REARM_MS = 1500;
 const HIT_FLASH_MS = 700;
 
-// The Shape Detection API is not in lib.dom yet.
-interface DetectedCode {
-  rawValue: string;
-}
-interface BarcodeDetectorLike {
-  detect(source: CanvasImageSource): Promise<DetectedCode[]>;
-}
-interface BarcodeDetectorCtor {
-  new (options?: { formats: string[] }): BarcodeDetectorLike;
-  getSupportedFormats?(): Promise<string[]>;
-}
-
 // jsQR is only the fallback decoder, so it stays out of the startup bundle.
 let jsQrModule: Promise<typeof import('jsqr').default> | null = null;
 function loadJsQr(): Promise<typeof import('jsqr').default> {
   jsQrModule ??= import('jsqr').then((m) => m.default);
   return jsQrModule;
-}
-
-/** The platform's native decoder (fast on Android), or null to use jsQR. */
-async function nativeDetector(): Promise<BarcodeDetectorLike | null> {
-  const Ctor = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-  if (!Ctor) return null;
-  try {
-    const formats = (await Ctor.getSupportedFormats?.()) ?? [];
-    return formats.includes('qr_code') ? new Ctor({ formats: ['qr_code'] }) : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Maps a getUserMedia failure to something we can explain. Shared with the selfie camera. */
