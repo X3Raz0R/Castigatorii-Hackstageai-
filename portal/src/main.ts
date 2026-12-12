@@ -137,7 +137,8 @@ const CAMERA_WORDS: Partial<Record<CameraState, string>> = {
 const MODEL_WORDS: Partial<Record<RealismState, string>> = {
   connecting: 'Pornesc oglinda realistă',
   nokey: 'Lipsește FAL_KEY din .env.local',
-  refused: 'fal.ai nu primește cheia: verifică FAL_KEY și creditul',
+  nocredit: 'Nu mai e credit pe fal.ai. Pune la fal.ai/dashboard/billing, apoi apasă E',
+  refused: 'fal.ai nu primește cheia: verifică FAL_KEY din .env.local',
   paused: 'Modelul AI e oprit, ca să nu consume credit. Apasă E ca să-l repornești',
   failed: 'Fără legătură la model. Reîncerc, sau apasă R pentru oglinda de pe laptop',
 };

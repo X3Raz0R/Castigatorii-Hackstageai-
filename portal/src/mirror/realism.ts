@@ -72,7 +72,7 @@ const THROWN: Look = {
   accent: '#ff9ecb',
 };
 
-export type RealismState = 'off' | 'connecting' | 'on' | 'waiting' | 'nokey' | 'refused' | 'paused' | 'failed';
+export type RealismState = 'off' | 'connecting' | 'on' | 'waiting' | 'nokey' | 'nocredit' | 'refused' | 'paused' | 'failed';
 
 const W = 1280;
 const H = 720;
@@ -265,9 +265,9 @@ export class Realism implements World {
     this.set('off');
   }
 
-  /** The other model, when this one is slow or draws badly; after a pause, the same one again. */
+  /** The other model, when this one is slow or draws badly; after a pause or a top-up, the same one again. */
   swap(): void {
-    if (this.state !== 'paused') this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';
+    if (this.state !== 'paused' && this.state !== 'nocredit') this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';
     this.retry();
     this.onState();
   }
@@ -320,6 +320,7 @@ export class Realism implements World {
   private lost(why: unknown): void {
     console.warn(`[realism] ${this.engine}`, why);
     this.hangUp();
+    if (why instanceof Refused && why.noCredit) return this.set('nocredit');
     if (why instanceof Refused && ++this.refusals > 1) return this.set('refused');
     // One that never showed anything: let the other try.
     if (!this.proven) this.engine = this.engine === 'lucy' ? 'eden' : 'lucy';

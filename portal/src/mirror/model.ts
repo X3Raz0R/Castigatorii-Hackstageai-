@@ -44,11 +44,11 @@ export async function keyReady(): Promise<boolean> {
 }
 
 export function openModel(engine: Engine, localStream: MediaStream, first: Ask, ears: Ears): Model {
-  let refused = false;
+  let refused = '';
   const call: typeof fetch = async (url, init) => {
     const res = await fetch(url, init);
     const target = new Headers(init?.headers).get('x-fal-target-url') ?? '';
-    if ((res.status === 401 || res.status === 403) && /\/(session|tokens\/realtime)$/.test(target)) refused = true;
+    if ((res.status === 401 || res.status === 403) && /\/(session|tokens\/realtime)$/.test(target)) refused = await res.clone().text();
     return res;
   };
   const fal = createFalClient({ proxyUrl: `${location.origin}/fal`, fetch: call });
@@ -56,7 +56,7 @@ export function openModel(engine: Engine, localStream: MediaStream, first: Ask, 
   const gone = (why: unknown): void => {
     if (over) return;
     over = true;
-    ears.gone(refused ? new Refused(String(why)) : why);
+    ears.gone(refused ? new Refused(refused) : why);
   };
   const common = {
     localStream,
@@ -75,7 +75,8 @@ export function openModel(engine: Engine, localStream: MediaStream, first: Ask, 
         const res = await call('/fal', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-fal-target-url': 'https://rest.fal.ai/tokens/realtime' },
-          body: JSON.stringify({ allowed_apps: [LUCY], duration: 120 }),
+          // `app`, whatever the docs say (allowed_apps): the server answers 422 without it.
+          body: JSON.stringify({ app: LUCY, duration: 120 }),
         });
         if (!res.ok) throw new Error(`no pass for the model: HTTP ${res.status}`);
         return ((await res.json()) as { token: string }).token;
@@ -115,7 +116,11 @@ export function openModel(engine: Engine, localStream: MediaStream, first: Ask, 
 }
 
 /** The account said no: a wrong key, no credit left, or no access to this model. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  get noCredit(): boolean {
+    return /balance/i.test(this.message);
+  }
+}
 
 /** The models want at least 512 px, and the line is slow: a small JPEG, inside the message. */
 export async function asReference(photo: Blob): Promise<string> {
