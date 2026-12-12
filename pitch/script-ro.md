@@ -195,7 +195,7 @@ Răspuns scurt, 15-20 de secunde. Dacă nu știm, spunem că nu știm.
 „Da, mult. Codul, ilustrațiile și clipul sunt făcute cu Claude. Ideea, deciziile și testele pe telefoane sunt ale noastre. Lista completă e în descrierea proiectului.”
 
 **Aveți legătură cu Nibiru?**
-„Nu. E un concept făcut aici, din informații publice. Ne-ar plăcea să avem.”
+„Nu suntem parteneri. Am vorbit cu organizatorii aici și ne-au dat acordul să folosim numele, harta și pozele publice în demo și în prezentare. Portalurile sunt propunerea noastră.”
 
 ### Ce e real și ce e simulat
 
@@ -203,7 +203,7 @@ De completat la **feature freeze**, după testul pe telefoane. Nu spuneți „me
 
 | Funcție | Pe telefon real? | Dacă nu, ce spunem |
 |---|---|---|
-| Camera și Double | [ ] | Double face pozele una după alta, la circa o secundă. Nu spuneți „simultan”. |
+| Camera și Double | [ ] | Versiunea nouă arată ambele camere live și face pozele deodată. Spuneți „simultan” doar după ce e bifat pe S25; altfel, pozele ies una după alta. |
 | Aruncarea prin gest | [ ] | „Cu degetul merge, gestul e în lucru.” |
 | Poza ajunge pe telefonul B | [ ] | „În rețeaua locală.” |
 | Harta 3D se mișcă fluid | [ ] | Desen propriu, după planul public al locului. |

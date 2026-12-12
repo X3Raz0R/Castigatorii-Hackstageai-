@@ -32,7 +32,7 @@ Grupurile se pierd, iar pozele din aceeași seară rămân împrăștiate prin c
 **Ce face Nibi.**
 
 - **Camera e primul ecran.** Fără cont. Dala „Pentru” arată mereu cui îi trimiți poza: doar ție, unui grup sau
-  unei persoane. Modul Double face pe rând poza din spate și pe cea din față.
+  unei persoane. Modul Double face o poză cu camera din spate și una cu cea din față.
 - **Aruncarea.** Faci un gest în sus, ținând telefonul în mână, și poza intră pe portal. Poza se încarcă dinainte, deci gestul
   trimite doar un mesaj mic. Dacă senzorul nu prinde gestul, tragi poza în sus cu degetul.
 - **Harta 3D.** Un cerc din colțul camerei se deschide peste tot ecranul. Vezi prietenii, pozele strânse pe zone

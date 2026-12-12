@@ -41,7 +41,7 @@ if ($usb) { & $adb -d reverse tcp:5180 tcp:5180 | Out-Null }
 $h = [int]($b.Height * 0.88); $w = [int]($h * 1080 / 2340)
 $options = @('--always-on-top', '--window-borderless', '--stay-awake', '--no-audio', '--show-touches', '--max-fps=60', '--max-size=1600',
   '--background-color=#0E0B0C', '--window-title=Nibi', "--window-height=$h", "--window-width=$w",
-  "--window-x=$($b.X + [int]($b.Width * 0.02))", "--window-y=$($b.Y + [int]($b.Height * 0.06))")
+  "--window-x=$($b.X + [int]($b.Height * 0.02))", "--window-y=$($b.Y + [int]($b.Height * 0.06))")
 if ($Wireless) { $options += '--tcpip' }
 elseif ($usb) { $options += '--select-usb' }
 else { Write-Host 'Nu vad telefonul. Baga cablul si deblocheaza-l.'; exit 1 }
