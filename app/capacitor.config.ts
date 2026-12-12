@@ -16,9 +16,6 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: BACKGROUND,
     allowMixedContent: false,
-    // Required by @capacitor-community/background-geolocation: with the default bridge Android
-    // stops delivering location callbacks to the WebView after ~5 minutes in the background.
-    useLegacyBridge: true,
   },
   plugins: {
     SystemBars: {
@@ -27,10 +24,6 @@ const config: CapacitorConfig = {
       initialViewportFitValueHint: 'cover',
       // DARK = dark content behind the bars, so light status/navigation icons.
       style: 'DARK',
-    },
-    LocalNotifications: {
-      smallIcon: 'ic_stat_nibi',
-      iconColor: '#FFA0D1',
     },
   },
 };

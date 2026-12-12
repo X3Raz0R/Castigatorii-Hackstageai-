@@ -1,0 +1,362 @@
+/* Home: the live picture edge to edge, controls floating on it. */
+.cm {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.cm-view,
+.cm-view > video,
+.cm-view > canvas,
+.cm-curtain,
+.cm-flash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cm-view > video,
+.cm-view > canvas,
+.cm-curtain {
+  object-fit: cover;
+}
+
+/* A front camera behaves like a mirror. */
+.cm-view.is-mirrored > *,
+.cm-inset > .is-mirrored {
+  transform: scaleX(-1);
+}
+
+.cm-view {
+  touch-action: none;
+}
+
+/* Last frame, over a camera that is starting, turning or asleep. */
+.cm-curtain {
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+  pointer-events: none;
+}
+
+.cm-curtain.is-down {
+  opacity: 1;
+  transition: none;
+}
+
+.cm-flash {
+  background: var(--text);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── top right ── */
+.cm-tools {
+  position: absolute;
+  top: calc(var(--safe-top) + 13px);
+  right: calc(var(--safe-right) + 13px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cm-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--text);
+  /* Thin lines must survive a bright sky. */
+  filter: drop-shadow(0 0 1.5px rgba(14, 11, 12, 0.5));
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    opacity var(--dur-2) ease;
+}
+
+.cm-tool:active {
+  transform: scale(0.92);
+}
+
+.cm-tool.is-on {
+  color: var(--pink);
+}
+
+.is-away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Double: where the second camera will appear ── */
+.cm-inset {
+  position: absolute;
+  top: calc(var(--corner) + 13px);
+  left: calc(var(--safe-left) + var(--margin));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 130px;
+  height: 130px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(14, 11, 12, 0.34);
+  color: rgba(247, 240, 242, 0.86);
+}
+
+.cm-inset::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--ring);
+  border-radius: 50%;
+}
+
+.cm-inset > video,
+.cm-inset > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.cm-inset.is-live > video,
+.cm-inset.is-live > canvas {
+  opacity: 1;
+}
+
+/* ── bottom deck ── */
+.cm-deck {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: start;
+  row-gap: 21px;
+  padding: 89px calc(var(--safe-right) + var(--margin)) calc(var(--safe-bottom) + 21px) calc(var(--safe-left) + var(--margin));
+  background: linear-gradient(to top, rgba(14, 11, 12, 0.72), rgba(14, 11, 12, 0.46) 45%, rgba(14, 11, 12, 0));
+  pointer-events: none;
+}
+
+.cm-deck button {
+  pointer-events: auto;
+}
+
+.cm-deck__mode {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+}
+
+.cm-mode {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 152px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: rgba(14, 11, 12, 0.82);
+}
+
+.cm-mode__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: var(--r-pill);
+  background: var(--pink);
+}
+
+.cm-mode__item {
+  position: relative;
+  height: 34px;
+  border-radius: var(--r-pill);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: color var(--dur-2) ease;
+}
+
+.cm-mode__item::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
+.cm-mode__item.is-on {
+  color: var(--text-on-accent);
+}
+
+.cm-clock {
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0 4px rgba(14, 11, 12, 0.6);
+}
+
+/* ── side tiles ── */
+.cm-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  /* Centres the 68 pt picture on the 89 pt shutter. */
+  margin-top: 10px;
+  transition:
+    opacity var(--dur-2) ease,
+    transform var(--dur-1) var(--ease-out);
+}
+
+.cm-tile:first-of-type {
+  margin-left: -14px;
+}
+
+.cm-tile:last-of-type {
+  justify-self: end;
+  margin-right: -14px;
+}
+
+.cm-tile:active {
+  transform: scale(0.97);
+}
+
+.cm-tile__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  overflow: hidden;
+  border: 1.5px solid rgba(247, 240, 242, 0.92);
+  border-radius: var(--r-20);
+  background: var(--surface-1);
+}
+
+.cm-tile__label {
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* ── shutter: a small portal ── */
+.cm-shutter {
+  position: relative;
+  width: var(--shutter);
+  height: var(--shutter);
+  border-radius: 50%;
+}
+
+.cm-shutter__ring {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--text);
+  border-radius: 50%;
+}
+
+.cm-shutter__disc,
+.cm-shutter__round {
+  position: absolute;
+  inset: 0;
+}
+
+.cm-shutter__disc {
+  inset: 7px;
+}
+
+.cm-shutter__round {
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.cm-shutter__stop {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px;
+  border-radius: 8px;
+  background: var(--pink);
+}
+
+/* ── the ring that fills ── */
+.cm-fill,
+.cm-fill > span,
+.cm-fill i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.cm-fill {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cm-fill i {
+  border: 3px solid var(--pink);
+  animation: cm-half calc(var(--ms) / 2) linear both;
+}
+
+.cm-fill > .cm-fill__right {
+  border-radius: 0;
+  clip-path: inset(0 0 0 50%);
+}
+
+.cm-fill > .cm-fill__left {
+  border-radius: 0;
+  clip-path: inset(0 50% 0 0);
+}
+
+.cm-fill__right i {
+  clip-path: inset(0 50% 0 0);
+}
+
+.cm-fill__left i {
+  clip-path: inset(0 0 0 50%);
+  animation-delay: calc(var(--ms) / 2);
+}
+
+@keyframes cm-half {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(180deg);
+  }
+}
+
+/* ── no camera ── */
+.cm-problem {
+  position: absolute;
+  top: 50%;
+  right: 34px;
+  left: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 340px;
+  margin: 0 auto;
+  transform: translateY(-62%);
+  text-wrap: pretty;
+}
+
+.cm-problem .nb-btn {
+  margin-top: 13px;
+}

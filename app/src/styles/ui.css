@@ -989,7 +989,7 @@ textarea.nb-field__input {
   position: absolute;
   top: -5px;
   left: calc(100% - 9px);
-  box-shadow: 0 0 0 2px #17171b;
+  box-shadow: 0 0 0 2px var(--surface-1);
 }
 
 .nb-tabbar__label {
@@ -1056,7 +1056,7 @@ textarea.nb-field__input {
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .nb-sheet--passthrough {
@@ -1112,7 +1112,7 @@ textarea.nb-field__input {
   right: 0;
   left: 0;
   height: 64px;
-  background: #121215;
+  background: var(--surface-1);
 }
 
 .nb-sheet__panel:focus-visible {
@@ -1139,7 +1139,7 @@ textarea.nb-field__input {
   width: 36px;
   height: 5px;
   border-radius: var(--r-pill);
-  background: rgba(235, 235, 245, 0.3);
+  background: rgba(247, 240, 242, 0.3);
 }
 
 .nb-sheet__handle:focus-visible {
@@ -1412,5 +1412,5 @@ textarea.nb-field__input {
 .nb-sheet__foot {
   position: relative;
   z-index: 1;
-  background: linear-gradient(to bottom, rgba(18, 18, 21, 0) 0, #121215 12px);
+  background: linear-gradient(to bottom, rgba(27, 22, 24, 0) 0, var(--surface-1) 12px);
 }

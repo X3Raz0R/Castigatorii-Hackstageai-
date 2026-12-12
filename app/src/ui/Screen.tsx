@@ -220,7 +220,8 @@ function OverlayFrame({ children, variant, onBack, ariaLabel, className }: Overl
     <motion.div
       ref={ref}
       className={cx('nb-screen nb-screen--overlay', className)}
-      style={horizontal ? { x: offset, opacity: fade } : { y: offset, opacity: fade }}
+      // Deaf while leaving: a double tap on back must not close the screen below as well.
+      style={{ ...(horizontal ? { x: offset } : { y: offset }), opacity: fade, pointerEvents: isPresent ? 'auto' : 'none' }}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}

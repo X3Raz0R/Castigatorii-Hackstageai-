@@ -6,6 +6,7 @@ import { onRelay, sendRelay } from '@/lib/relay';
 import { uuid } from '@/lib/ids';
 import { persisted } from '@/lib/storage';
 import { useGuest } from './guest';
+import { useUi } from './ui';
 
 interface CrewState {
   groups: Group[];
@@ -99,9 +100,16 @@ onRelay((msg) => {
           : s.online.filter((id) => id !== msg.guest.id),
       });
       break;
-    case 'group':
+    case 'group': {
+      const joined = !s.groups.some((g) => g.id === msg.group.id) && msg.group.memberIds.includes(myId);
       useCrew.setState({ groups: mergeGroup(s.groups, msg.group) });
+      if (joined) {
+        // Scanned in-app or from the system camera: the next photo is for them.
+        s.setTarget({ kind: 'group', id: msg.group.id });
+        useUi.getState().toast(`Ai intrat în ${msg.group.name}`, 'ok');
+      }
       break;
+    }
     case 'loc':
       if (msg.loc.guestId !== myId) useCrew.setState({ locations: { ...s.locations, [msg.loc.guestId]: msg.loc } });
       break;

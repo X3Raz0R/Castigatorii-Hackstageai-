@@ -1,0 +1,358 @@
+/* Photo surfaces: ShotImage, ShotGrid, album covers, full-screen viewer. */
+
+.al-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+img.al-img,
+video.al-img {
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.al-img.is-loaded {
+  opacity: 1;
+}
+
+/* ── grid ── */
+.al-grid {
+  --gap: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  border-radius: var(--r-14);
+  overflow: hidden;
+}
+
+.al-block {
+  display: grid;
+  gap: var(--gap);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.al-block--one {
+  aspect-ratio: 4 / 3;
+}
+
+.al-block--two {
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 3 / 2;
+}
+
+.al-block--three {
+  grid-template-columns: repeat(3, 1fr);
+  aspect-ratio: 9 / 4;
+}
+
+.al-block--heroLeft,
+.al-block--heroRight {
+  grid-template-rows: 1fr 1fr;
+  aspect-ratio: 9 / 8;
+}
+
+.al-block--heroLeft {
+  grid-template-columns: 2fr 1fr;
+}
+
+.al-block--heroRight {
+  grid-template-columns: 1fr 2fr;
+}
+
+.al-block--heroLeft > :first-child {
+  grid-row: 1 / 3;
+}
+
+.al-block--heroRight > :first-child {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+.al-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.al-cell > .al-img:first-child {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
+
+.al-cell:active > .al-img:first-child {
+  transform: scale(0.97);
+}
+
+.al-cell:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Double: the second camera keeps its ring even in a thumbnail. */
+.al-cell__inset {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  width: 32%;
+  height: auto;
+  max-width: 55px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid var(--text);
+}
+
+.al-cell__play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: var(--text);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+/* ── full-screen photo (review, viewer) ── */
+.al-full {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.al-full:focus-visible {
+  outline: none;
+}
+
+.al-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.al-frame__main {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+/* Cropping a landscape photo to a phone screen would leave a third of it. */
+.al-frame__main.is-wide {
+  object-fit: contain;
+}
+
+/* The second view lies on top, invisible until swapped: the swap is one cross-fade. */
+.al-img.al-frame__other:not(.is-front),
+.al-img.al-inset__swap:not(.is-front) {
+  opacity: 0;
+}
+
+.al-inset {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2);
+  touch-action: none;
+}
+
+/* The ring sits above the photo so both views share one edge. */
+.al-inset::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--ring);
+  border-radius: 50%;
+}
+
+.al-inset > .al-img {
+  position: absolute;
+  inset: 0;
+}
+
+.al-pager {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.al-page {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.al-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.al-chrome > * {
+  pointer-events: auto;
+}
+
+.al-chrome__top {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 8px) 13px 34px;
+  background: linear-gradient(to bottom, rgba(14, 11, 12, 0.72), rgba(14, 11, 12, 0));
+}
+
+.al-chrome__who {
+  min-width: 0;
+  text-align: center;
+}
+
+.al-chrome__when {
+  color: rgba(247, 240, 242, 0.78);
+}
+
+.al-chrome__foot {
+  padding: 55px var(--margin) calc(var(--safe-bottom) + 21px);
+  background: linear-gradient(to top, rgba(14, 11, 12, 0.78), rgba(14, 11, 12, 0));
+}
+
+/* ── albums ── */
+.al-albums {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 28px 13px;
+  padding-bottom: 21px;
+}
+
+.al-cover {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.al-cover__art {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-20);
+  background: var(--surface-1);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.al-cover:active .al-cover__art {
+  transform: scale(0.97);
+}
+
+.al-cover__name {
+  margin-top: 8px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.al-cover__count {
+  color: var(--text-2);
+}
+
+.al-cover--mine,
+.al-cover--wide {
+  grid-column: 1 / -1;
+}
+
+.al-cover--mine .al-cover__art {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--r-28);
+}
+
+.al-cover--mine .al-cover__name {
+  margin-top: 13px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.016em;
+}
+
+.al-cover--wide .al-cover__art {
+  aspect-ratio: 2 / 1;
+}
+
+.al-cover--half {
+  grid-column: span 3;
+}
+
+.al-cover--half .al-cover__art {
+  aspect-ratio: 4 / 5;
+  font-size: 24px;
+}
+
+.al-cover--wide .al-cover__art {
+  font-size: 28px;
+}
+
+.al-cover--small {
+  grid-column: span 2;
+}
+
+.al-cover--small .al-cover__art {
+  aspect-ratio: 1;
+  border-radius: var(--r-14);
+}
+
+.al-cover--small .al-cover__name {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.al-cover__blank {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 21px;
+  color: var(--text-2);
+}
+
+.al-mosaic {
+  display: grid;
+  grid-template: 1fr 1fr / 2fr 1fr;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+}
+
+.al-mosaic > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.al-mosaic > :first-child {
+  grid-row: 1 / 3;
+}
+
+/* ── one album ── */
+.al-hour + .al-hour {
+  margin-top: 21px;
+}
+
+.al-hour__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.al-hour__time {
+  color: var(--text-2);
+}

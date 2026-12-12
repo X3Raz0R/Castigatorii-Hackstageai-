@@ -1,0 +1,60 @@
+.rv-photo {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.rv-top {
+  position: absolute;
+  top: calc(var(--safe-top) + 13px);
+  right: calc(var(--safe-right) + 13px);
+}
+
+.rv-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--text);
+  filter: drop-shadow(0 0 1.5px rgba(14, 11, 12, 0.5));
+}
+
+.rv-close:active {
+  transform: scale(0.92);
+}
+
+.rv-deck {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 55px var(--margin) calc(var(--safe-bottom) + 21px);
+  background: linear-gradient(to top, rgba(14, 11, 12, 0.78), rgba(14, 11, 12, 0));
+  pointer-events: none;
+}
+
+.rv-deck > * {
+  pointer-events: auto;
+}
+
+.rv-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rv-throw {
+  flex: 1 1 auto;
+}
+
+/* Secondary actions over a photo need their own ground. */
+.nb-btn.rv-soft {
+  background: rgba(27, 22, 24, 0.78);
+}
+
+.nb-btn.rv-soft:active {
+  background: rgba(42, 34, 37, 0.92);
+}

@@ -14,7 +14,7 @@
  *   --clean       gradle clean first
  *
  * It finds the JDK that ships with Android Studio and the Android SDK by itself;
- * set JAVA_HOME / ANDROID_HOME to override. Details: docs/ANDROID.md.
+ * set JAVA_HOME (JDK 21+) / ANDROID_HOME to override. Details: docs/ANDROID.md.
  */
 'use strict';
 const fs = require('node:fs');
@@ -41,11 +41,22 @@ function firstExisting(candidates, probe) {
   return null;
 }
 
+/** Major version from the JDK's `release` file; 0 when unknown. */
+function javaMajor(javaHome) {
+  try {
+    const text = fs.readFileSync(path.join(javaHome, 'release'), 'utf8');
+    return Number(/JAVA_VERSION="(\d+)/.exec(text)?.[1] ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 function findJavaHome() {
   const home = os.homedir();
   const found = firstExisting(
     [
-      process.env.JAVA_HOME,
+      // A system-wide JDK 17 is common and fails with "invalid source release: 21".
+      javaMajor(process.env.JAVA_HOME) >= 21 && process.env.JAVA_HOME,
       'C:\\Program Files\\Android\\Android Studio\\jbr',
       '/Applications/Android Studio.app/Contents/jbr/Contents/Home',
       '/opt/android-studio/jbr',

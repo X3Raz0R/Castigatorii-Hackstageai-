@@ -41,6 +41,9 @@ export const useShots = create<ShotsState>()(
       outbox: [],
       uploaded: [],
       add: async (shot, main, inset) => {
+        // On screen at once: the review must not wait for IndexedDB.
+        objectUrls.set(blobKey(shot.id, 'main'), URL.createObjectURL(main));
+        if (inset) objectUrls.set(blobKey(shot.id, 'inset'), URL.createObjectURL(inset));
         await idbSet(blobKey(shot.id, 'main'), main);
         if (inset) await idbSet(blobKey(shot.id, 'inset'), inset);
         set({ shots: insert(get().shots, shot) });
@@ -56,8 +59,14 @@ export const useShots = create<ShotsState>()(
           shots: get().shots.filter((s) => s.id !== shotId),
           outbox: get().outbox.filter((id) => id !== shotId),
         });
-        void idbDel(blobKey(shotId, 'main'));
-        void idbDel(blobKey(shotId, 'inset'));
+        for (const part of ['main', 'inset'] as const) {
+          const key = blobKey(shotId, part);
+          void idbDel(key);
+          const url = objectUrls.get(key);
+          // After the closing animation: the photo may still be on screen.
+          if (url) setTimeout(() => URL.revokeObjectURL(url), 2000);
+          objectUrls.delete(key);
+        }
       },
       byId: (id) => get().shots.find((s) => s.id === id),
     }),
@@ -67,6 +76,21 @@ export const useShots = create<ShotsState>()(
     })),
   ),
 );
+
+/** The phone no longer has the file; trying again cannot help. */
+class MissingMedia extends Error {}
+
+const UPLOAD_MS = 45_000;
+const RETRY_MS = 3000;
+
+/** A phone that left the Wi-Fi can leave a request hanging for minutes. */
+function inTime<T>(job: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error('upload too slow')), UPLOAD_MS);
+  });
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
 
 /** Makes sure the relay has the bytes. Resolves at once when it already does. */
 const uploads = new Map<string, Promise<void>>();
@@ -79,8 +103,8 @@ export function ensureUploaded(shot: Shot): Promise<void> {
   const job = (async () => {
     for (const part of shot.double ? (['main', 'inset'] as const) : (['main'] as const)) {
       const blob = await idbGet<Blob>(blobKey(shot.id, part));
-      if (!blob) throw new Error(`missing ${part} of ${shot.id}`);
-      await uploadMedia(shot.id, part, blob);
+      if (!blob) throw new MissingMedia(`missing ${part} of ${shot.id}`);
+      await inTime(uploadMedia(shot.id, part, blob));
     }
     useShots.setState((s) => ({ uploaded: [...s.uploaded, shot.id] }));
   })().finally(() => uploads.delete(shot.id));
@@ -90,28 +114,44 @@ export function ensureUploaded(shot: Shot): Promise<void> {
 
 let flushing = false;
 
+/** Sends everything that waits, including what is added meanwhile. One bad item never holds up the rest. */
 export async function flushShots(): Promise<void> {
-  if (flushing || useRelay.getState().status !== 'online') return;
+  if (flushing) return;
   flushing = true;
-  try {
-    for (const id of [...useShots.getState().outbox]) {
-      const shot = useShots.getState().byId(id);
+  const postponed = new Set<string>();
+  const online = () => useRelay.getState().status === 'online';
+  while (online()) {
+    const id = useShots.getState().outbox.find((x) => !postponed.has(x));
+    if (!id) break;
+    const shot = useShots.getState().byId(id);
+    try {
       if (shot) {
         await ensureUploaded(shot);
-        if (!sendRelay({ t: 'shot', shot })) break;
+        if (!sendRelay({ t: 'shot', shot })) throw new Error('relay closed');
       }
-      useShots.setState((s) => ({ outbox: s.outbox.filter((x) => x !== id) }));
+    } catch (err) {
+      console.warn('[nibi] share postponed', err);
+      if (!(err instanceof MissingMedia)) {
+        postponed.add(id);
+        continue;
+      }
     }
-  } catch (err) {
-    console.warn('[nibi] share postponed', err);
-  } finally {
-    flushing = false;
+    useShots.setState((s) => ({ outbox: s.outbox.filter((x) => x !== id) }));
   }
+  flushing = false;
+  // Offline needs no timer: the next welcome starts this again.
+  if (postponed.size && online()) setTimeout(() => void flushShots(), RETRY_MS);
 }
 
 // ── media urls ──
 
 const objectUrls = new Map<string, string>();
+
+/** The url when it is already known, so a photo seen before never flashes empty. */
+export function cachedMediaUrl(shot: Shot, part: MediaPart = 'main'): string | null {
+  if (shot.sampleSrc) return part === 'main' ? shot.sampleSrc : null;
+  return objectUrls.get(blobKey(shot.id, part)) ?? null;
+}
 
 /** Local blob first, then the relay. Object urls are cached for the page's life. */
 export async function mediaUrl(shot: Shot, part: MediaPart = 'main'): Promise<string | null> {

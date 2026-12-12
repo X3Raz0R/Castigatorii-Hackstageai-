@@ -21,6 +21,20 @@ export function parseLink(payload: string): NibiLink | null {
     : { kind: 'group', code: decodeURIComponent(id).toUpperCase(), relay };
 }
 
+/** Says "connected" only once the relay really answered. */
+function announceWhenOnline(): void {
+  const late = setTimeout(() => {
+    off();
+    useUi.getState().toast('Portalul nu răspunde. Verifică să fii pe aceeași rețea.', 'warn');
+  }, 8000);
+  const off = onRelay((msg) => {
+    if (msg.t !== 'welcome') return;
+    clearTimeout(late);
+    off();
+    useUi.getState().toast('Portal conectat', 'ok');
+  });
+}
+
 /** Pairs with the relay when the link carries one, then acts. Returns false for a foreign QR. */
 export function openLink(payload: string): boolean {
   const link = parseLink(payload);
@@ -28,7 +42,8 @@ export function openLink(payload: string): boolean {
   const changed = link.relay !== null && link.relay !== useRelay.getState().url;
   if (changed) useRelay.getState().setUrl(link.relay);
   if (link.kind === 'portal') {
-    useUi.getState().toast('Portal conectat', 'ok');
+    if (!changed && useRelay.getState().status === 'online') useUi.getState().toast('Portal conectat', 'ok');
+    else announceWhenOnline();
     return true;
   }
   const { code } = link;
