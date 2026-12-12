@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Guest, Shot } from '@shared/v2';
 import { buildSamples, lastTimeAt } from '@/state/samples';
-import { inAlbum } from '@/state/shots';
+import { inAlbum, isUnseen } from '@/state/shots';
 import { countRo, dayLabel, gridBlocks, groupByHour } from './layout';
 import { placeOf } from './place';
 
@@ -88,6 +88,24 @@ describe('inAlbum', () => {
     const fromDan = shot('p', { authorId: 'dan', target: { kind: 'person', id: 'me' } });
     expect(inAlbum(fromDan, 'person:dan', 'me')).toBe(true);
     expect(inAlbum(fromDan, 'me', 'me')).toBe(false);
+  });
+
+  it('shows a copy sent from "Nevăzute" in its target only, not twice in mine', () => {
+    const copy = shot('c', { target: { kind: 'group', id: 'x' }, copyOf: 'o' });
+    expect(inAlbum(copy, 'me', 'me')).toBe(false);
+    expect(inAlbum(copy, 'group:x', 'me')).toBe(true);
+    expect(inAlbum(shot('o'), 'me', 'me')).toBe(true);
+  });
+});
+
+describe('isUnseen', () => {
+  it('takes only my own "Doar eu" photos not yet swiped', () => {
+    expect(isUnseen(shot('a'), 'me', [])).toBe(true);
+    expect(isUnseen(shot('a'), 'me', ['a'])).toBe(false);
+    expect(isUnseen(shot('a', { authorId: 'dan' }), 'me', [])).toBe(false);
+    expect(isUnseen(shot('a', { target: { kind: 'group', id: 'x' } }), 'me', [])).toBe(false);
+    expect(isUnseen(shot('a', { copyOf: 'o' }), 'me', [])).toBe(false);
+    expect(isUnseen(shot('a', { sample: true }), 'me', [])).toBe(false);
   });
 });
 

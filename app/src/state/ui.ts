@@ -23,6 +23,10 @@ export type Overlay =
   | { kind: 'golf'; gateId: string }
   /** What the portal's screen shows right now. */
   | { kind: 'portalLive'; gateId: string }
+  /** "Nevăzute": my photos nobody else has seen, one at a time; swipe to send or to keep. */
+  | { kind: 'swipe' }
+  /** My own QR, for friends to scan, and the friends I have. */
+  | { kind: 'myCode' }
   | { kind: 'newGroup' }
   | { kind: 'invite'; groupId: string }
   /** Scans portal, group and relay QR codes. */

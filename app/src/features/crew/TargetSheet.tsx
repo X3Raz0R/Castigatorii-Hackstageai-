@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { targetKey } from '@shared/v2';
 import type { Target } from '@shared/v2';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, UserRoundPlus } from 'lucide-react';
 import { countRo } from '@/features/albums/layout';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
@@ -72,22 +72,37 @@ export function TargetSheet() {
             <Button size="lg" block icon={<Plus />} onClick={() => replace({ kind: 'newGroup' })}>
               Grup nou
             </Button>
+            <Button variant="ghost" block className="cw-quiet" icon={<UserRoundPlus />} onClick={() => replace({ kind: 'myCode' })}>
+              Adaugă prieten
+            </Button>
             <Button variant="ghost" block className="cw-quiet" onClick={() => replace({ kind: 'scan' })}>
               Am primit un cod
             </Button>
           </div>
         </div>
       ) : (
-        <ListRow
-          leading={
-            <span className="cw-plus" aria-hidden="true">
-              <Plus size={22} strokeWidth={2} />
-            </span>
-          }
-          title="Grup nou"
-          chevron={false}
-          onPress={() => replace({ kind: 'newGroup' })}
-        />
+        <>
+          <ListRow
+            leading={
+              <span className="cw-plus" aria-hidden="true">
+                <Plus size={22} strokeWidth={2} />
+              </span>
+            }
+            title="Grup nou"
+            chevron={false}
+            onPress={() => replace({ kind: 'newGroup' })}
+          />
+          <ListRow
+            leading={
+              <span className="cw-plus" aria-hidden="true">
+                <UserRoundPlus size={20} strokeWidth={2} />
+              </span>
+            }
+            title="Adaugă prieten"
+            chevron={false}
+            onPress={() => replace({ kind: 'myCode' })}
+          />
+        </>
       )}
       </div>
     </Sheet>

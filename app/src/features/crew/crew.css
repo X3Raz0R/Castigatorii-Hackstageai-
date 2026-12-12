@@ -286,3 +286,59 @@
   background: var(--ok);
   color: var(--bg);
 }
+
+/* ── my code, friends ── */
+.cw-myname {
+  max-width: 100%;
+  margin-top: 13px;
+}
+
+.cw-friends,
+.cw-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 21px;
+}
+
+.cw-friends > .cw-members {
+  margin-top: 0;
+}
+
+.cw-empty {
+  padding-bottom: 8px;
+}
+
+/* Two filled buttons need more air than a button and a text link. */
+.cw-actions:has(.nb-btn--secondary) {
+  gap: 8px;
+}
+
+/* The pick list sits inside a padded sheet: rows line up with the fields. */
+.cw-pick .cw-list .nb-row {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* Multi-select mark: neutral, so the create button stays the one pink thing. */
+.cw-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 50%;
+  color: var(--bg);
+}
+
+.cw-tick.is-on {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* Settings: a row that lines up with the fields around it. */
+.nb-row.cw-mycode {
+  padding-right: 0;
+  padding-left: 0;
+}

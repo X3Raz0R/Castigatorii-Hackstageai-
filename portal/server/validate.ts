@@ -10,6 +10,9 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/;
 
 export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 
+/** People one `group.add` may bring in. */
+const MAX_ADD = 50;
+
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v: unknown, lo: number, hi: number): number | null =>
@@ -49,6 +52,7 @@ export function asShot(v: unknown): Shot | null {
     const y = num(v.insetAt.y, 0, 1);
     if (x !== null && y !== null) shot.insetAt = { x, y };
   }
+  if (isId(v.copyOf)) shot.copyOf = v.copyOf;
   // `sampleSrc` is a path inside the phone's bundle, useless to anyone else.
   if (v.sample === true) shot.sample = true;
   return shot;
@@ -132,6 +136,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case 'group.join':
       return typeof m.code === 'string' ? { t: 'group.join', code: m.code.trim().slice(0, 96).toUpperCase() } : null;
+    case 'friend.add':
+      return isId(m.id) ? { t: 'friend.add', id: m.id } : null;
+    case 'group.add':
+      return isId(m.groupId) && Array.isArray(m.ids)
+        ? { t: 'group.add', groupId: m.groupId, ids: [...new Set(m.ids.filter(isId))].slice(0, MAX_ADD) }
+        : null;
     case 'loc': {
       const lng = num(m.lng, -180, 180);
       const lat = num(m.lat, -90, 90);

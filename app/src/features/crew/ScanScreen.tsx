@@ -18,7 +18,7 @@ const ANSWER_MS = 6000;
 /** Long enough to read "Ești la Portal Tokyo". */
 const DONE_MS = 1500;
 
-/** Portal and group codes, from the camera or typed. Closes by itself when it worked. */
+/** Portal, group and friend codes, from the camera or typed. Closes by itself when it worked. */
 export function ScanScreen() {
   const close = useUi.getState().close;
   const present = useIsPresent();
@@ -73,6 +73,23 @@ export function ScanScreen() {
     if (!useGuest.getState().me.name) setAskName(true);
   };
 
+  const befriend = async (link: NibiLink & { kind: 'friend' }) => {
+    const answered = friendAnswer(link.id);
+    const problem = await followLink(link);
+    if (!here.current) return answered.stop();
+    if (problem) {
+      answered.stop();
+      return fail(problem);
+    }
+    const name = await answered.name;
+    if (!here.current) return;
+    if (name === null) return fail('Codul prietenului nu mai e bun. Cere-i să ți-l arate din nou.');
+    haptic('success');
+    setBusy('');
+    setDone({ title: name ? `Ești prieten cu ${name}` : 'Aveți un prieten nou', body: 'Acum îi poți trimite poze.' });
+    if (!useGuest.getState().me.name) setAskName(true);
+  };
+
   /** False for a code that is not ours. */
   const follow = (payload: string): boolean => {
     const link = parseLink(payload);
@@ -85,6 +102,9 @@ export function ScanScreen() {
     if (link.kind === 'portal') {
       setBusy(`Mă conectez la ${portalName(link.gateId)}`);
       void connect(followLink(link), `Ești la ${portalName(link.gateId)}`);
+    } else if (link.kind === 'friend') {
+      setBusy('Adaug prietenul');
+      void befriend(link);
     } else {
       setBusy('Intru în grup');
       void enter(link);
@@ -119,7 +139,7 @@ export function ScanScreen() {
             <span className="t-callout t-2">{done.body}</span>
           </button>
         ) : present ? (
-          <QrScanner onResult={follow} busy={!!busy} hint={busy || 'Codul de pe portal sau de la un prieten'} />
+          <QrScanner onResult={follow} busy={!!busy} hint={busy || 'Codul de pe portal, al unui grup sau al unui prieten'} />
         ) : (
           // Sliding away: the main camera needs the phone's camera back now.
           <div className="qr-scan r-28" />
@@ -182,6 +202,29 @@ function groupAnswer(code: string): { name: Promise<string | null>; stop(): void
       } else if (m.t === 'group.notFound' && m.code === code) end(null);
     });
     timer = setTimeout(() => end(find()?.name ?? null), 2 * ANSWER_MS);
+    stop = () => end(null);
+  });
+  return { name, stop: () => stop() };
+}
+
+/** The friend's name once the relay answers ('' when they have none yet), null when the code is not good. */
+function friendAnswer(id: string): { name: Promise<string | null>; stop(): void } {
+  let stop = () => {};
+  const name = new Promise<string | null>((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const end = (value: string | null) => {
+      clearTimeout(timer);
+      off();
+      resolve(value);
+    };
+    const off = onRelay((m) => {
+      if (m.t === 'welcome') {
+        clearTimeout(timer);
+        timer = setTimeout(() => end(null), ANSWER_MS);
+      } else if (m.t === 'friend' && m.guest.id === id) end(m.guest.name);
+      else if (m.t === 'friend.notFound' && m.id === id) end(null);
+    });
+    timer = setTimeout(() => end(useCrew.getState().people[id]?.name ?? null), 2 * ANSWER_MS);
     stop = () => end(null);
   });
   return { name, stop: () => stop() };

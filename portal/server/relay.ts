@@ -203,8 +203,8 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
     }
   }
 
-  /** Where a phone's camera lands after scanning a portal or a group. */
-  function serveLanding(req: IncomingMessage, res: ServerResponse, kind: 'p' | 'j', id: string): void {
+  /** Where a phone's camera lands after scanning a portal, a group or a person. */
+  function serveLanding(req: IncomingMessage, res: ServerResponse, kind: 'p' | 'j' | 'u', id: string): void {
     const host = req.headers.host ?? '';
     let fonts: string[] = [];
     try {
@@ -217,6 +217,7 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       id: kind === 'j' ? id.toUpperCase() : id,
       origin: /^[\w.-]+(:\d+)?$/.test(host) ? `http://${host}` : `http://${lanAddresses()[0]}:${port}`,
       group: kind === 'j' ? [...store.groups.values()].findLast((g) => g.code === id.toUpperCase())?.name : undefined,
+      person: kind === 'u' ? store.guests.get(id)?.name || undefined : undefined,
       ios: /iPhone|iPad|iPod/.test(req.headers['user-agent'] ?? ''),
       apk: !!opts.apk && existsSync(opts.apk),
       missing: /[?&]app=0/.test(req.url ?? ''),
@@ -290,8 +291,8 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
       const urls = lanAddresses().map((a) => `http://${a}:${here}`);
       return json(res, 200, { gateId: gateAt.get(here) ?? DEMO_GATE_ID, urls });
     }
-    const code = /^\/([pj])\/([^/]{1,64})\/?$/.exec(path);
-    if (code) return serveLanding(req, res, code[1] as 'p' | 'j', code[2]);
+    const code = /^\/([pju])\/([^/]{1,96})\/?$/.exec(path);
+    if (code) return serveLanding(req, res, code[1] as 'p' | 'j' | 'u', code[2]);
     const photo = /^\/f\/([^/]{1,64})\/?$/.exec(path);
     if (photo && isId(photo[1])) {
       const there = !!(await media.get(photo[1], 'main'));
@@ -533,6 +534,38 @@ export async function createRelay(opts: RelayOptions): Promise<Relay> {
           store.save();
         }
         introduce(group.id, me);
+        break;
+      }
+      case 'group.add': {
+        const group = store.groups.get(msg.groupId);
+        if (!group?.memberIds.includes(me)) break;
+        // Only people I already know: nobody is put in a stranger's group.
+        const known = store.coMembers(me);
+        const added = msg.ids.filter((id) => known.has(id) && !group.memberIds.includes(id));
+        if (!added.length) break;
+        store.groups.set(group.id, { ...group, memberIds: [...group.memberIds, ...added] });
+        store.save();
+        for (const id of added) introduce(group.id, id);
+        break;
+      }
+      case 'friend.add': {
+        const them = store.guests.get(msg.id);
+        if (!them || msg.id === me) {
+          send(conn, { t: 'friend.notFound', id: msg.id });
+          break;
+        }
+        const fresh = store.befriend(me, msg.id);
+        if (fresh) store.save();
+        // The scanner may repeat this until it hears back; the other side hears it once.
+        send(conn, { t: 'friend', guest: them, online: isOnline(msg.id), by: 'me' });
+        const theirLoc = store.locations.get(msg.id);
+        if (theirLoc) send(conn, { t: 'loc', loc: theirLoc });
+        if (fresh) {
+          const mine = store.guests.get(me);
+          if (mine) toGuests([msg.id], { t: 'friend', guest: mine, online: true, by: 'them' });
+          const myLoc = store.locations.get(me);
+          if (myLoc) toGuests([msg.id], { t: 'loc', loc: myLoc });
+        }
         break;
       }
       case 'loc': {

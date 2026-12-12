@@ -79,7 +79,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- nibi://p/… (portal) and nibi://j/… (group) scanned with the system camera open the app. -->
+            <!-- nibi://p/… (portal), nibi://j/… (group) and nibi://u/… (a friend) scanned with the system camera open the app. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

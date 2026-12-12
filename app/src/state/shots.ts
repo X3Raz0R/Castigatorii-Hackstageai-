@@ -4,9 +4,10 @@
  * outbox that drains whenever the relay is online.
  */
 import { targetKey } from '@shared/v2';
-import type { MediaPart, Shot } from '@shared/v2';
+import type { MediaPart, Shot, Target } from '@shared/v2';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { uuid } from '@/lib/ids';
 import { onRelay, remoteMediaUrl, sendConfirmed, uploadMedia, useRelay } from '@/lib/relay';
 import { idbDel, idbGet, idbMustGet, idbSet, persisted } from '@/lib/storage';
 import { useGuest } from './guest';
@@ -18,12 +19,18 @@ interface ShotsState {
   outbox: string[];
   /** Ids whose media is already on the relay (shared or armed for a portal). */
   uploaded: string[];
+  /** Ids of my "Doar eu" shots already swiped in "Nevăzute" (sent or kept). */
+  sorted: string[];
   /** Stores blobs and metadata. Does not share; call `share`. */
   add(shot: Shot, main: Blob, inset?: Blob): Promise<void>;
   /** Queues for its target (no-op for 'me'). */
   share(shotId: string): void;
   remove(shotId: string): void;
   byId(id: string): Shot | undefined;
+  /** Swiped left: stays mine only, leaves "Nevăzute". */
+  keep(shotId: string): void;
+  /** Swiped right: one copy per target, shared through the outbox. Rejects when the photo's file is gone. */
+  sendTo(shotId: string, targets: Target[]): Promise<void>;
 }
 
 const blobKey = (id: string, part: MediaPart): string => `nibi2:media:${id}:${part}`;
@@ -40,6 +47,7 @@ export const useShots = create<ShotsState>()(
       shots: [],
       outbox: [],
       uploaded: [],
+      sorted: [],
       add: async (shot, main, inset) => {
         // On screen at once: the review must not wait for IndexedDB.
         objectUrls.set(blobKey(shot.id, 'main'), URL.createObjectURL(main));
@@ -58,6 +66,7 @@ export const useShots = create<ShotsState>()(
         set({
           shots: get().shots.filter((s) => s.id !== shotId),
           outbox: get().outbox.filter((id) => id !== shotId),
+          sorted: get().sorted.filter((id) => id !== shotId),
         });
         for (const part of ['main', 'inset'] as const) {
           const key = blobKey(shotId, part);
@@ -69,16 +78,36 @@ export const useShots = create<ShotsState>()(
         }
       },
       byId: (id) => get().shots.find((s) => s.id === id),
+      keep: (shotId) => {
+        if (!get().sorted.includes(shotId)) set({ sorted: [...get().sorted, shotId] });
+      },
+      sendTo: async (shotId, targets) => {
+        const shot = get().byId(shotId);
+        if (!shot) throw new MissingMedia(`no shot ${shotId}`);
+        // Not idbGet: a storage hiccup must not read as "the file is gone".
+        const main = await idbMustGet<Blob>(blobKey(shotId, 'main'));
+        if (!main) throw new MissingMedia(`missing main of ${shotId}`);
+        const inset = shot.double ? await idbGet<Blob>(blobKey(shotId, 'inset')) : undefined;
+        // Sorted first: leaving and reopening the folder mid-send must not offer it again and send it twice.
+        get().keep(shotId);
+        for (const target of targets) {
+          // Own id: the relay and other phones key shots by id, and the original stays "Doar eu".
+          const copy: Shot = { ...shot, id: uuid(), target, copyOf: shot.id };
+          await get().add(copy, main, inset ?? undefined);
+          get().share(copy.id);
+        }
+      },
     }),
-    persisted<ShotsState, Pick<ShotsState, 'shots' | 'outbox'>>('nibi2:shots', (s) => ({
+    persisted<ShotsState, Pick<ShotsState, 'shots' | 'outbox' | 'sorted'>>('nibi2:shots', (s) => ({
       shots: s.shots.filter((x) => !x.sample),
       outbox: s.outbox,
+      sorted: s.sorted,
     })),
   ),
 );
 
 /** The phone no longer has the file; trying again cannot help. */
-class MissingMedia extends Error {}
+export class MissingMedia extends Error {}
 
 const UPLOAD_MS = 45_000;
 const RETRY_MS = 3000;
@@ -169,12 +198,17 @@ export async function mediaUrl(shot: Shot, part: MediaPart = 'main'): Promise<st
   return remoteMediaUrl(shot.id, part);
 }
 
+/** In "Nevăzute": mine, "Doar eu", and not yet swiped. */
+export function isUnseen(shot: Shot, myId: string, sorted: readonly string[]): boolean {
+  return shot.authorId === myId && shot.target.kind === 'me' && !shot.copyOf && !shot.sample && !sorted.includes(shot.id);
+}
+
 /**
  * Which album (a `targetKey`) a shot shows in. My own shots are always in 'me'
- * as well as in their target's album.
+ * as well as in their target's album; a copy sent from "Nevăzute" only in its target's.
  */
 export function inAlbum(shot: Shot, albumId: string, myId: string): boolean {
-  if (albumId === 'me') return shot.authorId === myId;
+  if (albumId === 'me') return shot.authorId === myId && !shot.copyOf;
   if (albumId.startsWith('person:')) {
     const other = albumId.slice('person:'.length);
     return (

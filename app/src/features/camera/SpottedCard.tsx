@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { UsersRound, X } from 'lucide-react';
+import { UserRoundPlus, UsersRound, X } from 'lucide-react';
 import { gateById } from '@/data';
 import { drawPicture, paintPortal, portalPictures } from '@/features/map/scene/world/portalArt';
 import { followLink, openLink, parseLink, portalName } from '@/lib/deepLinks';
@@ -24,7 +24,8 @@ export function SpottedCard({ code, onDismiss }: { code: string; onDismiss(): vo
   const go = (): void => {
     haptic('light');
     onDismiss();
-    if (link.kind === 'group') {
+    if (link.kind !== 'portal') {
+      // A group or a friend answers on its own, with a toast.
       openLink(code);
       return;
     }
@@ -55,22 +56,22 @@ export function SpottedCard({ code, onDismiss }: { code: string; onDismiss(): vo
           <Window gateId={gate.id} />
         ) : (
           <span className="cm-spot__art">
-            <UsersRound size={28} strokeWidth={1.5} aria-hidden="true" />
+            {link.kind === 'friend' ? <UserRoundPlus size={28} strokeWidth={1.5} aria-hidden="true" /> : <UsersRound size={28} strokeWidth={1.5} aria-hidden="true" />}
           </span>
         )}
         {/* Read out when it appears; the focus stays where it was. */}
         <div role="status">
           <h2 id={title} className="t-headline">
-            {link.kind === 'portal' ? portalName(link.gateId) : 'Un grup te cheamă'}
+            {link.kind === 'portal' ? portalName(link.gateId) : link.kind === 'friend' ? 'Codul unui prieten' : 'Un grup te cheamă'}
           </h2>
-          <p className="t-footnote">{gate ? gate.story : 'Pozele pentru grup ajung la toți din el.'}</p>
+          <p className="t-footnote">{gate ? gate.story : link.kind === 'friend' ? 'Deveniți prieteni amândoi și vă puteți trimite poze.' : 'Pozele pentru grup ajung la toți din el.'}</p>
         </div>
         <button type="button" className="cm-spot__close" aria-label="Închide" onClick={onDismiss}>
           <X size={22} strokeWidth={1.75} />
         </button>
       </div>
       <Button size="lg" block onClick={go}>
-        {link.kind === 'group' ? `Intră în ${link.code}` : gate?.game ? 'Joacă golf' : 'Deschide portalul'}
+        {link.kind === 'group' ? `Intră în ${link.code}` : link.kind === 'friend' ? 'Adaugă prieten' : gate?.game ? 'Joacă golf' : 'Deschide portalul'}
       </Button>
     </motion.section>
   );

@@ -29,6 +29,26 @@ export function memoryKV(): KV {
 let cachedLocal: KV | null = null;
 
 /**
+ * The simulated phone this page plays, from `?as=<name>` (see `app/sim.html`):
+ * letters and digits only, lower-cased, at most 16. Null on a real phone.
+ */
+export function simName(search: string): string | null {
+  const raw = new URLSearchParams(search).get('as');
+  const name = raw?.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16);
+  return name || null;
+}
+
+/** Every key gets `as:<name>:` in front, so phones simulated in one browser do not share a guest. */
+export function prefixedKV(kv: KV, name: string): KV {
+  const p = `as:${name}:`;
+  return {
+    getItem: (key) => kv.getItem(p + key),
+    setItem: (key, value) => kv.setItem(p + key, value),
+    removeItem: (key) => kv.removeItem(p + key),
+  };
+}
+
+/**
  * `localStorage` when it works, otherwise a per-page memory store.
  * `setItem` may still throw on quota; use `writeJson` when that matters.
  */
@@ -43,6 +63,8 @@ export function safeLocalStorage(): KV {
   } catch {
     cachedLocal = memoryKV();
   }
+  const sim = simName(globalThis.location?.search ?? '');
+  if (sim) cachedLocal = prefixedKV(cachedLocal, sim);
   return cachedLocal;
 }
 

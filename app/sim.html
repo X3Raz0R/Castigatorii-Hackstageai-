@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Dev only (not a build input): two or three simulated phones, each its own guest through ?as=<name>. -->
+<html lang="ro">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nibi, telefoane de test</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #0E0B0C; color: #F7F0F2;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px 20px; box-sizing: border-box; overflow: auto;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  .help { margin: 4px 0 14px; opacity: .7; }
+  .phones { display: flex; gap: 20px; align-items: flex-start; justify-content: flex-start; }
+  .phone { display: flex; flex-direction: column; gap: 8px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; width: 390px; }
+  .bar b { font-weight: 600; font-size: 15px; }
+  .bar button {
+    background: transparent; color: #F7F0F2; border: 1px solid #2A2225; border-radius: 8px;
+    padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .bar button:hover { border-color: #F7F0F2; }
+  iframe {
+    width: 390px; height: 844px; border: 1px solid #2A2225; border-radius: 34px;
+    background: #000; display: block;
+  }
+</style>
+</head>
+<body>
+<h1>Nibi, telefoane de test</h1>
+<p class="help">Telefonul adevărat scanează codul de pe ecran. Între telefoanele de aici: Codul meu → Copiază linkul → Scanează → lipește în câmp.</p>
+<div class="phones" id="phones"></div>
+<script>
+  // Same cleaning as simName() in src/lib/storage.ts, so the keys removed by Reset are the app's keys.
+  const clean = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16);
+  const asked = (new URLSearchParams(location.search).get('phones') || 'ana,bogdan').split(',').map(clean).filter(Boolean);
+  const names = [...new Set(asked)].slice(0, 3);
+  if (!names.length) names.push('ana', 'bogdan');
+
+  const root = document.getElementById('phones');
+  for (const name of names) {
+    const box = document.createElement('div');
+    box.className = 'phone';
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const label = document.createElement('b');
+    label.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Reset';
+    const frame = document.createElement('iframe');
+    frame.src = '/?as=' + name;
+    frame.title = name;
+    frame.allow = 'camera; microphone; geolocation; accelerometer; gyroscope; clipboard-read; clipboard-write';
+    reset.onclick = () => {
+      const prefix = 'as:' + name + ':';
+      for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) localStorage.removeItem(key);
+      frame.src = '/?as=' + name;
+    };
+    bar.append(label, reset);
+    box.append(bar, frame);
+    root.append(box);
+  }
+
+  // A short window shrinks the phones instead of cutting them.
+  function fit() {
+    // 844 px phone + its name bar; the page's top text is not zoomed.
+    const free = innerHeight - root.getBoundingClientRect().top - 16;
+    root.style.zoom = innerHeight < 900 ? String(Math.max(0.4, Math.min(1, free / 880))) : '1';
+  }
+  addEventListener('resize', fit);
+  fit();
+</script>
+</body>
+</html>

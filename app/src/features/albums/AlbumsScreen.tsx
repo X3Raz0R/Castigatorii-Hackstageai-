@@ -6,7 +6,7 @@ import { Plus } from 'lucide-react';
 import { TargetCover } from '@/features/crew/TargetCover';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
-import { inAlbum, useShots } from '@/state/shots';
+import { inAlbum, isUnseen, useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
 import { Button, EmptyState, IconButton, Screen, cx, haptic } from '@/ui';
 import { countRo } from './layout';
@@ -24,6 +24,7 @@ export function AlbumsScreen() {
   const { open, close } = useUi.getState();
   const myId = useGuest((s) => s.me.id);
   const shots = useShots((s) => s.shots);
+  const sorted = useShots((s) => s.sorted);
   const groups = useCrew((s) => s.groups);
   const people = useCrew((s) => s.people);
 
@@ -43,6 +44,8 @@ export function AlbumsScreen() {
         .sort(newest),
     };
   }, [shots, groups, people, myId]);
+
+  const unseen = useMemo(() => shots.filter((s) => isUnseen(s, myId, sorted)), [shots, sorted, myId]);
 
   const empty = mine.shots.length === 0 && crews.length === 0 && friends.length === 0;
 
@@ -67,6 +70,7 @@ export function AlbumsScreen() {
         />
       ) : (
         <div className="al-albums">
+          {unseen.length ? <UnseenCover shots={unseen} /> : null}
           <Cover album={mine} className="al-cover--mine">
             {mine.shots.length ? <Mosaic shots={mine.shots} /> : <span className="al-cover__blank t-callout">Pozele tale vin aici</span>}
           </Cover>
@@ -110,5 +114,33 @@ function Mosaic({ shots }: { shots: Shot[] }) {
         <ShotImage key={s.id} shot={s} />
       ))}
     </span>
+  );
+}
+
+/** "Nevăzute": my "Doar eu" photos nobody else has seen yet. The screen's one pink accent lives here. */
+function UnseenCover({ shots }: { shots: Shot[] }) {
+  return (
+    <button
+      type="button"
+      className="al-cover al-cover--unseen al-cover--mine"
+      onClick={() => {
+        haptic('light');
+        useUi.getState().open({ kind: 'swipe' });
+      }}
+    >
+      <span className="al-cover__art squircle">
+        <span className="al-fan">
+          {shots.slice(0, 3).map((s) => (
+            <span key={s.id}>
+              <ShotImage shot={s} />
+            </span>
+          ))}
+        </span>
+      </span>
+      <span className="al-cover__name truncate">Nevăzute</span>
+      <span className="al-cover__count t-footnote t-num">
+        <span className="al-cover__pill">{countRo(shots.length, 'poză', 'poze')}</span>doar tu le-ai văzut
+      </span>
+    </button>
   );
 }

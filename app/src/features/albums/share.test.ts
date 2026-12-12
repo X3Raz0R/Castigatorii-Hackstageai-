@@ -24,11 +24,12 @@ vi.mock('@/lib/relay', async () => {
 vi.mock('@/lib/storage', async (original) => ({
   ...(await original<typeof import('@/lib/storage')>()),
   idbMustGet: async (key: string) => [...fake.files].find(([id]) => key.includes(id))?.[1],
-  idbSet: async () => {},
+  idbGet: async (key: string) => [...fake.files].find(([id]) => key.includes(id))?.[1],
+  idbSet: async (key: string, value: unknown) => void fake.files.set(key, value),
   idbDel: async () => {},
 }));
 
-const { useShots } = await import('@/state/shots');
+const { inAlbum, useShots } = await import('@/state/shots');
 const { useGuest } = await import('@/state/guest');
 
 const shot = (id: string): Shot => ({
@@ -50,7 +51,7 @@ beforeEach(() => {
   fake.unconfirmed = 0;
   fake.files = new Map([['aa', {}], ['bb', {}]]);
   fake.upload.mockReset().mockResolvedValue();
-  useShots.setState({ shots: [shot('aa'), shot('bb')], outbox: [], uploaded: [] });
+  useShots.setState({ shots: [shot('aa'), shot('bb')], outbox: [], uploaded: [], sorted: [] });
 });
 
 test('a photo shared while another is uploading leaves too', async () => {
@@ -92,4 +93,28 @@ test('a photo the relay did not confirm stays in line and is sent again', async 
   await vi.advanceTimersByTimeAsync(3100);
   expect(fake.sent).toEqual(['aa']);
   expect(useShots.getState().outbox).toEqual([]);
+});
+
+test('sending a "Doar eu" photo shares one copy per target and keeps the original mine only', async () => {
+  const me = useGuest.getState().me.id;
+  fake.files.set('cc', new Blob(['x']));
+  useShots.setState({ shots: [{ ...shot('cc'), target: { kind: 'me' } }] });
+  await useShots.getState().sendTo('cc', [
+    { kind: 'group', id: 'g' },
+    { kind: 'person', id: 'dan' },
+  ]);
+  await vi.advanceTimersByTimeAsync(10);
+  const { shots, sorted } = useShots.getState();
+  const copies = shots.filter((s) => s.copyOf === 'cc');
+  expect(copies.map((s) => s.target.kind).sort()).toEqual(['group', 'person']);
+  expect(fake.sent.sort()).toEqual(copies.map((s) => s.id).sort());
+  expect(shots.find((s) => s.id === 'cc')?.target).toEqual({ kind: 'me' });
+  expect(sorted).toEqual(['cc']);
+  expect(shots.filter((s) => inAlbum(s, 'me', me)).map((s) => s.id)).toEqual(['cc']);
+});
+
+test('sending a photo whose file is gone fails and leaves it unseen', async () => {
+  useShots.setState({ shots: [{ ...shot('zz'), target: { kind: 'me' } }] });
+  await expect(useShots.getState().sendTo('zz', [{ kind: 'group', id: 'g' }])).rejects.toThrow();
+  expect(useShots.getState().sorted).toEqual([]);
 });

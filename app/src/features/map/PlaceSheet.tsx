@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EVENING, clockOf, festivalMinute, gateById, onStage, placeById, setsOf, stageById, upcoming } from '@/data';
 import type { Place, PortalGate } from '@/data';
 import { ShotGrid } from '@/features/albums/ShotGrid';
+import { useRelay } from '@/lib/relay';
 import { useNearbyPortal } from '@/state/nearby';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
@@ -54,6 +55,7 @@ function StandFacts({ stand }: { stand: Place }) {
 function GateFacts({ gate }: { gate: PortalGate }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearbyPortal()?.gateId === gate.id;
+  const offline = useRelay((s) => s.status) !== 'online';
   useEffect(() => {
     const c = canvas.current?.getContext('2d');
     if (!c) return;
@@ -80,6 +82,7 @@ function GateFacts({ gate }: { gate: PortalGate }) {
           </Button>
         ) : null}
       </div>
+      {offline ? <p className="t-footnote t-2">Nu ești conectat la portal: live-ul nu are cum să vină.</p> : null}
       {near ? <p className="t-headline">Ești lângă acest portal</p> : null}
       <p className="t-body">{gate.story}</p>
       {gate.timeZone ? <p className="t-footnote t-2 t-num">Acolo e ora {cityClock(gate.timeZone)}.</p> : null}

@@ -19,6 +19,8 @@ export const RELAY_PORT = 5180;
  */
 export const QR_PORTAL_PREFIX = 'nibi://p/';
 export const QR_GROUP_PREFIX = 'nibi://j/';
+/** A person's own code: `http://<laptop>:5180/u/<guestId>`. Whoever scans it becomes their friend, both ways. */
+export const QR_FRIEND_PREFIX = 'nibi://u/';
 /** The gate the laptop plays in the demo: the city gate "Tokyo". */
 export const DEMO_GATE_ID = 'gate-tokyo';
 
@@ -83,6 +85,11 @@ export interface Shot {
   /** Where its square lies: 0..1 of the free area, from the top left. Absent: top left. */
   insetAt?: { x: number; y: number };
   target: Target;
+  /**
+   * Id of my own shot this one repeats for another target (sent later, from "Nevăzute").
+   * Such a copy shows in its target's album only, never a second time in "Ale mele".
+   */
+  copyOf?: string;
   /** Map zone it was taken in (see app/src/data/zones.ts), or null when unknown. */
   zoneId: string | null;
   /** Demo content. `sampleSrc` is then a bundled path used instead of the relay/media store. */
@@ -145,6 +152,10 @@ export type ClientMsg =
   | { t: 'shot'; shot: Shot }
   | { t: 'group.create'; group: Group }
   | { t: 'group.join'; code: string }
+  /** A member puts people they already know (friends or co-members) into one of their groups. */
+  | { t: 'group.add'; groupId: string; ids: string[] }
+  /** I scanned this guest's own code: we are friends from now on, both ways, without asking. */
+  | { t: 'friend.add'; id: string }
   | { t: 'loc'; lng: number; lat: number }
   /** Sent when "Aruncă pe portal" opens and the upload finished: portals preload it. */
   | { t: 'portal.arm'; gateId: string; shot: Shot }
@@ -186,6 +197,9 @@ export type ServerMsg =
   | { t: 'shot'; shot: Shot }
   | { t: 'group'; group: Group }
   | { t: 'group.notFound'; code: string }
+  /** A new friend, told to both sides. `by`: 'me' when this phone scanned, 'them' when it was scanned. */
+  | { t: 'friend'; guest: Guest; online: boolean; by: 'me' | 'them' }
+  | { t: 'friend.notFound'; id: string }
   | { t: 'loc'; loc: GuestLocation }
   | { t: 'portals'; gateIds: string[] }
   | { t: 'portal.arm'; gateId: string; shot: Shot }

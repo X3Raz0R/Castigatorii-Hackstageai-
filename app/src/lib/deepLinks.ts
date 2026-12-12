@@ -1,23 +1,32 @@
 /**
  * What the portal's and the groups' QR codes say, from the in-app scanner, typed,
  * or from the system camera opening the app. The printed form is a plain link,
- * so any camera can open it: `http://<relay>/p/<gateId>` and `http://<relay>/j/<code>`.
+ * so any camera can open it: `http://<relay>/p/<gateId>`, `http://<relay>/j/<code>`
+ * and a person's own `http://<relay>/u/<guestId>`.
  */
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { gateById } from '@/data/gates';
 import { connectRelay, normaliseRelayUrl, onRelay, useRelay } from '@/lib/relay';
 import { useCrew } from '@/state/crew';
+import { useGuest } from '@/state/guest';
 import { markPortalScanned } from '@/state/nearby';
 import { useUi } from '@/state/ui';
 
-export type NibiLink = { kind: 'portal'; gateId: string; relay: string | null } | { kind: 'group'; code: string; relay: string | null };
+export type NibiLink =
+  | { kind: 'portal'; gateId: string; relay: string | null }
+  | { kind: 'group'; code: string; relay: string | null }
+  | { kind: 'friend'; id: string; relay: string | null };
 
 function linkOf(kind: string, id: string, relay: string | null): NibiLink | null {
   try {
     const name = decodeURIComponent(id);
     if (!name) return null;
-    return kind === 'p' ? { kind: 'portal', gateId: name, relay } : { kind: 'group', code: name.toUpperCase(), relay };
+    if (kind === 'p') return { kind: 'portal', gateId: name, relay };
+    // Guest ids keep their case; group codes do not have one.
+    // The shape of a guest id: plenty of other sites have /u/<name> addresses.
+    if (kind === 'u') return /^[\w.:-]{16,96}$/.test(name) ? { kind: 'friend', id: name, relay } : null;
+    return { kind: 'group', code: name.toUpperCase(), relay };
   } catch {
     return null; // a broken %-escape
   }
@@ -25,13 +34,13 @@ function linkOf(kind: string, id: string, relay: string | null): NibiLink | null
 
 export function parseLink(payload: string): NibiLink | null {
   const text = payload.trim();
-  const old = /^nibi:\/\/([pj])\/([^/?#]+)\/?(?:\?([^#]*))?/i.exec(text);
+  const old = /^nibi:\/\/([pju])\/([^/?#]+)\/?(?:\?([^#]*))?/i.exec(text);
   if (old) {
     const r = new URLSearchParams(old[3] ?? '').get('r');
     return linkOf(old[1].toLowerCase(), old[2], r ? normaliseRelayUrl(r) : null);
   }
   // The port is required: other sites have /p/ addresses too.
-  const web = /^http:\/\/[^/?#:]+:\d+\/([pj])\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(text);
+  const web = /^http:\/\/[^/?#:]+:\d+\/([pju])\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(text);
   return web && linkOf(web[1].toLowerCase(), web[2], normaliseRelayUrl(text));
 }
 
@@ -81,11 +90,31 @@ function join(code: string): void {
   ask();
 }
 
-/** Acts on a link. Resolves like `reachRelay`; a group answers on its own (a toast, or `group.notFound`). */
+/** Friends asked for and not answered yet. */
+const befriending = new Map<string, () => void>();
+
+/** Like `join`: asks again after every reconnect until `friend` or `friend.notFound` comes back. */
+function befriend(id: string): void {
+  befriending.get(id)?.();
+  const ask = (): void => void useCrew.getState().addFriend(id);
+  const off = onRelay((msg) => {
+    if (msg.t === 'welcome') ask();
+    else if ((msg.t === 'friend' && msg.guest.id === id) || (msg.t === 'friend.notFound' && msg.id === id)) {
+      off();
+      befriending.delete(id);
+    }
+  });
+  befriending.set(id, off);
+  ask();
+}
+
+/** Acts on a link. Resolves like `reachRelay`; a group or a friend answers on its own (a toast, or `…notFound`). */
 export function followLink(link: NibiLink): Promise<string | null> {
+  if (link.kind === 'friend' && link.id === useGuest.getState().me.id) return Promise.resolve('Ăsta e codul tău. Arată-l unui prieten.');
   if (link.kind === 'portal') markPortalScanned(link.gateId);
   const reached = reachRelay(link.relay);
   if (link.kind === 'group') join(link.code);
+  if (link.kind === 'friend') befriend(link.id);
   return reached;
 }
 

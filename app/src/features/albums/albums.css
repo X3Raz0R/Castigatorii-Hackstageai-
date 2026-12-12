@@ -403,3 +403,241 @@ video.al-img {
 .al-hour__time {
   color: var(--text-2);
 }
+
+/* ── "Nevăzute" cover ── */
+.al-cover--unseen {
+  grid-column: 1 / -1;
+}
+
+.al-cover--unseen .al-cover__art {
+  aspect-ratio: 2 / 1;
+  border-radius: var(--r-28);
+}
+
+/* Three photos fanned like a held deck: the newest in front. */
+.al-fan {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.al-fan > * {
+  grid-area: 1 / 1;
+  width: 34%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--r-14);
+  box-shadow: var(--shadow-2);
+}
+
+.al-fan > :nth-child(1) {
+  z-index: 3;
+}
+
+.al-fan > :nth-child(2) {
+  z-index: 2;
+  transform: translateX(-34%) rotate(-8deg) scale(0.92);
+}
+
+.al-fan > :nth-child(3) {
+  z-index: 1;
+  transform: translateX(34%) rotate(8deg) scale(0.92);
+}
+
+.al-cover__pill {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--pink);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+/* ── swipe screen ── */
+.sw {
+  display: flex;
+  flex-direction: column;
+  background: #0e0b0c;
+}
+
+.sw__top {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 8px) 13px 8px;
+}
+
+.sw__title {
+  min-width: 0;
+  text-align: center;
+}
+
+.sw__deck {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  margin: 8px var(--margin) 0;
+  container-type: size;
+}
+
+.sw__card {
+  position: relative;
+  grid-area: 1 / 1;
+  width: min(100cqw, 100cqh * var(--ar));
+  aspect-ratio: var(--ar);
+  overflow: hidden;
+  border-radius: var(--r-28);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-3);
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.sw__card > .al-img:first-child {
+  position: absolute;
+  inset: 0;
+}
+
+.sw__card.is-behind {
+  z-index: 0;
+  cursor: default;
+  pointer-events: none;
+}
+
+.sw__card:not(.is-behind) {
+  z-index: 1;
+}
+
+.sw__stamp {
+  position: absolute;
+  top: 21px;
+  padding: 4px 13px;
+  border: 2px solid currentColor;
+  border-radius: var(--r-pill);
+  background: rgba(14, 11, 12, 0.72);
+  pointer-events: none;
+}
+
+.sw__stamp--send {
+  left: 21px;
+  color: var(--pink);
+}
+
+.sw__stamp--keep {
+  right: 21px;
+  color: var(--text);
+}
+
+.sw__for {
+  padding-top: 21px;
+}
+
+.sw__label {
+  padding: 0 var(--margin) 8px;
+}
+
+.sw__row {
+  display: flex;
+  gap: 13px;
+  padding: 0 var(--margin) 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sw__row::-webkit-scrollbar {
+  display: none;
+}
+
+.sw__who {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 64px;
+  min-height: 44px;
+}
+
+.sw__face {
+  position: relative;
+  display: block;
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  font-size: 21px;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.sw__who:active .sw__face {
+  transform: scale(0.94);
+}
+
+.sw__clip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+/* The ring sits outside the face so the photo is never cropped further. */
+.sw__who.is-on .sw__face {
+  box-shadow: 0 0 0 2px #0e0b0c, 0 0 0 4px var(--pink);
+}
+
+.sw__check {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 2px solid #0e0b0c;
+  border-radius: 50%;
+  background: var(--pink);
+  color: var(--text-on-accent);
+}
+
+.sw__face--add {
+  display: grid;
+  place-items: center;
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+.sw__name {
+  max-width: 100%;
+  color: var(--text-2);
+}
+
+.sw__who.is-on .sw__name {
+  color: var(--text);
+}
+
+.sw__nobody {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  padding: 0 var(--margin);
+}
+
+.sw__actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 13px;
+  padding: 21px var(--margin) calc(var(--safe-bottom) + 21px);
+}
+
+.sw__actions > * {
+  min-width: 0;
+}
+
+.sw__end {
+  flex: 1;
+}

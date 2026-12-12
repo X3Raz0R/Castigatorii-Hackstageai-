@@ -23,6 +23,8 @@ export class Store {
   keys = new Map<string, string>();
   /** Gate id → where it really stands. */
   anchors = new Map<string, PortalAnchor>();
+  /** Guest id → their friends. Always both ways. */
+  friends = new Map<string, Set<string>>();
 
   private readonly file: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,8 +54,20 @@ export class Store {
     this.save();
   }
 
+  /** Makes two guests friends, both ways. False when they already were. */
+  befriend(a: string, b: string): boolean {
+    if (this.friends.get(a)?.has(b)) return false;
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const set = this.friends.get(x) ?? new Set<string>();
+      set.add(y);
+      this.friends.set(x, set);
+    }
+    return true;
+  }
+
+  /** Everyone this guest knows: co-members of any group, and friends. */
   coMembers(guestId: string): Set<string> {
-    const out = new Set<string>();
+    const out = new Set<string>(this.friends.get(guestId));
     for (const g of this.groups.values()) if (g.memberIds.includes(guestId)) g.memberIds.forEach((id) => out.add(id));
     out.delete(guestId);
     return out;
@@ -84,6 +98,8 @@ export class Store {
       walls: Object.fromEntries(this.walls),
       anchors: [...this.anchors.values()],
       keys: Object.fromEntries(this.keys),
+      // Each pair once.
+      friends: [...this.friends].flatMap(([a, set]) => [...set].filter((b) => a < b).map((b) => [a, b])),
     };
     try {
       writeFileSync(`${this.file}.tmp`, JSON.stringify(data));
@@ -117,6 +133,10 @@ export class Store {
       }
       for (const [id, key] of Object.entries((d.keys ?? {}) as Record<string, unknown>)) {
         if (isId(id) && isId(key)) this.keys.set(id, key);
+      }
+      for (const v of list(d.friends)) {
+        const [a, b] = list(v);
+        if (isId(a) && isId(b) && a !== b) this.befriend(a, b);
       }
       for (const v of list(d.anchors)) {
         const a = asAnchor(v);

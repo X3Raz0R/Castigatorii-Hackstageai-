@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { AlbumScreen } from '@/features/albums/AlbumScreen';
 import { AlbumsScreen } from '@/features/albums/AlbumsScreen';
+import { SwipeScreen } from '@/features/albums/SwipeScreen';
 import { ViewerScreen } from '@/features/albums/ViewerScreen';
 import { CameraScreen } from '@/features/camera/CameraScreen';
 import { ReviewScreen } from '@/features/camera/ReviewScreen';
 import { InviteSheet } from '@/features/crew/InviteSheet';
+import { MyCodeSheet } from '@/features/crew/MyCodeSheet';
 import { NewGroupSheet } from '@/features/crew/NewGroupSheet';
 import { ScanScreen } from '@/features/crew/ScanScreen';
 import { TargetSheet } from '@/features/crew/TargetSheet';
@@ -51,6 +53,10 @@ function renderOverlay(o: Overlay): ReactNode {
       return <PortalLiveScreen gateId={o.gateId} />;
     case 'golf':
       return <GolfScreen gateId={o.gateId} />;
+    case 'swipe':
+      return <SwipeScreen />;
+    case 'myCode':
+      return <MyCodeSheet />;
     case 'newGroup':
       return <NewGroupSheet />;
     case 'invite':

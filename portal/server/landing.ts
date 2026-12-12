@@ -1,17 +1,19 @@
 /**
- * The page behind the QR codes (`/p/<gate>`, `/j/<CODE>`): a phone's own camera
+ * The page behind the QR codes (`/p/<gate>`, `/j/<CODE>`, `/u/<guestId>`): a phone's own camera
  * opens a plain link, and this page hands it over to the app. One small
  * response, no framework: it is read on festival Wi-Fi.
  */
 
 export interface Landing {
-  kind: 'p' | 'j';
-  /** Gate id or group code, straight from the address: never trusted. */
+  kind: 'p' | 'j' | 'u';
+  /** Gate id, group code or guest id, straight from the address: never trusted. */
   id: string;
   /** Where this phone reached the relay, so the app can reach it too. */
   origin: string;
   /** Group name, when the code is known. */
   group?: string;
+  /** The person's name, when the relay knows them. */
+  person?: string;
   ios: boolean;
   /** The app's file is on this laptop. */
   apk: boolean;
@@ -55,7 +57,14 @@ function fontFaces(files: string[]): string {
 
 export function landingPage(l: Landing): string {
   const gate = Object.hasOwn(GATES, l.id) ? GATES[l.id] : undefined;
-  const title = l.kind === 'p' ? `Portal ${gate?.name ?? 'Nibi'}` : `Intră în ${l.group ?? 'grup'}`;
+  const title =
+    l.kind === 'p'
+      ? `Portal ${gate?.name ?? 'Nibi'}`
+      : l.kind === 'u'
+        ? l.person
+          ? `Adaugă-l pe ${l.person} ca prieten în Nibi`
+          : 'Adaugă un prieten în Nibi'
+        : `Intră în ${l.group ?? 'grup'}`;
   const line = l.ios
     ? 'Nibi e deocamdată doar pentru Android. Pe iPhone nu poate fi instalat.'
     : l.missing
@@ -64,7 +73,9 @@ export function landingPage(l: Landing): string {
         : 'Nibi nu e încă pe telefonul ăsta.'
       : l.kind === 'p'
         ? (gate?.line ?? 'Fă o poză în Nibi și arunc-o aici, cu un gest.')
-        : 'Vă vedeți pe hartă și vă trimiteți poze, doar între voi.';
+        : l.kind === 'u'
+          ? 'Sunteți prieteni amândoi, pe loc: vă vedeți pe hartă și vă trimiteți poze.'
+          : 'Vă vedeți pe hartă și vă trimiteți poze, doar între voi.';
   const picture = l.kind === 'p' ? (gate?.picture ?? 'portal-tokyo.webp') : 'nibiru-central-stage-noapte.webp';
   // These two show the ring itself; here only what is in it.
   const zoom = picture.startsWith('portal-') ? ';background-size:150%;background-position:50% 38%' : '';

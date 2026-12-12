@@ -3,6 +3,7 @@ import { gateById } from '@/data';
 import { parseLink } from '@/lib/deepLinks';
 import { readVideo } from '@/lib/qr';
 import { useCrew } from '@/state/crew';
+import { useGuest } from '@/state/guest';
 import { haptic } from '@/ui';
 import { createWatch } from './spotted';
 
@@ -14,6 +15,8 @@ function ours(text: string | null): string | null {
   const link = text ? parseLink(text) : null;
   if (!link) return null;
   if (link.kind === 'portal') return gateById(link.gateId) ? text : null;
+  // My own code in a mirror, or a friend I already have: nothing to offer.
+  if (link.kind === 'friend') return link.id === useGuest.getState().me.id || useCrew.getState().people[link.id] ? null : text;
   if (!/^[A-Z0-9]{4,10}$/.test(link.code)) return null;
   return useCrew.getState().groups.some((g) => g.code === link.code && !g.sample) ? null : text;
 }

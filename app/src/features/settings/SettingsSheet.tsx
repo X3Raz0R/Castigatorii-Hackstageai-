@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScanLine } from 'lucide-react';
+import { QrCode, ScanLine } from 'lucide-react';
 import { useRelay } from '@/lib/relay';
 import { useCameraPrefs } from '@/state/cameraPrefs';
 import { useGuest } from '@/state/guest';
 import { useCredits } from '@/state/samples';
 import { useUi } from '@/state/ui';
-import { Button, Segmented, Sheet, TextField, cx } from '@/ui';
+import { Button, ListRow, Segmented, Sheet, TextField, cx } from '@/ui';
 import '@/features/crew/crew.css';
 import './settings.css';
 
@@ -39,6 +39,13 @@ export function SettingsSheet() {
     <Sheet title="Setări">
       <div className="st">
         <TextField value={name} onChange={setName} label="Numele tău" placeholder="Apare lângă pozele tale" autoCapitalize="words" maxLength={24} enterKeyHint="done" onBlur={save} onSubmit={() => (document.activeElement as HTMLElement | null)?.blur()} />
+        <ListRow
+          className="cw-mycode"
+          leading={<QrCode size={22} aria-hidden="true" />}
+          title="Codul meu"
+          subtitle="Prietenii îl scanează și vă vedeți pozele"
+          onPress={() => open({ kind: 'myCode' })}
+        />
         <section aria-label="Format poză">
           <h3 className="t-headline">Format poză</h3>
           <Segmented className="st__format" label="Format poză" value={format} onChange={(next) => useCameraPrefs.setState({ format: next })} options={FORMATS} />

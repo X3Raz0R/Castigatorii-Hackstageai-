@@ -343,6 +343,68 @@ test('nobody is put into a group by somebody else', async () => {
   expect(eve.inbox.some((m) => m.t === 'loc')).toBe(false);
 });
 
+test('scanning a friend makes two friends at once, both ways, and a retry tells the other side nothing', async () => {
+  const [ana, bob] = await Promise.all([phone('ana'), phone('bob')]);
+  await bob.next('welcome');
+  bob.send({ t: 'loc', lng: 26, lat: 44 });
+  await bob.settle();
+  ana.send({ t: 'friend.add', id: 'bob' });
+  expect(await ana.next('friend')).toMatchObject({ guest: { id: 'bob' }, online: true, by: 'me' });
+  expect((await ana.next('loc')).loc.guestId).toBe('bob');
+  expect(await bob.next('friend')).toMatchObject({ guest: { id: 'ana' }, by: 'them' });
+
+  ana.send({ t: 'friend.add', id: 'bob' });
+  expect((await ana.next('friend')).by).toBe('me');
+  await bob.settle();
+  expect(bob.inbox.some((m) => m.t === 'friend')).toBe(false);
+
+  // From now on they know each other: names, locations, and both survive a restart.
+  ana.send({ t: 'loc', lng: 27, lat: 45 });
+  expect((await bob.next('loc')).loc.guestId).toBe('ana');
+  await relay.close();
+  relay = await createRelay({ port: 0, dataDir: dir });
+  expect((await (await phone('ana')).next('welcome')).guests.map((g) => g.id)).toEqual(['bob']);
+
+  const again = await phone('ana');
+  await again.next('welcome');
+  for (const id of ['nobody', 'ana']) {
+    again.send({ t: 'friend.add', id });
+    expect((await again.next('friend.notFound')).id).toBe(id);
+  }
+});
+
+test('a member adds friends to a group, but never strangers, and nobody adds to a group they are not in', async () => {
+  const [ana, bob, eve] = await Promise.all([phone('ana'), phone('bob'), phone('eve')]);
+  await Promise.all([ana.settle(), bob.settle(), eve.settle()]);
+  ana.send({ t: 'friend.add', id: 'bob' });
+  await ana.next('friend');
+  ana.send({ t: 'group.create', group: group() });
+  await ana.next('group');
+  ana.send({ t: 'group.add', groupId: 'g1', ids: ['bob', 'eve'] });
+  expect((await bob.next('group')).group.memberIds).toEqual(['ana', 'bob']);
+  await eve.settle();
+  expect(eve.inbox.some((m) => m.t === 'group')).toBe(false);
+
+  eve.send({ t: 'group.add', groupId: 'g1', ids: ['eve'] });
+  await eve.settle();
+  ana.send({ t: 'group.create', group: group() });
+  expect((await ana.next('group')).group.memberIds).toEqual(['ana', 'bob']);
+});
+
+test('a friend link gets a page with their name', async () => {
+  const ana = await phone('ana');
+  await ana.next('welcome');
+  const html = await (await fetch(url('/u/ana'))).text();
+  expect(html).toContain('Adaugă-l pe ANA ca prieten în Nibi');
+  expect(html).toContain('intent://u/ana?r=');
+  expect(await (await fetch(url('/u/nobody'))).text()).toContain('Adaugă un prieten în Nibi');
+});
+
+test('a copy of a shot keeps what it copies', () => {
+  expect(asShot({ ...shot('s2'), copyOf: 's1' })?.copyOf).toBe('s1');
+  expect(asShot({ ...shot('s2'), copyOf: '../x' })?.copyOf).toBeUndefined();
+});
+
 test('a scanned code gets a page, and the app file only when it is there', async () => {
   const page = await fetch(url(`/p/${GATE}`));
   expect(page.headers.get('content-type')).toContain('text/html');
