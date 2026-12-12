@@ -1,0 +1,7 @@
+node_modules
+out
+.remotion
+public/captures/*
+!public/captures/.gitkeep
+public/audio/*
+!public/audio/.gitkeep
