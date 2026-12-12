@@ -3,6 +3,7 @@ import type { Shot } from '@shared/v2';
 import { Play } from 'lucide-react';
 import { haptic } from '@/ui';
 import { clock, gridBlocks } from './layout';
+import { MiniInset } from './InsetSquare';
 import { ShotImage } from './ShotImage';
 import './albums.css';
 
@@ -36,7 +37,7 @@ export const ShotGrid = memo(function ShotGrid({ shots, onOpen, seed = 0 }: Shot
               }}
             >
               <ShotImage shot={shot} />
-              {shot.double ? <ShotImage shot={shot} part="inset" className="al-cell__inset" /> : null}
+              {shot.double ? <MiniInset shot={shot} /> : null}
               {shot.media === 'video' ? <Play className="al-cell__play" size={16} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : null}
             </button>
           ))}

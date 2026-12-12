@@ -9,6 +9,21 @@ export function captureSize(w: number, h: number, max = MAX_SIDE): { w: number; 
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 
+export type PhotoFormat = '3:4' | '9:16';
+
+/** Width over height. `wide`: the screen is held (or is) landscape, and so is the picture. */
+export function aspectOf(format: PhotoFormat, wide: boolean): number {
+  const tall = format === '3:4' ? 3 / 4 : 9 / 16;
+  return wide ? 1 / tall : tall;
+}
+
+/** The centre of the frame that `object-fit: cover` shows in a box of this shape. */
+export function cropTo(w: number, h: number, aspect: number): { x: number; y: number; w: number; h: number } {
+  const cw = Math.min(w, Math.round(h * aspect));
+  const ch = Math.min(h, Math.round(w / aspect));
+  return { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch };
+}
+
 /** mp4 first: it carries a duration and plays on the portal laptop and in the gallery. */
 const VIDEO_TYPES = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
@@ -28,23 +43,24 @@ export interface Still {
   h: number;
 }
 
-/** Copies the frame now; encoding goes on in the background. Null before the first frame. */
-export function grabStill(src: FrameSource, mirror: boolean): Still | null {
+/** Copies the frame now, cropped to `aspect`; encoding goes on in the background. Null before the first frame. */
+export function grabStill(src: FrameSource, mirror: boolean, aspect: number): Still | null {
   const from = sourceSize(src);
   if (!from.w || !from.h) return null;
-  const { w, h } = captureSize(from.w, from.h);
+  const crop = cropTo(from.w, from.h, aspect);
+  const { w, h } = captureSize(crop.w, crop.h);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  drawFrame(canvas, src, mirror);
+  drawFrame(canvas, src, mirror, crop);
   const blob = new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/jpeg', JPEG_QUALITY);
   });
   return { blob, w, h };
 }
 
-/** Draws the frame over the whole canvas. A selfie is saved the way it was seen: mirrored. */
-export function drawFrame(canvas: HTMLCanvasElement, src: FrameSource, mirror: boolean): void {
+/** Draws the frame, or a part of it, over the whole canvas. A selfie is saved the way it was seen: mirrored. */
+export function drawFrame(canvas: HTMLCanvasElement, src: FrameSource, mirror: boolean, part = { x: 0, y: 0, ...sourceSize(src) }): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.save();
@@ -52,6 +68,6 @@ export function drawFrame(canvas: HTMLCanvasElement, src: FrameSource, mirror: b
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, part.x, part.y, part.w, part.h, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 }

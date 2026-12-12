@@ -44,7 +44,7 @@ export interface Group {
 /** "Pentru": who the next shot is for. */
 export type Target = { kind: 'me' } | { kind: 'group'; id: string } | { kind: 'person'; id: string };
 
-/** Largest view, and the small round second camera of a Double. */
+/** Largest view, and the small square second camera of a Double. */
 export type MediaPart = 'main' | 'inset';
 
 export interface Shot {
@@ -58,6 +58,8 @@ export interface Shot {
   h: number;
   /** Has an `inset` part. */
   double: boolean;
+  /** Where its square lies: 0..1 of the free area, from the top left. Absent: top left. */
+  insetAt?: { x: number; y: number };
   target: Target;
   /** Map zone it was taken in (see app/src/data/zones.ts), or null when unknown. */
   zoneId: string | null;

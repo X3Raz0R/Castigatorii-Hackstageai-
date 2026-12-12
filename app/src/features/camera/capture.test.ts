@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureSize, pickVideoType } from './capture';
+import { aspectOf, captureSize, cropTo, pickVideoType } from './capture';
 import { pickCameras } from './streams';
 
 describe('captureSize', () => {
@@ -10,6 +10,19 @@ describe('captureSize', () => {
 
   it('never enlarges', () => {
     expect(captureSize(720, 1280)).toEqual({ w: 720, h: 1280 });
+  });
+});
+
+describe('cropTo', () => {
+  it('cuts the centre to the format, at full resolution', () => {
+    expect(cropTo(1080, 1920, aspectOf('3:4', false))).toEqual({ x: 0, y: 240, w: 1080, h: 1440 });
+    expect(cropTo(1080, 1920, aspectOf('9:16', false))).toEqual({ x: 0, y: 0, w: 1080, h: 1920 });
+    expect(cropTo(1080, 1920, 1)).toEqual({ x: 0, y: 420, w: 1080, h: 1080 });
+  });
+
+  it('handles a landscape camera on a tall and on a wide screen', () => {
+    expect(cropTo(1280, 720, aspectOf('3:4', false))).toEqual({ x: 370, y: 0, w: 540, h: 720 });
+    expect(cropTo(1280, 720, aspectOf('3:4', true))).toEqual({ x: 160, y: 0, w: 960, h: 720 });
   });
 });
 

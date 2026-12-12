@@ -25,6 +25,10 @@
   background: var(--ok);
 }
 
+.st__format {
+  margin-top: 8px;
+}
+
 .st__credits {
   display: flex;
   flex-direction: column;

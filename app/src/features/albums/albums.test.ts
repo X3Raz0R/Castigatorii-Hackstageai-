@@ -3,7 +3,7 @@ import type { Guest, Shot } from '@shared/v2';
 import { buildSamples, lastTimeAt } from '@/state/samples';
 import { inAlbum } from '@/state/shots';
 import { countRo, dayLabel, gridBlocks, groupByHour } from './layout';
-import { cornerPoint, snapCorner } from './snap';
+import { placeOf } from './place';
 
 // lib/relay reads the page address when it loads; Node has none.
 vi.hoisted(() => vi.stubGlobal('location', { hostname: 'localhost' }));
@@ -91,13 +91,14 @@ describe('inAlbum', () => {
   });
 });
 
-describe('snapCorner', () => {
-  const box = { minX: 20, maxX: 220, minY: 80, maxY: 480 };
-  it('takes the nearest corner, or the one a flick points at', () => {
-    expect(snapCorner(40, 100, 0, 0, box)).toBe('tl');
-    expect(snapCorner(200, 400, 0, 0, box)).toBe('br');
-    expect(snapCorner(40, 100, 1200, 0, box)).toBe('tr');
-    expect(cornerPoint('bl', box)).toEqual({ x: 20, y: 480 });
+describe('placeOf', () => {
+  it('keeps the square exactly where it was left, and inside', () => {
+    expect(placeOf(50, 240, { w: 200, h: 320 })).toEqual({ x: 0.25, y: 0.75 });
+    expect(placeOf(-12, 900, { w: 200, h: 320 })).toEqual({ x: 0, y: 1 });
+  });
+
+  it('survives a picture with no room to move in', () => {
+    expect(placeOf(30, 30, { w: 0, h: -5 })).toEqual({ x: 0, y: 0 });
   });
 });
 

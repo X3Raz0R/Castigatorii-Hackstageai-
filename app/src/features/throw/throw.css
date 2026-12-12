@@ -128,17 +128,6 @@
   }
 }
 
-.th-inset {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  width: 34%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border: var(--ring);
-  border-radius: 50%;
-}
-
 /* No portal near: the photo waits, large and still. */
 .th-wait {
   display: grid;

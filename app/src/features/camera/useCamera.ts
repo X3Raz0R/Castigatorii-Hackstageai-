@@ -57,7 +57,7 @@ export interface Camera {
   demo: boolean;
   /** Both cameras are live: one press takes both pictures at the same moment. */
   dual: boolean;
-  /** Taking turns: the second camera is on now, inside the round inset. */
+  /** Taking turns: the second camera is on now, inside the inset. */
   pairing: boolean;
   /** The inset has a remembered picture of the other camera. */
   remembered: boolean;
@@ -71,9 +71,10 @@ export interface Camera {
   insetStillRef: React.RefObject<HTMLCanvasElement | null>;
   flip(): void;
   retry(): void;
-  photo(): Still | null;
-  /** Both at once when `dual`, otherwise one after the other. `inset` is null when the second one did not start. */
-  pair(): Promise<{ main: Still; inset: Still | null } | null>;
+  /** `aspect`: the shape on screen, width over height. */
+  photo(aspect: number): Still | null;
+  /** Both at once when `dual`, otherwise one after the other. `inset` is square, and is null when the second one did not start. */
+  pair(aspect: number): Promise<{ main: Still; inset: Still | null } | null>;
   /** Asks for the microphone ahead of recording. False: the clip will be silent. */
   warmMic(): Promise<boolean>;
   dropMic(): void;
@@ -538,24 +539,24 @@ export function useCamera(active: boolean, double: boolean): Camera {
     if (now.current.demo) setTimeout(() => setHeld(false), 160);
   }, [hold, remember, recall]);
 
-  const photo = useCallback((): Still | null => {
+  const photo = useCallback((aspect: number): Still | null => {
     const src = source();
-    const still = src && grabStill(src, now.current.facing === 'user');
+    const still = src && grabStill(src, now.current.facing === 'user', aspect);
     if (still) hold();
     return still;
   }, [hold]);
 
-  const pair = useCallback(async () => {
+  const pair = useCallback(async (aspect: number) => {
     const second = otherFacing(now.current.facing);
     // The other camera is on its way back after a review: worth a short wait.
     if (camDebug.dual === 'yes' && !now.current.demo) for (let i = 0; i < 60 && !besideRef.current; i++) await wait(50);
     if (now.current.demo || besideRef.current) {
       const from = now.current.demo ? insetDemoRef.current : insetVideoRef.current;
-      const inset = from && grabStill(from, second === 'user');
-      const main = photo();
+      const inset = from && grabStill(from, second === 'user', 1);
+      const main = photo(aspect);
       return main && { main, inset };
     }
-    const main = photo();
+    const main = photo(aspect);
     if (!main) return null;
     setPairing(true);
     let inset: Still | null = null;
@@ -569,7 +570,7 @@ export function useCamera(active: boolean, double: boolean): Camera {
         extra.current = s;
         await attach(video, s);
         await frames(video, SETTLE_FRAMES, SETTLE_MIN_MS, SETTLE_MAX_MS);
-        if (mine === turn.current) inset = grabStill(video, second === 'user');
+        if (mine === turn.current) inset = grabStill(video, second === 'user', 1);
       }
     } catch (err) {
       note(`second camera of a Double: ${errorText(err)}`);

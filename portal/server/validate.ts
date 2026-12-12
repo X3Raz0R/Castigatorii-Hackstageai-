@@ -44,6 +44,11 @@ export function asShot(v: unknown): Shot | null {
     target,
     zoneId: isId(v.zoneId) ? v.zoneId : null,
   };
+  if (shot.double && isObj(v.insetAt)) {
+    const x = num(v.insetAt.x, 0, 1);
+    const y = num(v.insetAt.y, 0, 1);
+    if (x !== null && y !== null) shot.insetAt = { x, y };
+  }
   // `sampleSrc` is a path inside the phone's bundle, useless to anyone else.
   if (v.sample === true) shot.sample = true;
   return shot;

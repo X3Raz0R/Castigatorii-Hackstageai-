@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Shot } from '@shared/v2';
 import { animate, motion } from 'motion/react';
 import { Image, Images, Settings, UserRound } from 'lucide-react';
 import { BLANK_POSTER } from '@/lib/blankPoster';
+import { InsetSquare } from '@/features/albums/InsetSquare';
 import { ShotImage } from '@/features/albums/ShotImage';
 import { TargetCover } from '@/features/crew/TargetCover';
 import { uuid } from '@/lib/ids';
 import { currentZoneId } from '@/lib/location';
 import { targetName, useCrew } from '@/state/crew';
+import { useCameraPrefs } from '@/state/cameraPrefs';
 import { useGuest } from '@/state/guest';
 import { loadSamples } from '@/state/samples';
 import { useSession } from '@/state/session';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
-import { Button, cx, haptic, spring } from '@/ui';
+import { Button, cx, haptic, spring, useViewportHeight, useViewportWidth } from '@/ui';
+import { aspectOf } from './capture';
 import { DoubleCameraIcon } from './DoubleCameraIcon';
 import { useCamera } from './useCamera';
 import type { CameraPhase } from './useCamera';
@@ -36,6 +39,11 @@ export function CameraScreen({ active }: { active: boolean }) {
   const [mode, setMode] = useState<Mode>('photo');
   const [double, setDouble] = useState(false);
   const pairMode = double && mode === 'photo';
+  const { format, insetAt } = useCameraPrefs();
+  const wide = useViewportWidth() > useViewportHeight();
+  // A film is recorded as the camera gives it.
+  const shape = mode === 'video' ? '9:16' : format;
+  const aspect = aspectOf(shape, wide);
   const cam = useCamera(active, pairMode);
   const [job, setJob] = useState<Job>(null);
   const [seconds, setSeconds] = useState(0);
@@ -93,6 +101,7 @@ export function CameraScreen({ active }: { active: boolean }) {
       w,
       h,
       double: !!inset,
+      ...(inset ? { insetAt: useCameraPrefs.getState().insetAt } : null),
       target: useCrew.getState().target,
       zoneId: currentZoneId(),
     };
@@ -129,7 +138,7 @@ export function CameraScreen({ active }: { active: boolean }) {
       if (pairMode) {
         // Both live: one moment. Taking turns: the phone has to be held still.
         setJob(cam.dual ? 'photo' : 'pair');
-        const two = await cam.pair();
+        const two = await cam.pair(aspect);
         if (!two) return;
         const inset = two.inset ? await two.inset.blob : undefined;
         if (!inset) toast('A doua cameră nu a pornit. Am păstrat prima poză.', 'warn');
@@ -137,7 +146,7 @@ export function CameraScreen({ active }: { active: boolean }) {
         return;
       }
       setJob('photo');
-      const still = cam.photo();
+      const still = cam.photo(aspect);
       if (still) await keep('photo', still.w, still.h, await still.blob);
     } catch (err) {
       console.error('[nibi] capture', err);
@@ -154,35 +163,48 @@ export function CameraScreen({ active }: { active: boolean }) {
   return (
     <div className="cm" aria-label="Cameră">
       <div
-        className={cx('cm-view', cam.facing === 'user' && 'is-mirrored')}
-        onPointerUp={(e) => {
-          const now = performance.now();
-          const { at, x, y } = lastTap.current;
-          const near = Math.hypot(e.clientX - x, e.clientY - y) < 48;
-          if (near && now - at < DOUBLE_TAP_MS && !job && !failed) {
-            lastTap.current.at = 0;
-            haptic('selection');
-            cam.flip();
-          } else lastTap.current = { at: now, x: e.clientX, y: e.clientY };
-        }}
+        className={cx('fr fr--taken', shape === '9:16' && 'is-tall', mode === 'video' && 'is-film')}
+        style={{ '--ar': aspect } as CSSProperties}
       >
-        <video ref={cam.videoRef} poster={BLANK_POSTER} playsInline muted autoPlay aria-hidden="true" />
-        {cam.demo ? <canvas ref={cam.demoRef} data-demo="" aria-hidden="true" /> : null}
+        <div className="fr__pic">
+          <div
+            className={cx('cm-view', cam.facing === 'user' && 'is-mirrored')}
+            onPointerUp={(e) => {
+              const now = performance.now();
+              const { at, x, y } = lastTap.current;
+              const near = Math.hypot(e.clientX - x, e.clientY - y) < 48;
+              if (near && now - at < DOUBLE_TAP_MS && !job && !failed) {
+                lastTap.current.at = 0;
+                haptic('selection');
+                cam.flip();
+              } else lastTap.current = { at: now, x: e.clientX, y: e.clientY };
+            }}
+          >
+            <video ref={cam.videoRef} poster={BLANK_POSTER} playsInline muted autoPlay aria-hidden="true" />
+            {cam.demo ? <canvas ref={cam.demoRef} data-demo="" aria-hidden="true" /> : null}
+          </div>
+          <canvas ref={cam.curtainRef} className={cx('cm-curtain', cam.held && !failed && 'is-down')} aria-hidden="true" />
+          <div ref={flashRef} className="cm-flash" aria-hidden="true" />
+        </div>
+        {pairMode && !failed ? (
+          <InsetSquare
+            className={cx('cm-inset', (cam.dual || cam.pairing) && 'is-live', !cam.alone && !cam.dual && !cam.remembered && 'is-waiting')}
+            label="Schimbă camera principală"
+            disabled={!!job}
+            at={insetAt}
+            onPlace={(at) => useCameraPrefs.setState({ insetAt: at })}
+            onTap={cam.flip}
+          >
+            {!cam.alone || cam.dual || cam.remembered ? null : cam.facing === 'user' ? <Image size={34} strokeWidth={1.3} /> : <UserRound size={34} strokeWidth={1.3} />}
+            <canvas ref={cam.insetStillRef} className={cx(cam.remembered && 'is-shown')} aria-hidden="true" />
+            <video ref={cam.insetVideoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} poster={BLANK_POSTER} playsInline muted aria-hidden="true" />
+            {cam.demo ? <canvas ref={cam.insetDemoRef} className={cx('is-shown', cam.facing === 'environment' && 'is-mirrored')} aria-hidden="true" /> : null}
+            {cam.pairing ? <FillRing ms={PAIR_MS} /> : null}
+          </InsetSquare>
+        ) : null}
       </div>
-      <canvas ref={cam.curtainRef} className={cx('cm-curtain', cam.held && !failed && 'is-down')} aria-hidden="true" />
-      <div ref={flashRef} className="cm-flash" aria-hidden="true" />
 
       {failed ? <CameraProblem phase={failed} onRetry={cam.retry} /> : null}
-
-      {pairMode && !failed ? (
-        <button type="button" className={cx('cm-inset', (cam.dual || cam.pairing) && 'is-live', !cam.alone && !cam.dual && !cam.remembered && 'is-waiting')} aria-label="Schimbă camera principală" data-chrome="" disabled={!!job} onClick={cam.flip}>
-          {!cam.alone || cam.dual || cam.remembered ? null : cam.facing === 'user' ? <Image size={34} strokeWidth={1.3} /> : <UserRound size={34} strokeWidth={1.3} />}
-          <canvas ref={cam.insetStillRef} className={cx(cam.remembered && 'is-shown')} aria-hidden="true" />
-          <video ref={cam.insetVideoRef} className={cx(cam.facing === 'environment' && 'is-mirrored')} poster={BLANK_POSTER} playsInline muted aria-hidden="true" />
-          {cam.demo ? <canvas ref={cam.insetDemoRef} className={cx('is-shown', cam.facing === 'environment' && 'is-mirrored')} aria-hidden="true" /> : null}
-          {cam.pairing ? <FillRing ms={PAIR_MS} /> : null}
-        </button>
-      ) : null}
 
       <div className={cx('cm-tools', quiet && 'is-away')} inert={quiet} data-chrome="">
         <button type="button" className="cm-tool" aria-label="Setări" onClick={() => open({ kind: 'settings' })}>
