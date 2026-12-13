@@ -7,9 +7,6 @@ param(
   [string[]]$Phones = @()
 )
 
-# Same ports as PORTALS in shared/v2.ts.
-$ports = 5180..5186
-
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $scrcpy = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter 'Genymobile.scrcpy*' -Directory -ErrorAction SilentlyContinue |
   Get-ChildItem -Recurse -Filter scrcpy.exe | Select-Object -First 1).FullName
@@ -19,10 +16,12 @@ $env:ADB = $adb   # one adb for both, or they keep killing each other's server
 function Test-Portal { try { (Invoke-RestMethod 'http://127.0.0.1:5180/health' -TimeoutSec 5).ok } catch { $false } }
 if (-not (Test-Portal)) {
   Write-Host 'Pornesc portalul...'
-  Start-Process cmd -ArgumentList '/k', 'npm run demo' -WorkingDirectory "$PSScriptRoot\portal" -WindowStyle Minimized
+  # The log goes to a file, not to the window: a click in a cmd window selects text, and that stops the
+  # program at its next line of log until someone presses Enter. The portal froze like that in front of people.
+  Start-Process cmd -ArgumentList '/k', 'npm run demo > relay.log 2>&1' -WorkingDirectory "$PSScriptRoot\portal" -WindowStyle Minimized
   $until = (Get-Date).AddSeconds(90)
   while (-not (Test-Portal)) {
-    if ((Get-Date) -gt $until) { Write-Host 'Portalul nu a pornit. Uita-te in fereastra lui.'; exit 1 }
+    if ((Get-Date) -gt $until) { Write-Host 'Portalul nu a pornit. Uita-te in portal\relay.log.'; exit 1 }
     Start-Sleep 1
   }
 }
@@ -31,10 +30,10 @@ if (-not (Test-Portal)) {
 function Test-App { try { [void](Invoke-WebRequest 'http://127.0.0.1:5173/sim.html' -UseBasicParsing -TimeoutSec 5); $true } catch { $false } }
 if (-not (Test-App)) {
   Write-Host 'Pornesc aplicatia (npm run dev)...'
-  Start-Process cmd -ArgumentList '/k', 'npm run dev' -WorkingDirectory "$PSScriptRoot\app" -WindowStyle Minimized
+  Start-Process cmd -ArgumentList '/k', 'npm run dev > dev.log 2>&1' -WorkingDirectory "$PSScriptRoot\app" -WindowStyle Minimized
   $until = (Get-Date).AddSeconds(90)
   while (-not (Test-App)) {
-    if ((Get-Date) -gt $until) { Write-Host 'Aplicatia nu a pornit pe portul 5173. Uita-te in fereastra ei (poate portul e ocupat).'; exit 1 }
+    if ((Get-Date) -gt $until) { Write-Host 'Aplicatia nu a pornit pe portul 5173. Uita-te in app\dev.log (poate portul e ocupat).'; exit 1 }
     Start-Sleep 1
   }
 }
@@ -42,7 +41,7 @@ if (-not (Test-App)) {
 # adb reverse forwards are lost every time the cable is pulled out or re-plugged: run this script again after that.
 $usb = if (Test-Path $adb) { & $adb devices | Select-String '^\S+\s+device$' | Where-Object { $_ -notmatch ':5555' } }
 if ($usb) {
-  foreach ($port in $ports) { & $adb -d reverse tcp:$port tcp:$port | Out-Null }
+  & $adb -d reverse tcp:5180 tcp:5180 | Out-Null
   Write-Host 'Telefonul ajunge la portal prin cablu. Daca scoti si bagi cablul la loc, ruleaza din nou .\sim.ps1'
 }
 
@@ -77,7 +76,6 @@ public class SimWin {
 [void][SimWin]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
 $browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' |
   Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -98,11 +96,11 @@ while (-not [SimWin]::Place('Nibi, telefoane de test', $area.X, $area.Y, $w, $ar
 if (-not $scrcpy) { Write-Host 'Lipseste scrcpy: winget install Genymobile.scrcpy, apoi ruleaza din nou .\sim.ps1'; exit 0 }
 if (-not $Wireless -and -not $usb) { Write-Host 'Nu vad telefonul. Baga cablul, deblocheaza-l si ruleaza din nou .\sim.ps1'; exit 0 }
 
-# The real phone at the right edge, in the room sim.html leaves free.
-$h = [int]($b.Height * 0.88); $pw = [int]($h * 1080 / 2340)
+# The real phone flush against the right edge, nearly as tall as the screen above the taskbar.
+$h = [int]($area.Height * 0.98); $pw = [int]($h * 1080 / 2340)
 $options = @('--always-on-top', '--window-borderless', '--stay-awake', '--no-audio', '--show-touches', '--max-fps=60', '--max-size=1600',
   '--background-color=#0E0B0C', '--window-title=Nibi', "--window-height=$h", "--window-width=$pw",
-  "--window-x=$($b.X + $b.Width - $pw - [int]($b.Height * 0.02))", "--window-y=$($b.Y + [int]($b.Height * 0.06))")
+  "--window-x=$($area.X + $area.Width - $pw)", "--window-y=$($area.Y + [int](($area.Height - $h) / 2))")
 if ($Wireless) { $options += '--tcpip' } else { $options += '--select-usb' }
 Write-Host 'Gata. Ca sa inchizi telefonul de pe ecran: Ctrl+C aici.'
 $phone = Start-Process $scrcpy -ArgumentList $options -PassThru -NoNewWindow

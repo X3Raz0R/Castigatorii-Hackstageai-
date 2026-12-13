@@ -36,7 +36,7 @@ Construită după capturile de mai sus, deci lipsește din ele. O arătați live
 | `Spațiu` | 3-2-1, iar poza pleacă acasă printr-un cod QR, în rețeaua portalului. |
 | `N` | Raportul pentru sponsor: apariții în oglindă, nu oameni unici. |
 | `V` | Filmare cu oameni, când nu e cameră. Spuneți că e filmare. |
-| `R` | Varianta realistă, cu un model video de pe fal.ai: Lucy 2.6 (0,02 $ pe secundă); `E` trece pe Eden Live 5B (0,0035 $ pe secundă). Cere internet și `FAL_KEY`. **Nu a rulat încă cu o cheie reală: nu o arătați ca dovedită.** |
+| `R` | Varianta realistă: camera pleacă la Eden Live 14B de pe fal.ai și se întoarce ca video live, 16 cadre pe secundă, cu vreo secundă întârziere (0,01 $ pe secundă); `E` trece pe FLUX.2 klein (poze, de două ori pe secundă, 0,004 $ pe secundă), apoi pe klein 9B (0,02 $ pe secundă), apoi încearcă Lucy 2.6 (video live), refuzat deocamdată de Decart. Cere internet și `FAL_KEY`. **A rulat cu o cheie reală pe o filmare și pe o cameră simulată, nu cu o cameră reală și un om în față: nu o arătați ca dovedită.** |
 
 **Cum câștigă bani (estimări):** un sponsor cumpără un look cu 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână sau
 30.000 – 60.000 € pe sezon. Calculul: [`docs/PORTAL-COSTS.md`](../docs/PORTAL-COSTS.md).

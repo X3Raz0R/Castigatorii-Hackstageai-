@@ -51,43 +51,31 @@ the wow moment of the demo; everything else supports it.
 - Full-screen 3D Nibiru at night. This is the showpiece: stages, sea, Ferris wheel, planets and
   portals must read as objects, not as grey boxes.
 - **Friends live:** round photo bubbles. Tap → route.
-- **Photos by zone:** never individual pins. Photos gather into large zones (Portal Tokyo, Galaxy
+- **Photos by zone:** never individual pins. Photos gather into large zones (the domes lawn, Galaxy
   stage, beach…), shown as one stack with a count. Tap a zone → its photos grouped by hour, with a
   time scrubber.
 - **Stages:** tap → who plays now.
 - **Route:** dashed pink walking path to a friend, stage or portal, with minutes.
-- **Portals:** standing rings. Two kinds: **real cities** (Tokyo, Rio, Berlin…) and **imagined
-  planets** placed near the venue's Planets Museum. Some carry a game badge.
+- **Portals:** standing rings, three in the demo: the **photo wall** by the beach (the big one, the only
+  place photos are thrown), and **golf** and the **mirror** near the venue's Planets Museum. Golf carries a game badge.
 
 ### 2.4 Portal screen (laptop, full screen, plays the physical portal)
 
-Seven portals, one relay process, one address each (`PORTALS` in `shared/v2.ts`, `.\demo.ps1 -Portal <name>` or `-All`).
-Each has its own code, its own wall and does one thing; only Tokyo has all the modes and keys.
+Three portals (`PORTALS` in `shared/v2.ts`), one relay, one page: `http://localhost:5180` (`.\demo.ps1`).
+The page speaks to the relay once per gate, so it is all three at once; keys `1`, `3`, `4` switch the screen,
+and when a phone taps "Vezi live" on a portal that is not on the screen, the page switches to it.
+**Photos can be thrown only at the photo wall**: the app offers no other target and the relay refuses
+a throw aimed at another gate.
 
-| `localhost:` | Portal | Shows |
+| Key | Portal | Shows |
 |---|---|---|
-| 5180 | Tokyo | everything below, keys `1` `2` `3` `4` `W` |
-| 5181 | Golf | the golf course (§2.6) |
-| 5182 | Bulevard | a real recording of a city avenue, labelled "Filmare reală", never "live" |
-| 5183 | Festival | a real recording from a festival crowd, labelled the same |
-| 5184 | Oglinda | the mirror (§2.8) |
-| 5185 | Planeta Kepra | the planet |
-| 5186 | Brand | a logo; thrown photos circle it and fill the ring from the rim inwards. `B` brand, `U` fill with sample photos |
-
-Both recordings are Mixkit clips (Stock Video Free License, not in git, fetched by `portal/scripts/models.mjs`).
-
-Tokyo's modes, switchable by keyboard `1` `2` `3` `4`:
-
-1. **Throw** — idle shows the city or planet. A thrown photo flies in from the bottom, settles with
-   a bounce, shows for a few seconds, then joins the collage.
-2. **Create your moment** — a dense mosaic of everything people left here, reshuffling every 34 s.
-   The newest photo is always large. Must look full with 5 photos and with 200 (seed images ok,
-   label them as samples in the repo).
-3. **Golf** — the phone is the club (§2.6).
-4. **Mirror** — the live camera changes whoever stands in front (§2.8).
+| `1` | Zidul de poze (`gate-logo`, the main one) | a logo; thrown photos stick round it in loose rings. `B` brand, `U` fill with sample photos |
+| `3` | Golf (`gate-golf`) | the golf course (§2.6) |
+| `4` | Oglinda (`gate-mirror`) | the mirror (§2.8); its corner code appears only for the photo you take home |
+| `5` | Oglinda cu AI (film) | the AI mirror film over any mode, below |
 
 Only photos a person deliberately throws or leaves go on the portal, never a group album. Key `X`
-removes the photo on screen at once. Other keys: `W` next world, `F` full screen, `M` room for the
+removes the photo on screen at once. Other keys: `F` full screen, `M` room for the
 phone's screen, `H` help.
 
 ### 2.5 The throw
@@ -125,12 +113,11 @@ Drawn on the laptop, no internet. The camera runs only while the mirror is up. C
 | `N` | Sponsor report: mirror appearances ("apariții în oglindă", not unique people), seconds, raised hands, photos |
 | `V` | Recorded film when there is no camera (Mixkit, free licence, not in git) |
 | `K` | Next camera |
-| `R` | Realistic mirror, below |
+| `R` | The AI mirror film, as key `5` (also the "Realist, cu AI" button) |
 
-**Realistic mirror.** The camera goes through a video model on fal.ai: Decart Lucy 2.6 ($0.02/s), or
-Eden Live 5B by VAST ($0.0035/s) with `E`. Needs internet and `FAL_KEY` in `.env.local`.
-**Status: wired, tested only against a simulated model, never run with a real key.** Do not present
-it as proven. Here the video leaves the laptop, so people must agree before they stand in front.
+**AI mirror.** Shown as a pre-rendered film, not live: the same stock clip before and after an offline video
+model, about 24 s over whatever mode is up, then the screen is back where it was (`5` or `Esc` ends it sooner).
+The file `portal/public/film/oglinda-ai.mp4` is not in git; without it the key does nothing.
 
 **Money.** A sponsor buys a look: €1,500–3,000 an evening, €7,500–15,000 a week, €30,000–60,000 a
 season. Our estimates, not tested prices: `docs/PORTAL-COSTS.md`.
@@ -198,7 +185,7 @@ Each step ends running on a **real phone**. Commit after each one.
 | 16:45 | Relay + portal page + **throw** | A flick puts the photo on the laptop in under 500 ms |
 | 17:45 | "Pentru" picker, groups by QR, albums, Double | Phone A shoots for a group, phone B sees it |
 | 19:00 | Corner transition + map restyle, portals, friends, zones, route | Drag opens the map smoothly and returns |
-| 19:45 | Create your moment | Mosaic reshuffles; a thrown photo joins it |
+| 19:45 | Photo wall | A thrown photo joins the rings round the logo |
 | 20:45 | Golf | One hole playable with a swing |
 | 20:45 | **Feature freeze.** Design review, fixes, rehearsal, backup screen recording | Demo run three times in a row |
 
@@ -214,8 +201,9 @@ before the split.
 1. Open the app: it is already the camera. Set "Pentru" to the group, shoot in Double.
 2. The second phone already has the photo.
 3. **Flick the phone up: the photo lands on the big portal.** Pause here.
-4. The portal turns into Create your moment, with that photo inside the mosaic.
-5. Pull the corner: the circle opens onto Nibiru. Friends, zones by hour, route to Portal Tokyo.
+4. The photo stays on the wall, in the rings round the logo, next to everyone else's (20 s after the last
+   throw the notes let go and the logo says thanks: `END_AFTER_S` in `portal/src/logo/notes.ts`).
+5. Pull the corner: the circle opens onto Nibiru. Friends, zones by hour, route to the photo wall (Zidul de poze).
 6. Someone from the jury takes one golf swing.
 
 ## 7. Report honestly

@@ -1,5 +1,5 @@
 /** Finding something at the festival: every stage, portal and stand, nearest first. */
-import { gates, places, stages } from '@/data';
+import { gateTitle, gates, places, stages } from '@/data';
 import type { PlaceCategory } from '@/data';
 import { haversine } from '@/lib/geo';
 import type { MapTarget } from '@/state/map';
@@ -46,7 +46,7 @@ const plain = (s: string): string =>
 
 const all: Omit<Hit, 'metres'>[] = [
   ...stages.map((s) => ({ target: { kind: 'stage' as const, id: s.id }, name: s.name, kind: 'stage' as const })),
-  ...gates.map((g) => ({ target: { kind: 'gate' as const, id: g.id }, name: `Portal ${g.name}`, kind: 'gate' as const })),
+  ...gates.map((g) => ({ target: { kind: 'gate' as const, id: g.id }, name: gateTitle(g), kind: 'gate' as const })),
   ...listed.map((p) => ({ target: { kind: 'stage' as const, id: p.id }, name: p.name, kind: p.category })),
 ];
 

@@ -27,9 +27,9 @@ interface ShotsState {
   share(shotId: string): void;
   remove(shotId: string): void;
   byId(id: string): Shot | undefined;
-  /** Swiped left: stays mine only, leaves "Nevăzute". */
+  /** Swiped right: stays in my gallery and leaves "Nevăzute". */
   keep(shotId: string): void;
-  /** Swiped right: one copy per target, shared through the outbox. Rejects when the photo's file is gone. */
+  /** A kept photo goes to these too: one copy per target, shared through the outbox. Rejects when its file is gone. */
   sendTo(shotId: string, targets: Target[]): Promise<void>;
 }
 

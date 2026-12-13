@@ -6,7 +6,7 @@
  */
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { gateById } from '@/data/gates';
+import { gateById, gateTitle } from '@/data/gates';
 import { connectRelay, normaliseRelayUrl, onRelay, useRelay } from '@/lib/relay';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
@@ -69,8 +69,11 @@ export async function reachRelay(relay: string | null): Promise<string | null> {
   return `Telefonul nu e pe aceeași rețea cu portalul. Am încercat ${tried}.`;
 }
 
-/** "Portal Tokyo". */
-export const portalName = (gateId: string): string => `Portal ${gateById(gateId)?.name ?? ''}`.trim();
+/** "Portal Golf"; the photo wall is just "Zidul de poze". */
+export const portalName = (gateId: string): string => {
+  const gate = gateById(gateId);
+  return gate ? gateTitle(gate) : 'Portal';
+};
 
 /** Codes asked for and not answered yet. */
 const joining = new Map<string, () => void>();

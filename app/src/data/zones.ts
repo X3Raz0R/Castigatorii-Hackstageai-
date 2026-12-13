@@ -14,7 +14,7 @@ export interface Zone {
 
 export const ZONES: readonly Zone[] = [
   { id: 'galaxia', name: 'NIBIRU Arena', east: -75, north: -132, radius: 78, color: '#EC93C1' },
-  { id: 'portal-tokyo', name: 'Portal Tokyo', east: -14, north: -32, radius: 40, color: '#A7EC93' },
+  { id: 'portal-tokyo', name: 'Gazonul cu domuri', east: -14, north: -32, radius: 40, color: '#A7EC93' },
   { id: 'planete', name: 'Muzeul Planetelor', east: -165, north: -10, radius: 85, color: '#9993EC' },
   { id: 'plaja', name: 'Plaja', east: 260, north: -350, radius: 190, color: '#ECB393' },
   // Everything else inside the fence.

@@ -16,7 +16,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fal-ai/client": "^1.11.0",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/unbounded": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.4.0",

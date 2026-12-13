@@ -7,7 +7,7 @@
  * The phone remembers the few it knows and uses whichever answers, again after
  * every disconnect, so nobody has to think about it.
  */
-import { PORTALS, RELAY_PORT, mediaPath } from '@shared/v2';
+import { RELAY_PORT, mediaPath } from '@shared/v2';
 import type { ClientMsg, MediaPart, ServerMsg } from '@shared/v2';
 import { create } from 'zustand';
 import { isNative } from '@/lib/platform';
@@ -54,10 +54,16 @@ export function normaliseRelayUrl(input: string): string | null {
   }
 }
 
-/** Each portal's code carries its own port, yet all of them are one relay: going from one to the next must not reconnect. */
+/**
+ * Portals used to have their own ports (golf on 5181, the mirror on 5184) and codes printed
+ * then still carry them. It is all one relay now, so those addresses mean the relay's port:
+ * scanning an old code must not open a second connection.
+ */
+const OLD_PORTAL_PORTS = ['5181', '5184'];
+
 function mainPort(url: string): string {
   const u = new URL(url);
-  if (PORTALS.some((p) => String(p.port) === u.port)) u.port = String(RELAY_PORT);
+  if (OLD_PORTAL_PORTS.includes(u.port)) u.port = String(RELAY_PORT);
   return u.origin;
 }
 

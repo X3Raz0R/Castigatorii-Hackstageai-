@@ -55,18 +55,18 @@ describe('people', () => {
 });
 
 describe('walks', () => {
-  it('takes a few minutes from the demo start to the Tokyo portal, over the real paths', () => {
-    const walk = walkTo({ kind: 'gate', id: 'gate-tokyo' });
-    expect(walk).toMatchObject({ label: 'Portal Tokyo', simulated: true, arrived: false });
+  it('takes a few minutes from the demo start to the golf portal, over the real paths', () => {
+    const walk = walkTo({ kind: 'gate', id: 'gate-golf' });
+    expect(walk).toMatchObject({ label: 'Portal Golf', simulated: true, arrived: false });
     expect(walk!.minutes).toBeGreaterThanOrEqual(4);
     expect(walk!.minutes).toBeLessThanOrEqual(7);
     expect(walk!.path.length).toBeGreaterThan(4);
   });
 
   it('is over once I stand at the target', () => {
-    const [lng, lat] = gateById('gate-tokyo')!.position;
+    const [lng, lat] = gateById('gate-golf')!.position;
     useMyLocation.setState({ fix: { lng, lat, accuracy: 5, at: Date.now() } });
-    expect(walkTo({ kind: 'gate', id: 'gate-tokyo' })?.arrived).toBe(true);
+    expect(walkTo({ kind: 'gate', id: 'gate-golf' })?.arrived).toBe(true);
     useMyLocation.setState({ fix: null });
   });
 

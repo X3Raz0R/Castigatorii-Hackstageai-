@@ -1,7 +1,7 @@
 /**
  * The portals: standing rings that each show another place. They are OUR proposal, put on
- * real free ground of the site. Six of them are the portals of the demo (`PORTALS` in
- * shared/v2.ts: same ids, same names). Every portal is a node of the walkway graph (walkways.ts).
+ * real free ground of the site. They are the three portals of the demo (`PORTALS` in
+ * shared/v2.ts: same ids, same names): the photo wall, golf and the mirror. Every portal is a node of the walkway graph (walkways.ts).
  */
 import type { Gate, GateRole } from '@shared/contracts';
 import { DEMO_GATE_ID } from '@shared/v2';
@@ -33,14 +33,12 @@ interface Spec extends Pick<PortalGate, 'id' | 'world' | 'name' | 'subtitle' | '
   north: number;
 }
 
+// The mirror is the biggest of the museum's rings: 13 m is as much as the lawn holds between
+// "The Bus", Expo Reptile and the planets, which is also why it sits 9 m west of where it was.
 const specs: Spec[] = [
-  { id: DEMO_GATE_ID, world: 'city', role: 'entrance', name: 'Tokyo', subtitle: 'Pe gazonul dintre cele două domuri', story: 'O trecere de pietoni sub lampioane și firme luminoase, după ploaie.', timeZone: 'Asia/Tokyo', light: '#ffb27a', facing: 346, radius: 27, east: -14, north: -38 },
-  { id: 'gate-logo', world: 'city', role: 'entrance', name: 'Brand', subtitle: 'Spre plajă, lângă faleză', story: 'Un logo înconjurat de pozele voastre. Cu fiecare poză, cercul se umple.', light: '#ff9a6b', facing: 342, radius: 28, east: 166, north: -365 },
-  { id: 'gate-kepra', world: 'planet', role: 'entrance', name: 'Planeta Kepra', subtitle: 'Muzeul Planetelor', story: 'Planetă imaginată: dune portocalii și arcade de piatră.', light: '#ff9a55', facing: 350, radius: 19, east: -128, north: -44 },
-  { id: 'gate-mirror', world: 'mirror', role: 'meeting', name: 'Oglinda', subtitle: 'Muzeul Planetelor', story: 'Te vezi în ea, dar îmbrăcat altfel.', light: '#d6e2ea', facing: 330, radius: 9, east: -143, north: 46 },
+  { id: DEMO_GATE_ID, world: 'city', role: 'entrance', name: 'Zidul de poze', subtitle: 'Spre plajă, lângă faleză', story: 'Un logo înconjurat de pozele voastre. Cu fiecare poză, cercul se umple.', light: '#ff9a6b', facing: 342, radius: 28, east: 166, north: -365 },
+  { id: 'gate-mirror', world: 'mirror', role: 'meeting', name: 'Oglinda', subtitle: 'Muzeul Planetelor', story: 'Te vezi în ea, dar îmbrăcat altfel.', light: '#d6e2ea', facing: 330, radius: 13, east: -151, north: 42 },
   { id: 'gate-golf', world: 'planet', role: 'meeting', name: 'Golf', subtitle: 'Muzeul Planetelor', story: 'Minigolf pe o planetă mică. Telefonul tău e crosa.', light: '#bfe08a', facing: 345, radius: 10, east: -196, north: -66, game: 'golf' },
-  { id: 'gate-boulevard', world: 'city', role: 'meeting', name: 'Bulevard', subtitle: 'Lângă Poarta Acces 1', story: 'Filmare reală de pe un bulevard. E înregistrată, nu în direct.', light: '#ffd09a', facing: 340, radius: 11, east: -222, north: 214 },
-  { id: 'gate-festival', world: 'city', role: 'meeting', name: 'Festival', subtitle: 'Pe gazonul de lângă Poarta Acces 2', story: 'Filmare reală de la un festival. E înregistrată, nu în direct.', light: '#ff9ac0', facing: 325, radius: 10, east: 141, north: -128 },
 ];
 
 export const gates: PortalGate[] = specs.map(({ east, north, radius, ...s }) => ({
@@ -56,6 +54,9 @@ export const gates: PortalGate[] = specs.map(({ east, north, radius, ...s }) => 
   ],
   callable: false,
 }));
+
+/** "Portal Golf"; the photo wall is just "Zidul de poze". */
+export const gateTitle = (g: Pick<Gate, 'id' | 'name'>): string => (g.id === DEMO_GATE_ID ? g.name : `Portal ${g.name}`);
 
 export function gateById(id: string): PortalGate | undefined {
   return gates.find((g) => g.id === id);

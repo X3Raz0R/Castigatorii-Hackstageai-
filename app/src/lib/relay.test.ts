@@ -118,8 +118,8 @@ describe('which address', () => {
     r.connectRelay();
     await tick(50);
     r.useRelay.getState().setUrl(LAN);
-    // The code of another portal on it, which has its own port.
-    r.useRelay.getState().setUrl(LAN.replace(':5180', ':5183'));
+    // An old printed portal code, from when each portal had its own port.
+    r.useRelay.getState().setUrl(LAN.replace(':5180', ':5184'));
     await tick(500);
     expect(sockets).toHaveLength(1);
     expect(r.useRelay.getState().status).toBe('online');

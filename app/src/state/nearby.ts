@@ -1,5 +1,6 @@
 /**
- * Which portal I am standing at; a photo can only be thrown at that one. Two
+ * Whether I am standing at the photo wall, the one portal a photo can be thrown at
+ * (golf and the mirror take none). Two
  * proofs: its code scanned a short while ago, or a GPS fix within reach of it.
  * A phone that scans also measures the portal for everybody else (an "anchor"),
  * because the map's position is only a plan.
@@ -7,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Geolocation } from '@capacitor/geolocation';
 import type { PortalAnchor } from '@shared/v2';
-import { DEMO_GATE_ID } from '@shared/v2';
+import { canThrowAt } from '@shared/v2';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { gates } from '@/data';
@@ -89,17 +90,17 @@ export function pickPortal(scan: NearbyState['scan'], fix: Fix | null, places: P
   return scanned ? { gateId: scanned, via: 'qr' } : null;
 }
 
+/** Portals a photo can be thrown at: the photo wall only. */
+const throwPlaces = (anchors: Record<string, PortalAnchor>): Place[] => portalPlaces(anchors).filter((p) => canThrowAt(p.gateId));
+
 /** The same answer outside React. */
 export function nearbyPortal(): NearbyPortal | null {
   const { scan, anchors } = useNearby.getState();
-  const all = portalPlaces(anchors);
-  const live = useRelay.getState().portals;
-  // A closed portal next to me is no place to throw a photo while others are open.
-  const open = all.filter((p) => live.includes(p.gateId));
-  return pickPortal(scan, useMyLocation.getState().fix, open.length ? open : all, Date.now());
+  // A code scanned at golf or at the mirror says nothing about the wall.
+  return pickPortal(scan && canThrowAt(scan.gateId) ? scan : null, useMyLocation.getState().fix, throwPlaces(anchors), Date.now());
 }
 
-/** Null when no portal is within reach. */
+/** Null when I am not at the photo wall. */
 export function useNearbyPortal(): NearbyPortal | null {
   const [near, setNear] = useState(nearbyPortal);
   useEffect(() => {
@@ -119,15 +120,11 @@ export function useNearbyPortal(): NearbyPortal | null {
   return near;
 }
 
-/** Where to send someone who is at no portal: an open one, the nearest when I know where I am, else the last one scanned. */
+/** Where to send someone who wants to throw a photo: the photo wall (the nearest one, should there be more). */
 export function nearestPortalId(): string {
-  const { scan, anchors } = useNearby.getState();
   const { fix } = useMyLocation.getState();
-  const all = portalPlaces(anchors);
-  const live = useRelay.getState().portals;
-  const open = all.filter((p) => live.includes(p.gateId));
-  const places = open.length ? open : all;
-  if (!fix) return (places.find((p) => p.gateId === scan?.gateId) ?? places.find((p) => p.gateId === DEMO_GATE_ID) ?? places[0]).gateId;
+  const places = throwPlaces(useNearby.getState().anchors);
+  if (!fix) return places[0].gateId;
   const from = (p: Place): number => haversine([fix.lng, fix.lat], [p.lng, p.lat]);
   return places.reduce((a, b) => (from(b) < from(a) ? b : a)).gateId;
 }
@@ -152,7 +149,8 @@ function measure(): void {
 /** Call when a portal's code was scanned: proof of standing in front of it. */
 export function markPortalScanned(gateId: string): void {
   const at = Date.now();
-  useNearby.setState({ scan: { gateId, at } });
+  // Golf's or the mirror's code must not undo a scan of the wall: photos go only there.
+  if (canThrowAt(gateId)) useNearby.setState({ scan: { gateId, at } });
   unmeasured = { gateId, at };
   measure();
   // Only when it was allowed before: a scan is no moment for a system question.

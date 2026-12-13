@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { Shot } from '@shared/v2';
-import { AnimatePresence, animate, motion } from 'motion/react';
+import { targetKey } from '@shared/v2';
+import type { Shot, Target } from '@shared/v2';
+import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
 import { Image, Images, Settings, UserRound } from 'lucide-react';
 import { BLANK_POSTER } from '@/lib/blankPoster';
 import { InsetSquare } from '@/features/albums/InsetSquare';
 import { ShotImage } from '@/features/albums/ShotImage';
-import { TargetCover } from '@/features/crew/TargetCover';
+import { TargetBadge } from '@/features/crew/TargetCover';
 import { uuid } from '@/lib/ids';
 import { currentZoneId } from '@/lib/location';
 import { targetName, useCrew } from '@/state/crew';
@@ -16,7 +17,7 @@ import { loadSamples } from '@/state/samples';
 import { useSession } from '@/state/session';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
-import { Button, cx, haptic, spring, useViewportHeight, useViewportWidth } from '@/ui';
+import { Button, cx, haptic, reducedTween, spring, useViewportHeight, useViewportWidth } from '@/ui';
 import { aspectOf } from './capture';
 import { DoubleCameraIcon } from './DoubleCameraIcon';
 import { SpottedCard } from './SpottedCard';
@@ -248,7 +249,7 @@ export function CameraScreen({ active }: { active: boolean }) {
         </div>
 
         <Tile className={cx(quiet && 'is-away')} label={name} aria={`Pentru: ${name}`} onPress={() => open({ kind: 'target' })}>
-          <TargetCover target={target} />
+          <TargetArt target={target} />
         </Tile>
 
         {failed ? (
@@ -295,6 +296,25 @@ function Tile({ label, aria, className, onPress, children }: { label: string; ar
       <span className="cm-tile__art squircle">{children}</span>
       <span className="cm-tile__label truncate">{label}</span>
     </button>
+  );
+}
+
+/** Who the next photo goes to. A new choice pops in over the old one. */
+function TargetArt({ target }: { target: Target }) {
+  const reduced = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      <motion.span
+        key={targetKey(target)}
+        className="cm-tile__who"
+        initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 1.15 }}
+        transition={reduced ? reducedTween : spring}
+      >
+        <TargetBadge target={target} />
+      </motion.span>
+    </AnimatePresence>
   );
 }
 

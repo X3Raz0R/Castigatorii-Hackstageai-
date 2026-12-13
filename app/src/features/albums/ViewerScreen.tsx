@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { ArrowUpFromLine, ChevronLeft, Download } from 'lucide-react';
-import { gateById } from '@/data/gates';
+import { portalName } from '@/lib/deepLinks';
 import { useNearbyPortal } from '@/state/nearby';
 import { useShots } from '@/state/shots';
 import { useUi } from '@/state/ui';
@@ -107,7 +107,7 @@ export function ViewerScreen({ shotIds, index }: { shotIds: string[]; index: num
         </header>
         <footer className="al-chrome__foot">
           <Button size="lg" block icon={<ArrowUpFromLine />} onClick={() => open({ kind: 'throw', shotId: shot.id, gateId: near?.gateId ?? '' })}>
-            {near ? `Aruncă pe Portal ${gateById(near.gateId)?.name ?? ''}` : 'Aruncă pe portal'}
+            {near ? `Aruncă pe ${portalName(near.gateId)}` : 'Aruncă pe Zidul de poze'}
           </Button>
         </footer>
       </motion.div>

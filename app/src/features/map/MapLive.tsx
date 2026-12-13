@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Flag, LocateFixed, Search, X } from 'lucide-react';
 import type { Guest, Shot } from '@shared/v2';
-import { NIBIRU_ID, UNIT_M, festivalMinute, gatesOf, liveSets, placeById, stageById, stages } from '@/data';
+import { NIBIRU_ID, UNIT_M, festivalMinute, gateTitle, gatesOf, liveSets, placeById, stageById, stages } from '@/data';
 import type { Place } from '@/data';
 import { ZONES } from '@/data/zones';
 import { countRo } from '@/features/albums/layout';
@@ -324,7 +324,7 @@ export function MapLive({ engine }: { engine: MapEngine }) {
       });
     }
     for (const g of gates) {
-      name('gate', g.id, `Portal ${g.name}`, toXY(g.position), portalTop(g) + 2, 30);
+      name('gate', g.id, gateTitle(g), toXY(g.position), portalTop(g) + 2, 30);
       if (filter || !g.game || is(route, 'gate', g.id) || is(top, 'gate', g.id)) continue;
       out.push({
         id: `game:${g.id}`,
@@ -334,7 +334,7 @@ export function MapLive({ engine }: { engine: MapEngine }) {
         size: [30, 30],
         anchor: 'bottom',
         until: NAMES_FROM,
-        label: `Portal ${g.name}, se joacă golf`,
+        label: `${gateTitle(g)}, se joacă golf`,
         onTap: tap(() => open({ kind: 'place', place: 'gate', id: g.id })),
         node: (
           <span className="mp-game">

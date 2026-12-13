@@ -21,29 +21,29 @@ export const QR_PORTAL_PREFIX = 'nibi://p/';
 export const QR_GROUP_PREFIX = 'nibi://j/';
 /** A person's own code: `http://<laptop>:5180/u/<guestId>`. Whoever scans it becomes their friend, both ways. */
 export const QR_FRIEND_PREFIX = 'nibi://u/';
-/** The gate the laptop plays in the demo: the city gate "Tokyo". */
-export const DEMO_GATE_ID = 'gate-tokyo';
+/** The main portal: the photo wall. */
+export const DEMO_GATE_ID = 'gate-logo';
+/** The one portal a photo can be thrown at. The others run their own thing (golf, the mirror). */
+export const THROW_GATE_ID = DEMO_GATE_ID;
+export const canThrowAt = (gateId: string): boolean => gateId === THROW_GATE_ID;
 
-/** What a portal shows when nobody touches it. */
-export type PortalShow = 'tokyo' | 'golf' | 'boulevard' | 'festival' | 'mirror' | 'planet' | 'logo';
+/** What a portal shows. */
+export type PortalShow = 'logo' | 'golf' | 'mirror';
 
 export interface PortalSpot {
   gateId: string;
-  /** Its own address on the portal laptop: http://localhost:<port>. All of them are the same relay. */
-  port: number;
   name: string;
   show: PortalShow;
 }
 
-/** Every portal of the demo. The first one keeps all the operator's keys; the others do one thing only. */
+/**
+ * Every portal of the demo. One page at http://localhost:5180 is all of them: it speaks to the relay once per gate,
+ * and a phone that watches one of them puts that one on the screen.
+ */
 export const PORTALS: readonly PortalSpot[] = [
-  { gateId: DEMO_GATE_ID, port: RELAY_PORT, name: 'Tokyo', show: 'tokyo' },
-  { gateId: 'gate-golf', port: 5181, name: 'Golf', show: 'golf' },
-  { gateId: 'gate-boulevard', port: 5182, name: 'Bulevard', show: 'boulevard' },
-  { gateId: 'gate-festival', port: 5183, name: 'Festival', show: 'festival' },
-  { gateId: 'gate-mirror', port: 5184, name: 'Oglinda', show: 'mirror' },
-  { gateId: 'gate-kepra', port: 5185, name: 'Planeta Kepra', show: 'planet' },
-  { gateId: 'gate-logo', port: 5186, name: 'Brand', show: 'logo' },
+  { gateId: DEMO_GATE_ID, name: 'Zidul de poze', show: 'logo' },
+  { gateId: 'gate-golf', name: 'Golf', show: 'golf' },
+  { gateId: 'gate-mirror', name: 'Oglinda', show: 'mirror' },
 ];
 
 /** An anonymous person on one device. `name` is '' until they first share. */

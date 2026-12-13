@@ -286,6 +286,24 @@
   background: var(--surface-1);
 }
 
+.cm-tile__art:has(.cm-tile__who) {
+  position: relative;
+}
+
+.cm-tile__who {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.cm-tile__who .cw-face {
+  font-size: 30px;
+}
+
+.cm-tile__who .cw-emblem {
+  font-size: 24px;
+}
+
 .cm-tile__label {
   max-width: 100%;
   font-size: 13px;

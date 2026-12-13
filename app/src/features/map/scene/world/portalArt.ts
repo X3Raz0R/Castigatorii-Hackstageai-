@@ -499,12 +499,16 @@ export function portalCell(gateId: string): [number, number] {
   return [i % PORTAL_CELLS, Math.floor(i / PORTAL_CELLS)];
 }
 
-/** The generated pictures, side by side in this order; null when the file is missing. */
-const PICTURED = ['gate-tokyo', 'gate-logo', 'gate-kepra'];
+/**
+ * The generated pictures, side by side in this order; null when the file is missing.
+ * None now: those in map-portals.webp are of portals that are gone, so the three left are painted and the file is not fetched.
+ */
+const PICTURED: string[] = [];
 let pictures: Promise<HTMLImageElement | null> | null = null;
 
 export function portalPictures(): Promise<HTMLImageElement | null> {
   pictures ??= new Promise((done) => {
+    if (!PICTURED.length) return done(null);
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = () => done(null);

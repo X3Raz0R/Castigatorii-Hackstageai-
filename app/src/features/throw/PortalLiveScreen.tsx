@@ -1,6 +1,7 @@
 import type { PortalNow } from '@shared/v2';
 import { X } from 'lucide-react';
-import { gateById } from '@/data/gates';
+import { canThrowAt } from '@shared/v2';
+import { gateById, gateTitle } from '@/data/gates';
 import { FullBleed } from '@/features/albums/FullBleed';
 import { useRelay } from '@/lib/relay';
 import { useNearbyPortal } from '@/state/nearby';
@@ -40,7 +41,7 @@ export function PortalLiveScreen({ gateId }: { gateId: string }) {
   return (
     <FullBleed onBack={close} label="Portalul live" className="th lv">
       <header className="lv-top">
-        <h1>Portal {gate?.name ?? ''}</h1>
+        <h1>{gate ? gateTitle(gate) : 'Portal'}</h1>
         <p className={live ? 'is-live' : undefined}>
           <i aria-hidden="true" />
           {live ? `Live, ${audience(watchers)}` : lost ? 'Fără legătură' : closed ? 'Închis' : 'Se deschide'}
@@ -63,7 +64,7 @@ export function PortalLiveScreen({ gateId }: { gateId: string }) {
         ) : (
           <>
             <h2>{closed ? 'Portalul e închis acum' : whatIsOn(now)}</h2>
-            {closed ? <p>Când se deschide, îl vezi aici.</p> : here ? null : <p>Ca să arunci o poză, vino lângă el.</p>}
+            {closed ? <p>Când se deschide, îl vezi aici.</p> : here ? null : <p>{canThrowAt(gateId) ? 'Ca să arunci o poză, vino lângă el.' : 'Pozele se aruncă pe Zidul de poze.'}</p>}
           </>
         )}
       </div>

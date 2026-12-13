@@ -196,6 +196,81 @@ body.quiet {
   margin: 0;
 }
 
+/* The presenter's buttons, at the right of the mirror. Gone with the pointer, so the picture is clean for a photo. */
+#show {
+  position: fixed;
+  top: 50%;
+  right: var(--edge);
+  display: none;
+  flex-direction: column;
+  gap: 1.2vh;
+  transform: translateY(-50%);
+  transition:
+    opacity 320ms ease-out,
+    visibility 320ms;
+}
+
+.glass #show {
+  display: flex;
+}
+
+/* With the phone at the left the mirror reaches the right edge: the buttons stand in the corner under it. */
+.mirror #show {
+  top: auto;
+  right: auto;
+  bottom: 3vh;
+  left: calc(var(--col) + 1.5vh);
+  transform: none;
+}
+
+/* Two mirrors fill the width: the buttons go in a row under the right one. */
+.two #show {
+  top: auto;
+  bottom: 3vh;
+  flex-direction: row;
+  transform: none;
+}
+
+#show button {
+  padding: 1.1vh 2vh;
+  border: 0.15vh solid #5b4f53;
+  border-radius: 99vh;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 1.9vh;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#show button:hover {
+  color: var(--text);
+}
+
+#show button[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+#show button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#show button:focus-visible {
+  outline: 2px solid #ff9ecb;
+  outline-offset: 2px;
+}
+
+/* Not only unseen: out of reach of Tab and of a click meant for the mirror. */
+body.quiet #show {
+  visibility: hidden;
+  opacity: 0;
+}
+
 body.quiet #help,
 body.nohelp #help,
 body.quiet #phone,
@@ -211,6 +286,17 @@ body.nohelp #phone {
 #numbers,
 #real {
   position: fixed;
+}
+
+/* The film of the AI mirror: over everything, the way a second screen would be. */
+#concept {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0b0b10;
 }
 
 #sells {
@@ -434,9 +520,8 @@ body.nohelp #phone {
 }
 
 body:not(.glass) #help .only-glass,
-body:not([data-show='logo']) #help .only-logo,
-body:not([data-show='tokyo']) #help .only-tokyo,
-body:not([data-show='golf']) #help .only-golf {
+body:not([data-mode='throw']) #help .only-logo,
+body:not([data-mode='golf']) #help .only-golf {
   display: none;
 }
 

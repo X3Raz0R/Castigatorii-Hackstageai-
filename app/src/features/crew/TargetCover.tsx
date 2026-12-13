@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { targetKey } from '@shared/v2';
 import type { Guest, Target } from '@shared/v2';
-import { UserRound } from 'lucide-react';
+import { UserRound, UsersRound } from 'lucide-react';
 import { ShotImage } from '@/features/albums/ShotImage';
 import { useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
@@ -59,6 +59,42 @@ export function TargetCover({ target }: { target: Target }) {
       {faces.map((g) => (
         <Face key={g.id} guest={g} />
       ))}
+    </span>
+  );
+}
+
+/** Same id, same hue, on every phone: a group has no colour of its own. */
+export function groupHue(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 360;
+}
+
+/** "Plaja 7" -> "P7", "Cort" -> "CO": two letters, so a group never reads as one person's initial. */
+function monogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = (w: string | undefined) => (w ? (Array.from(w)[0] ?? '') : '');
+  const out = words.length > 1 ? first(words[0]) + first(words[1]) : Array.from(words[0] ?? '').slice(0, 2).join('');
+  return out.toUpperCase();
+}
+
+/** Who a target is, not what is in it: my face, a friend's face, or the group's emblem. Fills its parent. */
+export function TargetBadge({ target }: { target: Target }) {
+  const me = useGuest((s) => s.me);
+  const person = useCrew((s) => (target.kind === 'person' ? s.people[target.id] : undefined));
+  const group = useCrew((s) => (target.kind === 'group' ? s.groups.find((g) => g.id === target.id) : undefined));
+
+  if (target.kind === 'me') return <Face guest={me} />;
+  if (target.kind === 'person') return <Face guest={person ?? { id: target.id, name: '', hue: 0 }} />;
+  const letters = monogram(group?.name ?? '');
+  return (
+    <span className="cw-face cw-emblem" style={{ '--h': groupHue(target.id) } as React.CSSProperties}>
+      {letters || <UsersRound strokeWidth={1.8} />}
+      {letters ? (
+        <span className="cw-emblem__mark" aria-hidden="true">
+          <UsersRound strokeWidth={2.2} />
+        </span>
+      ) : null}
     </span>
   );
 }

@@ -21,8 +21,8 @@ Live & Festivals
 
 Nibi e o aplicație care se deschide direct pe cameră. Alegi pentru cine e poza, o faci și ajunge în albumul
 găștii. Tragi de colț și se deschide harta 3D a festivalului, cu prietenii și drumul până la ei. În festival
-stau portaluri mari, rotunde: faci un gest în sus cu telefonul și poza ta apare pe ecranul lor. Același portal
-devine mozaic, joc de golf sau oglindă în care porți lookul unui sponsor.
+stau portaluri mari, rotunde: faci un gest în sus cu telefonul și poza ta apare pe ecranul lor. Pe lângă zidul de poze
+mai sunt un joc de golf și o oglindă în care porți lookul unui sponsor.
 
 ## Descriere lungă
 
@@ -37,22 +37,22 @@ Grupurile se pierd, iar pozele din aceeași seară rămân împrăștiate prin c
   trimite doar un mesaj mic. Dacă senzorul nu prinde gestul, tragi poza în sus cu degetul.
 - **Harta 3D.** Un cerc din colțul camerei se deschide peste tot ecranul. Vezi prietenii, pozele strânse pe zone
   și ore și drumul pe jos până la un prieten, o scenă sau un portal.
-- **Creează-ți momentul.** Portalul adună pozele aruncate într-un mozaic care se rearanjează singur. Cea mai nouă
-  e mereu cea mai mare.
+- **Zidul de poze.** Portalul cel mare adună pozele aruncate în cercuri, în jurul logo-ului. Cu fiecare poză,
+  cercul se umple.
 - **Golf.** Telefonul e crosa, portalul e terenul.
 - **Oglinda.** Camera portalului te arată schimbat, live: nouă lookuri de sponsor, toate inventate, cu tricou, cap sau fundal nou și
   un produs care apare când ridici mâna. Totul se desenează pe laptop, fără internet. Poți vedea realul lângă schimbat, poți scrie
   propriul brand și, după un 3-2-1, îți iei poza acasă cu un cod QR. Fără cameră, oglinda rulează pe o filmare.
-- **Oglinda realistă, experimentală.** Camera trece printr-un model video de pe fal.ai (Lucy 2.6 de la Decart sau Eden Live 5B de la VAST).
-  Are nevoie de internet, iar imaginea pleacă de pe laptop, deci cerem acordul înainte. E legată în cod și testată doar cu un
-  model simulat; nu a rulat încă cu o cheie reală.
+- **Oglinda realistă, experimentală.** Camera pleacă la Eden Live 14B (VAST) de pe fal.ai și se întoarce ca video live în look-ul ales, 16 cadre pe secundă, cu vreo secundă întârziere.
+  Are nevoie de internet, iar imaginea pleacă de pe laptop, deci cerem acordul înainte. A rulat cu o cheie reală pe o
+  filmare și pe o cameră simulată, nu cu o cameră reală și un om în față.
 
 **Pentru festival și sponsori.** Sponsorul cumpără un look în oglindă. Estimările noastre: 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână,
 30.000 – 60.000 € pe sezon. Primește cifre, niciodată fețe: apariții în oglindă (nu oameni unici), secunde petrecute și mâini ridicate.
 Prețurile sunt o propunere, calculată din prețuri publice și netestată ([`docs/PORTAL-COSTS.md`](../docs/PORTAL-COSTS.md)). Propunem un pilot cu un singur portal în sezonul 2027
 (24 iunie – 5 septembrie, 74 de zile, [nibiru.net](https://nibiru.net/)).
 
-**Ce e diferit.** Portalul New York–Dublin e o fereastră prin care te uiți. În al nostru pui ceva. În mozaic ajung doar
+**Ce e diferit.** Portalul New York–Dublin e o fereastră prin care te uiți. În al nostru pui ceva. Pe zid ajung doar
 pozele aruncate intenționat, iar operatorul scoate cu o tastă poza de pe ecran sau oprește oglinda.
 
 **Cum funcționează.** Aplicația e făcută cu tehnologii web, împachetată pentru Android. Laptopul portalului rulează un
@@ -118,7 +118,7 @@ fizice și firme de cel mult 3 angajați), React Three Fiber, three.js (MIT), sh
 |---|---|
 | Claude Code (Anthropic), modele Claude, inclusiv Opus 5.5 | scrierea și verificarea codului, documentare, textele, prezentarea, clipul |
 | _de completat: generatorul de imagini_ | pozele de exemplu: oamenii din selfie, prietenii, peisajele din portaluri |
-| Lucy 2.6 (Decart) și Eden Live 5B (VAST), prin fal.ai | oglinda realistă; legate în cod, încă nefolosite cu o cheie reală |
+| Eden Live 14B (VAST), FLUX.2 klein (Black Forest Labs) și Lucy 2.6 (Decart), prin fal.ai | oglinda realistă; Eden și klein au rulat cu o cheie reală pe o cameră simulată, Lucy e refuzat de Decart (limita de sesiuni a cheii fal.ai) |
 
 Nu am folosit generatoare de voce sau muzică. **[de confirmat]** cu restul echipei.
 

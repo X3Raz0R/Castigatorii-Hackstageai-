@@ -123,7 +123,7 @@ describe('routeOnGraph', () => {
 
 describe('Nibiru routes', () => {
   const gates = gatesOf(NIBIRU_ID);
-  const tokyo = gates.find((g) => g.id === 'gate-tokyo')!;
+  const mirror = gates.find((g) => g.id === 'gate-mirror')!;
   const logo = gates.find((g) => g.id === 'gate-logo')!;
 
   it('draws one segment per graph edge', () => {
@@ -145,18 +145,18 @@ describe('Nibiru routes', () => {
 
   it('routes from the main entrance to the main stage along the paths', () => {
     const target = stageFront('main')!;
-    const path = routeBetween(NIBIRU_ID, tokyo.position, target);
-    const straight = haversine(tokyo.position, target);
+    const path = routeBetween(NIBIRU_ID, mirror.position, target);
+    const straight = haversine(mirror.position, target);
     const length = pathLength(path);
 
-    expect(path[0]).toBe(tokyo.position);
+    expect(path[0]).toBe(mirror.position);
     expect(path[path.length - 1]).toBe(target);
     expect(path.length).toBeGreaterThan(3);
     // The paths wind, as in the drawing, but it is not a sightseeing tour.
     expect(length).toBeGreaterThan(straight);
     expect(length).toBeLessThan(straight * 2.5);
     // The route has the same length walked backwards.
-    expect(pathLength(routeBetween(NIBIRU_ID, target, tokyo.position))).toBeCloseTo(length, 3);
+    expect(pathLength(routeBetween(NIBIRU_ID, target, mirror.position))).toBeCloseTo(length, 3);
   });
 
   it('measures route length as the sum of its legs', () => {

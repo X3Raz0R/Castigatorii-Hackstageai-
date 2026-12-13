@@ -4,7 +4,7 @@
  */
 import type { LngLat } from '@shared/contracts';
 import type { Guest, GuestLocation } from '@shared/v2';
-import { NIBIRU_CENTER, NIBIRU_ID, UNIT_M, gateById, pathLength, placeById, routeBetween, stageById, stageFront, walkGraphOf } from '@/data';
+import { NIBIRU_CENTER, NIBIRU_ID, UNIT_M, gateById, gateTitle, pathLength, placeById, routeBetween, stageById, stageFront, walkGraphOf } from '@/data';
 import { haversine, metresToLngLat, walkMinutes } from '@/lib/geo';
 import { useMyLocation } from '@/lib/location';
 import { useCrew } from '@/state/crew';
@@ -145,7 +145,7 @@ export function targetSpot(target: MapTarget, now = Date.now()): { label: string
   }
   if (target.kind === 'gate') {
     const gate = gateById(target.id);
-    return gate ? { label: `Portal ${gate.name}`, at: gate.position, simulated: false, reach: gate.radius * UNIT_M } : null;
+    return gate ? { label: gateTitle(gate), at: gate.position, simulated: false, reach: gate.radius * UNIT_M } : null;
   }
   const person = personOnMap(target.id, now);
   return person ? { label: person.guest.name || 'Prieten', at: toLngLat(person.at(now)), simulated: person.simulated } : null;

@@ -5,7 +5,7 @@ import { ArrowUpFromLine, RotateCcw, X } from 'lucide-react';
 import { DoubleFrame } from '@/features/albums/DoubleFrame';
 import { FullBleed } from '@/features/albums/FullBleed';
 import { NameSheet } from '@/features/crew/NameSheet';
-import { gateById } from '@/data/gates';
+import { portalName } from '@/lib/deepLinks';
 import { useRelay } from '@/lib/relay';
 import { targetName } from '@/state/crew';
 import { useGuest } from '@/state/guest';
@@ -110,7 +110,7 @@ export function ReviewScreen({ shotId }: { shotId: string }) {
         <div className="rv-row">
           <Button variant="secondary" size="lg" className="rv-soft rv-again" icon={<RotateCcw />} aria-label="Refă" onClick={retake} />
           <Button variant="secondary" size="lg" className="rv-soft rv-throw" icon={near ? undefined : <ArrowUpFromLine />} onClick={() => go('throw')}>
-            {near ? `Aruncă pe Portal ${gateById(near.gateId)?.name ?? ''}` : 'Aruncă pe portal'}
+            {near ? `Aruncă pe ${portalName(near.gateId)}` : 'Aruncă pe Zidul de poze'}
           </Button>
         </div>
         <Button size="lg" block onClick={() => go('send')}>

@@ -529,6 +529,8 @@ video.al-img {
 
 .sw__stamp--keep {
   right: 21px;
+  display: grid;
+  padding: 8px;
   color: var(--text);
 }
 
@@ -617,14 +619,6 @@ video.al-img {
 
 .sw__who.is-on .sw__name {
   color: var(--text);
-}
-
-.sw__nobody {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 13px;
-  padding: 0 var(--margin);
 }
 
 .sw__actions {

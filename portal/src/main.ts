@@ -1,9 +1,11 @@
 import '@fontsource-variable/inter';
 import '@fontsource-variable/unbounded';
 import './style.css';
-import type { PortalNow, PortalShow, ServerMsg, Shot } from '../../shared/v2.ts';
+import { PORTALS, THROW_GATE_ID, canThrowAt } from '../../shared/v2.ts';
+import type { ClientMsg, PortalNow, PortalShow, PortalSpot, ServerMsg, Shot } from '../../shared/v2.ts';
 import { Golf } from './golf/golf.ts';
-import { RELAY_URL, askInfo, connect, whichPortal } from './link.ts';
+import { RELAY_URL, askInfo, connect } from './link.ts';
+import type { Link } from './link.ts';
 import { Live } from './live.ts';
 import { readLogo } from './logo/brand.ts';
 import { NotesWorld } from './logo/notes.ts';
@@ -12,9 +14,6 @@ import { custom } from './mirror/campaigns.ts';
 import type { CameraState } from './mirror/camera.ts';
 import { keepsake } from './mirror/keepsake.ts';
 import { Mirror } from './mirror/mirror.ts';
-import { Realism } from './mirror/realism.ts';
-import type { RealismState } from './mirror/realism.ts';
-import { Mosaic } from './mosaic/mosaic.ts';
 import { forget, getPhoto, initPhotos } from './photos.ts';
 import type { Photo } from './photos.ts';
 import { showQr } from './qr.ts';
@@ -22,7 +21,6 @@ import { loadSamples } from './samples.ts';
 import { sound, unlockSound } from './sound.ts';
 import { Stage } from './stage.ts';
 import { Throws } from './throws.ts';
-import { BOULEVARD, FESTIVAL, Film } from './worlds/film.ts';
 import { Planet } from './worlds/planet.ts';
 import { Tokyo } from './worlds/tokyo.ts';
 import type { World } from './worlds/world.ts';
@@ -30,13 +28,12 @@ import type { World } from './worlds/world.ts';
 type Mode = PortalNow['mode'];
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const spot = await whichPortal();
-const { gateId, show } = spot;
-document.title = `Nibi Portal · ${spot.name}`;
-document.body.dataset.show = show;
-/** Tokyo has everything and the operator's keys; every other portal does its own thing only. */
-const all = show === 'tokyo';
-const INVITE = show === 'golf' ? 'Scanează și joacă' : 'Lasă o poză aici';
+/** This one page is every portal of PORTALS: each gate's own screen is one of the modes. */
+const MODE_OF: Record<PortalShow, Mode> = { logo: 'throw', golf: 'golf', mirror: 'mirror' };
+/** The gate whose screen is up: its code is in the corner. */
+const spotOf = (m: Mode): PortalSpot => PORTALS.find((p) => MODE_OF[p.show] === m) ?? PORTALS[0];
+/** Photos are thrown only at the wall: the mirror's corner shows a code only for a photo to take home. */
+const INVITE: Record<PortalShow, string> = { logo: 'Lasă o poză aici', golf: 'Scanează și joacă', mirror: '' };
 
 const stage = new Stage($<HTMLCanvasElement>('stage'));
 initPhotos(stage.renderer);
@@ -62,49 +59,26 @@ setMirror(mirror);
 
 // ── what can stand in the ring ──
 
-// Several portals share one graphics card: a page builds only what it can show.
-const film = show === 'boulevard' || show === 'festival' ? new Film(show === 'festival' ? FESTIVAL : BOULEVARD, () => refreshLabel()) : null;
 /** A brand's own portal: photos are stuck round its logo like notes instead of filling the ring. */
-const emblem =
-  show === 'logo'
-    ? new NotesWorld(
-        () => refreshLabel(),
-        // Covered by newer notes: thousands of photos must not stay in memory.
-        (photo) => {
-          wall = wall.filter((p) => p !== photo);
-          forget(photo);
-        },
-      )
-    : null;
-if (emblem) Object.assign(window, { nibiLogo: emblem }); // for a look from the console
-const PLACES: Record<PortalShow, () => { world: World; name: string }[]> = {
-  tokyo: () => [
-    { world: new Tokyo(), name: 'Tokyo' },
-    { world: new Planet(), name: 'Planeta Kepra' },
-  ],
-  planet: () => [{ world: new Planet(), name: spot.name }],
-  boulevard: () => [{ world: film!, name: spot.name }],
-  festival: () => [{ world: film!, name: spot.name }],
-  logo: () => [
-    {
-      world: emblem!,
-      get name() {
-        return emblem!.brand.name;
-      },
-    },
-  ],
-  golf: () => [],
-  mirror: () => [],
+const emblem = new NotesWorld(
+  () => refreshLabel(),
+  // Covered by newer notes: thousands of photos must not stay in memory.
+  (photo) => {
+    wall = wall.filter((p) => p !== photo);
+    forget(photo);
+  },
+);
+Object.assign(window, { nibiLogo: emblem }); // for a look from the console
+/** What stands in the ring in the 'throw' mode. */
+const place: { world: World; name: string } = {
+  world: emblem,
+  get name() {
+    return emblem.brand.name;
+  },
 };
-const places = PLACES[show]();
-let placeIndex = 0;
-const mosaic = all
-  ? new Mosaic(() => {
-      if (mode === 'moment') sound.shuffle();
-    })
-  : null;
-const golf = !all && show !== 'golf' ? null : new Golf({
-  state: (state) => link.send({ t: 'golf.state', gateId, state }),
+const golf = new Golf({
+  // A player may have come through any gate; the relay tells only the phones that play.
+  state: (state) => toAll((gateId) => ({ t: 'golf.state', gateId, state })),
   label: (text) => {
     golfLabel = text;
     refreshLabel();
@@ -112,36 +86,20 @@ const golf = !all && show !== 'golf' ? null : new Golf({
   celebrate: () => stage.impact(0, 0.2, 0.5),
 });
 
-const hasGlass = all || show === 'mirror';
-/** The worlds some looks put behind people; a mirror of its own builds one the first time it is needed. */
+/** The worlds some looks put behind people, built the first time they are needed. */
 const behind: { tokyo?: World; planet?: World } = {};
-const glass = (hasGlass
-  ? new Mirror({
-      get tokyo() {
-        return (behind.tokyo ??= places[0]?.world ?? new Tokyo());
-      },
-      get planet() {
-        return (behind.planet ??= places[1]?.world ?? new Planet());
-      },
-    })
-  : null) as Mirror; // null elsewhere: only the mirror's mode and keys touch it
+const glass = new Mirror({
+  get tokyo() {
+    return (behind.tokyo ??= new Tokyo());
+  },
+  get planet() {
+    return (behind.planet ??= new Planet());
+  },
+});
 
-const real = (hasGlass ? new Realism({
-  video: glass.cam.video,
-  // A camera that died must not keep a paid model busy.
-  present: () => (performance.now() - glass.lastSeen < 5000 ? glass.present : 0),
-  raised: () => glass.raised,
-  track: (dt, t, eye) => glass.update(dt, t, eye),
-}) : null) as Realism;
-/** The mirror on the wall: made here, or by the video model. */
-let realistic = false;
-
-/** What this portal shows when left alone. */
-const HOME: Mode = show === 'golf' || show === 'mirror' ? show : 'throw';
-let mode: Mode = HOME;
+let mode: Mode = 'throw';
 let golfLabel = 'Golf';
 let showing: Photo | null = null;
-let lastShown = { id: '', at: 0 };
 
 // ── the line under the ring ──
 
@@ -151,17 +109,12 @@ let labelTimer: ReturnType<typeof setTimeout> | undefined;
 
 function refreshLabel(): void {
   const idle = {
-    throw: () => places[placeIndex].name,
+    throw: () => place.name,
     moment: () => 'Create your moment',
     golf: () => golfLabel,
-    mirror: () => (realistic ? real.look.title : glass.campaign.title),
+    mirror: () => glass.campaign.title,
   }[mode]();
   const text = showing ? showing.author || 'Cineva' : idle;
-  if (film) {
-    const says = film.state === 'playing' && !showing;
-    $('sells').textContent = says ? 'Filmare reală' : '';
-    document.body.classList.toggle('film', says);
-  }
   if (text === labelText) return;
   labelText = text;
   label.classList.add('swap');
@@ -173,14 +126,16 @@ function refreshLabel(): void {
   }, 180);
 }
 
-/** Tells the phones that watch what they are looking at. */
+const screenNow = (): PortalNow => ({ mode, author: (showing ?? wall[0])?.author ?? null, showing: showing !== null });
+
+/** Tells the phones that watch, whichever gate they watch through, what they are looking at. */
 let told = '';
-function tellNow(force = false): void {
-  const now: PortalNow = { mode, author: (showing ?? wall[0])?.author ?? null, showing: showing !== null };
+function tellNow(): void {
+  const now = screenNow();
   const text = JSON.stringify(now);
-  if (text === told && !force) return;
+  if (text === told) return;
   told = text;
-  link.send({ t: 'portal.now', gateId, now });
+  toAll((gateId) => ({ t: 'portal.now', gateId, now }));
 }
 
 // ── the mirror: camera, sponsors, real beside changed ──
@@ -190,6 +145,8 @@ const FILMS = ['/film/petrecere.mp4', '/film/neon.mp4'];
 
 type Compare = 'off' | 'split' | 'two';
 let compare: Compare = 'off';
+/** The presenter's buttons: what the keys R and S do, one click each, in front of people. "Realist, cu AI" plays the film. */
+const showButtons = [...document.querySelectorAll<HTMLButtonElement>('#show button')];
 let dragged: number | null = null;
 const realCanvas = $<HTMLCanvasElement>('real');
 const realInk = realCanvas.getContext('2d')!;
@@ -201,17 +158,7 @@ const CAMERA_WORDS: Partial<Record<CameraState, string>> = {
   broken: 'Lipsesc modelele: npm run models',
 };
 
-const MODEL_WORDS: Partial<Record<RealismState, string>> = {
-  connecting: 'Pornesc oglinda realistă',
-  nokey: 'Lipsește FAL_KEY din .env.local',
-  nocredit: 'Nu mai e credit pe fal.ai. Pune la fal.ai/dashboard/billing, apoi apasă E',
-  refused: 'fal.ai nu primește cheia: verifică FAL_KEY din .env.local',
-  paused: 'Modelul AI e oprit, ca să nu consume credit. Apasă E ca să-l repornești',
-  failed: 'Fără legătură la model. Reîncerc, sau apasă R pentru oglinda de pe laptop',
-};
-
 function refreshMirror(): void {
-  if (!hasGlass) return refreshLabel();
   const on = mode === 'mirror';
   if (compare === 'two' && mirror) compare = 'split'; // no room beside the phone
   document.body.classList.toggle('glass', on);
@@ -221,26 +168,26 @@ function refreshMirror(): void {
   const { r, left } = stage.twin;
   document.documentElement.style.setProperty('--twin-r', `${r}px`);
   document.documentElement.style.setProperty('--twin-left', `${left}px`);
-  glass.split = real.split = null;
+  glass.split = null;
   dragged = null;
-  const bad = realistic ? MODEL_WORDS[real.state] : '';
-  $('sells').textContent = on ? bad || (realistic ? real.look.sells : glass.campaign.sells) : '';
+  for (const b of showButtons) {
+    const what = b.dataset.show;
+    b.setAttribute('aria-pressed', String(what === 'ai' ? !concept.hidden : what === compare));
+    // No room for a second mirror beside the phone.
+    b.disabled = what === 'two' && mirror;
+  }
+  $('sells').textContent = on ? glass.campaign.sells : '';
   $('notice').textContent = (on && CAMERA_WORDS[glass.cam.state]) || '';
   refreshLabel();
 }
-if (hasGlass) {
-  glass.cam.onState = () => refreshMirror();
-  real.onState = () => refreshMirror();
-  // Nobody stands at the keys of the mirror's own portal: a camera that was busy or comes later must be found.
-  if (!all) setInterval(() => glass.cam.state === 'missing' && void glass.cam.start(), 5000);
-  Object.assign(window, { nibiMirror: glass, nibiReal: real }); // for a look from the console
-  glass.onFrame = (frame) => {
-    if (compare !== 'two') return;
-    realCanvas.width = realCanvas.height = frame.width;
-    realInk.setTransform(-1, 0, 0, 1, frame.width, 0);
-    realInk.drawImage(frame, 0, 0);
-  };
-}
+glass.cam.onState = () => refreshMirror();
+Object.assign(window, { nibiMirror: glass }); // for a look from the console
+glass.onFrame = (frame) => {
+  if (compare !== 'two') return;
+  realCanvas.width = realCanvas.height = frame.width;
+  realInk.setTransform(-1, 0, 0, 1, frame.width, 0);
+  realInk.drawImage(frame, 0, 0);
+};
 
 function refreshNumbers(): void {
   if (mode !== 'mirror') return;
@@ -264,6 +211,35 @@ function refreshNumbers(): void {
   );
 }
 setInterval(refreshNumbers, 500);
+
+/**
+ * The film of the AI mirror (key 5, and R or "Realist, cu AI" in the mirror): the camera, then the same people changed
+ * by a video model. Rendered ahead of the pitch, never live, and not in git: without the file the key does nothing.
+ * It lies over whatever mode is up and leaves that mode as it was.
+ */
+const concept = $<HTMLVideoElement>('concept');
+function showConcept(on: boolean): void {
+  concept.hidden = !on;
+  refreshMirror();
+  if (!on) return concept.pause();
+  // A film that was missing a moment ago may be there now.
+  if (concept.error) concept.load();
+  concept.currentTime = 0;
+  // Closing it also refuses this play; by then the film may be up again, and that one stays.
+  concept.play().catch(() => {
+    if (concept.paused) showConcept(false);
+  });
+}
+
+function openFilm(): void {
+  // No 3-2-1 runs behind a film nobody sees it through, and no swing waits for a key let go under it.
+  countdown = 0;
+  countEl.textContent = '';
+  charging = null;
+  showConcept(true);
+}
+concept.addEventListener('ended', () => showConcept(false));
+concept.addEventListener('error', () => showConcept(false));
 
 const brand = $<HTMLFormElement>('brand');
 function showBrand(on: boolean): void {
@@ -290,18 +266,18 @@ async function rebrandLogo(): Promise<void> {
   // An empty name while typing is not a wish yet; "Gata" with an empty name brings Nibi back.
   const name = field('name').value.trim();
   // Another name without its own file: the old logo is not theirs.
-  if (name) emblem!.setBrand({ name, color: field('color').value, logo: logo ?? (file || name === emblem!.brand.name ? undefined : null) });
+  if (name) emblem.setBrand({ name, color: field('color').value, logo: logo ?? (file || name === emblem.brand.name ? undefined : null) });
 }
 function showLogoBrand(): void {
-  brand.querySelector<HTMLInputElement>('[name=name]')!.value = emblem!.brand.name;
-  brand.querySelector<HTMLInputElement>('[name=color]')!.value = emblem!.brand.color;
+  brand.querySelector<HTMLInputElement>('[name=name]')!.value = emblem.brand.name;
+  brand.querySelector<HTMLInputElement>('[name=color]')!.value = emblem.brand.color;
   brand.querySelector<HTMLInputElement>('[name=logo]')!.value = '';
   logoFile = null;
   showBrand(true);
 }
 
 brand.addEventListener('input', () => {
-  if (emblem) return void rebrandLogo();
+  if (mode !== 'mirror') return void rebrandLogo();
   const data = new FormData(brand);
   custom.name = String(data.get('name')).trim().slice(0, 24) || 'Brandul tău';
   custom.color = String(data.get('color'));
@@ -323,7 +299,7 @@ brand.addEventListener('input', () => {
 });
 brand.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (emblem && !brand.querySelector<HTMLInputElement>('[name=name]')!.value.trim()) {
+  if (mode !== 'mirror' && !brand.querySelector<HTMLInputElement>('[name=name]')!.value.trim()) {
     emblem.setBrand({ name: '', color: '' });
     logoFile = null;
     brand.reset();
@@ -363,7 +339,7 @@ function countDown(dt: number): void {
 
 /** In the frame that was just drawn. Nothing leaves this laptop until someone asks for the photo like this. */
 async function takeHome(): Promise<void> {
-  const shot = keepsake(stage.renderer.domElement, stage.opening, realistic ? real.look : glass.campaign, realistic);
+  const shot = keepsake(stage.renderer.domElement, stage.opening, glass.campaign);
   stage.impact(0, 0, 1);
   sound.shuffle();
   const id0 = glass.campaign.id;
@@ -374,38 +350,63 @@ async function takeHome(): Promise<void> {
     const id = crypto.randomUUID();
     const res = await fetch(`${RELAY_URL}/media/${id}/main`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    showGift(`${new URL(qrText || RELAY_URL).origin}/f/${id}`);
+    showGift(`${lanUrl || RELAY_URL}/f/${id}`);
   } catch (err) {
     console.error('[mirror] photo', err);
   }
 }
 
-/** The corner's code: the photo just taken, or the portal's own again. */
+/** How phones reach this laptop, best first; empty until the relay said. */
+let lanUrl = '';
+let qrShown = '';
+
+/** The corner's code: the photo just taken, or the code of the portal on the screen again. */
 function showGift(url: string | null): void {
   giveUntil = url ? performance.now() + 45_000 : 0;
   document.body.classList.toggle('gift', !!url);
-  $('leave').querySelector('p')!.textContent = url ? 'Ia-ți poza' : INVITE;
-  if (url ?? qrText) showQr($('qr'), url ?? qrText);
+  const spot = spotOf(mode);
+  const invite = INVITE[spot.show];
+  $('leave').querySelector('p')!.textContent = url ? 'Ia-ți poza' : invite;
+  // The mirror takes no photos: its corner is empty until there is one to take home.
+  $('leave').hidden = !url && !invite;
+  // A plain link: phone cameras ignore an app's own scheme. The page behind it opens the app.
+  const text = url ?? `${lanUrl || RELAY_URL}/p/${spot.gateId}`;
+  if (text === qrShown) return;
+  qrShown = text;
+  showQr($('qr'), text);
 }
 
-function setRealistic(on: boolean): void {
-  realistic = on;
-  if (on) real.start();
-  else real.stop();
-  if (mode === 'mirror') stage.show(on ? real : glass);
+for (const b of showButtons) {
+  b.addEventListener('click', () => {
+    const what = b.dataset.show as 'ai' | 'split' | 'two';
+    // Space must go on starting the countdown, not press this again.
+    b.blur();
+    // With the brand form open the keys are its own, and so is the mirror behind it.
+    if (mode !== 'mirror' || !brand.hidden || !concept.hidden) return;
+    if (what === 'ai') return openFilm();
+    compare = compare === what ? 'off' : what;
+    refreshMirror();
+  });
+}
+
+/**
+ * While the film is up the other keys wait: 5, R or Esc ends it, 1, 3 and 4 end it and switch, F is still the full
+ * screen. The browser's own keys (F5, F11, Tab) are not ours to take.
+ */
+function filmKey(key: string, repeat: boolean): boolean {
+  if (concept.hidden) return false;
+  if (!repeat && (key === '5' || key === 'r' || key === 'escape')) showConcept(false);
+  return key === 'escape' || key.startsWith('arrow') || (key.length === 1 && !'134f'.includes(key));
 }
 
 function mirrorKey(key: string): boolean {
   if (mode !== 'mirror') return false;
-  // Someone is at the keys: the realistic mirror need not rest.
-  if (realistic) real.touch();
   if (key === ' ') {
     startCountdown();
     return true;
   }
-  if (key === 'arrowright' || key === 'arrowleft') (realistic ? real : glass).choose(key === 'arrowright' ? 1 : -1);
-  else if (key === 'r') setRealistic(!realistic);
-  else if (key === 'e' && realistic) real.swap();
+  if (key === 'arrowright' || key === 'arrowleft') glass.choose(key === 'arrowright' ? 1 : -1);
+  else if (key === 'r') openFilm();
   else if (key === 's') compare = compare === 'off' ? 'split' : compare === 'split' && !mirror ? 'two' : 'off';
   else if (key === 'n') document.body.classList.toggle('numbers');
   else if (key === 'k') void glass.cam.next();
@@ -417,7 +418,6 @@ function mirrorKey(key: string): boolean {
     void glass.cam.start();
   }
   else if (key === 'b') {
-    if (realistic) setRealistic(false);
     glass.pick('brand');
     showBrand(true);
   } else return false;
@@ -425,22 +425,21 @@ function mirrorKey(key: string): boolean {
   return true;
 }
 
+/** The film, if it is up, stays: only the operator's keys close it. */
 function setMode(next: Mode, instant = false): void {
   mode = next;
+  document.body.dataset.mode = next;
   // The camera works only while the mirror is up.
   if (next === 'mirror') void glass.cam.start();
-  else if (hasGlass) {
-    glass.cam.stop();
-    if (realistic) setRealistic(false);
-  }
+  else glass.cam.stop();
   showBrand(false);
   countdown = 0;
   countEl.textContent = '';
-  if (giveUntil) showGift(null);
+  showGift(null);
   refreshMirror();
   throws.release();
   tellNow();
-  stage.show({ throw: places[placeIndex]?.world, moment: mosaic, golf, mirror: realistic ? real : glass }[next]!, instant);
+  stage.show({ throw: place.world, moment: place.world, golf, mirror: glass }[next], instant);
   refreshLabel();
 }
 
@@ -456,12 +455,12 @@ function addToWall(photo: Photo): void {
 const removed = new Set<string>();
 
 async function loadWall(shots: Shot[]): Promise<void> {
-  // Without the mosaic only the last names matter.
-  const want = shots.slice(mosaic ? -220 : emblem ? -SLOTS * DEPTH : -3).reverse();
+  // Away from the wall only the last names matter.
+  const want = shots.slice(-SLOTS * DEPTH).reverse();
   const loaded = new Map<string, Photo>();
   // A few at a time: two hundred full size photos at once would choke the laptop.
   // What the notes already covered is not loaded again.
-  const todo = want.filter((s) => !wall.some((p) => p.id === s.id) && !emblem?.had(s.id));
+  const todo = want.filter((s) => !wall.some((p) => p.id === s.id) && !emblem.had(s.id));
   const worker = async (): Promise<void> => {
     for (let s = todo.shift(); s; s = todo.shift()) {
       const shot = s;
@@ -479,10 +478,9 @@ async function loadWall(shots: Shot[]): Promise<void> {
     ...wall.filter((p) => !listed.has(p.id)),
     ...want.flatMap((s) => known.get(s.id) ?? loaded.get(s.id) ?? []),
   ].filter((p) => !removed.has(p.id));
-  emblem?.restore(next);
+  emblem.restore(next);
   if (next.length === wall.length && next.every((p, i) => p.id === wall[i].id)) return;
   wall = next;
-  mosaic?.setPhotos(wall, mode !== 'moment');
   tellNow();
 }
 
@@ -490,72 +488,68 @@ function removeShot(shotId: string): void {
   removed.add(shotId);
   throws.remove(shotId);
   wall = wall.filter((p) => p.id !== shotId);
-  mosaic?.remove(shotId);
-  emblem?.remove(shotId);
+  emblem.remove(shotId);
 }
 
 /** X: whatever is on the screen right now goes, here and on the relay. */
 function removeCurrent(): void {
-  // A photo on its way out still counts: the operator needs a moment to react.
-  const recent = Date.now() - lastShown.at < (mode === 'throw' ? 2000 : 12_000) ? lastShown.id : undefined;
-  const id = throws.showing?.id ?? (mode === 'moment' || emblem ? wall[0]?.id : recent);
+  // Nothing in the ring: the newest note on the wall.
+  const id = throws.showing?.id ?? wall[0]?.id;
   if (!id) return;
-  link.send({ t: 'portal.remove', gateId, shotId: id });
+  wallLink().send({ t: 'portal.remove', gateId: THROW_GATE_ID, shotId: id });
   removeShot(id);
 }
 
 const throws = new Throws(stage, {
-  landed: (shot) => {
-    link.send({ t: 'portal.landed', gateId, shotId: shot.id });
-    // A photo of a can or a bottle becomes what the realistic mirror puts in a raised hand.
-    if (hasGlass && shot.media === 'photo')
-      void fetch(`${RELAY_URL}/media/${shot.id}/main`)
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((b) => b && real.useProduct(b))
-        .catch(() => {});
-  },
+  landed: (shot) => wallLink().send({ t: 'portal.landed', gateId: THROW_GATE_ID, shotId: shot.id }),
   showing: (p) => {
     showing = p;
-    if (p) lastShown = { id: p.id, at: Date.now() };
     refreshLabel();
     tellNow();
   },
   place: (photo) => {
     addToWall(photo);
-    if (!mosaic) return null;
-    const inMosaic = mosaic.expect(photo);
-    if (mode === 'moment') return inMosaic;
-    mosaic.arrived(photo);
     return null;
   },
   orbit: (photo, from, speed) => {
-    if (!emblem) return null;
     addToWall(photo);
     return emblem.orbit(photo, from, speed);
   },
-  joined: (photo) => {
-    if (emblem) return emblem.arrived(photo);
-    if (!mosaic) return;
-    if (removed.has(photo.id) || wall.some((p) => p.id === photo.id)) return mosaic.arrived(photo);
-    // Knocked out by the next one before it had its place.
-    addToWall(photo);
-    mosaic.setPhotos(wall, mode !== 'moment');
-  },
-  // Alone in the ring it stays a minute; elsewhere the game or the mosaic goes on.
-  holdSeconds: () => (mode === 'throw' ? 60 : mode === 'moment' ? 6 : 3),
+  joined: (photo) => emblem.arrived(photo),
+  // Alone in the ring it stays a minute; elsewhere the game goes on.
+  holdSeconds: () => (mode === 'throw' ? 60 : 3),
 });
 
-// ── relay ──
+// ── relay: one socket per gate, all of them this page ──
 
 const linkEl = $('link');
+linkEl.querySelector('span')!.textContent = 'Releul nu răspunde. Repornește-l cu npm run demo';
 let lostTimer: ReturnType<typeof setTimeout> | undefined;
+const up = new Set<string>();
+/** Gate → phones that watch it. */
+const watchers = new Map<string, number>();
+/** The last count the relay gave for a gate. It outlives a lost socket: coming back is not a new tap on "Vezi live". */
+const counted = new Map<string, number>();
 
-function onMessage(m: ServerMsg): void {
+function setWatchers(gateId: string, count: number, lost = false): void {
+  watchers.set(gateId, count);
+  live.watchers = [...watchers.values()].reduce((a, b) => a + b, 0);
+  if (lost) return;
+  const before = counted.get(gateId) ?? 0;
+  counted.set(gateId, count);
+  // Someone tapped "Vezi live" on this portal: it comes on the screen, theirs and the room's. The keys still switch after.
+  const want = MODE_OF[PORTALS.find((p) => p.gateId === gateId)?.show ?? 'logo'];
+  // Not under the operator's hands: a brand being typed stays.
+  if (before === 0 && count > 0 && mode !== want && brand.hidden && !(want === 'throw' && mode === 'moment')) setMode(want);
+}
+
+function onMessage(gateId: string, m: ServerMsg): void {
   switch (m.t) {
     case 'welcome':
-      void loadWall(m.wall);
-      tellNow(true);
-      golf?.tell(); // after a reload the phones still believe in the old game
+      // Only the wall keeps photos; the other gates' welcome has an empty one.
+      if (canThrowAt(gateId)) void loadWall(m.wall);
+      links.get(gateId)?.send({ t: 'portal.now', gateId, now: screenNow() });
+      golf.tell(); // after a reload the phones still believe in the old game
       break;
     case 'portal.arm':
       void getPhoto(m.shot).catch((err: unknown) => console.warn('[portal] not preloaded', err));
@@ -566,13 +560,12 @@ function onMessage(m: ServerMsg): void {
       draw(); // now, not at the next animation frame
       break;
     case 'portal.watchers':
-      live.watchers = m.count;
+      setWatchers(gateId, m.count);
       break;
     case 'portal.remove':
       removeShot(m.shotId);
       break;
     case 'golf':
-      if (!golf) break;
       // Someone took the club or hit the ball: the course comes up by itself.
       if ((m.ev.e === 'join' || m.ev.e === 'swing') && mode !== 'golf') setMode('golf');
       golf.phone(m.guest, m.ev);
@@ -580,30 +573,42 @@ function onMessage(m: ServerMsg): void {
   }
 }
 
-const link = connect(gateId, onMessage, (online) => {
+function onStatus(gateId: string, online: boolean): void {
+  if (online) up.add(gateId);
+  else {
+    up.delete(gateId);
+    setWatchers(gateId, 0, true);
+  }
   clearTimeout(lostTimer);
-  if (!online) live.watchers = 0;
-  if (online) linkEl.classList.remove('lost');
+  if (up.size === PORTALS.length) linkEl.classList.remove('lost');
   // A blink is not worth a word.
   else lostTimer = setTimeout(() => linkEl.classList.add('lost'), 1500);
-  linkEl.querySelector('span')!.textContent = 'Releul nu răspunde. Repornește-l cu npm run demo';
+}
+
+const links = new Map<string, Link>(
+  PORTALS.map((p) => [p.gateId, connect(p.gateId, (m) => onMessage(p.gateId, m), (online) => onStatus(p.gateId, online))]),
+);
+/** Throws, landings and removals belong to the photo wall only. */
+const wallLink = (): Link => links.get(THROW_GATE_ID)!;
+/** The same message, once per gate, each with its own gate id. */
+function toAll(msg: (gateId: string) => ClientMsg): void {
+  for (const [gateId, link] of links) link.send(msg(gateId));
+}
+
+// Pictures go only where somebody watches; the relay would drop the rest anyway.
+const live = new Live((jpeg) => {
+  for (const [gateId, link] of links) if (watchers.get(gateId)) link.sendFrame(jpeg);
 });
 
-const live = new Live((jpeg) => link.sendFrame(jpeg));
-
-let qrText = '';
 async function refreshQr(): Promise<void> {
   try {
     const { urls } = await askInfo();
-    // A plain link: phone cameras ignore an app's own scheme. The page behind it opens the app.
-    const text = `${urls[0] ?? RELAY_URL}/p/${gateId}`;
-    if (text !== qrText && !giveUntil) showQr($('qr'), text);
-    qrText = text;
+    lanUrl = urls[0] ?? '';
+    if (!giveUntil) showGift(null);
   } catch {
     // the link state already tells
   }
 }
-$('leave').querySelector('p')!.textContent = INVITE;
 void refreshQr();
 setInterval(() => void refreshQr(), 10_000);
 
@@ -614,7 +619,7 @@ let keyYaw = 0;
 let charging: number | null = null;
 
 function golfKey(e: KeyboardEvent): boolean {
-  if (mode !== 'golf' || !golf) return false;
+  if (mode !== 'golf') return false;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (!golf.playing) golf.phone(keyboard, { e: 'join' });
     keyYaw = Math.max(-60, Math.min(60, keyYaw + (e.key === 'ArrowLeft' ? -3 : 3)));
@@ -647,44 +652,33 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') showBrand(false);
     return;
   }
-  if (golfKey(e)) {
+  const key = e.key.toLowerCase();
+  if (filmKey(key, e.repeat) || golfKey(e)) {
     e.preventDefault();
     return;
   }
   if (e.repeat) return;
-  if (mirrorKey(e.key.toLowerCase())) {
+  if (mirrorKey(key)) {
     e.preventDefault();
     return;
   }
-  const key = e.key.toLowerCase();
-  // 4 stays on the mirror's own portal: there it tries the camera again.
-  if (!all && '123w'.includes(key)) return;
-  if (!hasGlass && key === '4') return;
   switch (key) {
     case '1':
-      setMode('throw');
-      break;
-    case '2':
-      setMode('moment');
-      break;
     case '3':
-      setMode('golf');
-      break;
     case '4':
-      setMode('mirror');
+      showConcept(false);
+      setMode(({ 1: 'throw', 3: 'golf', 4: 'mirror' } as const)[key]);
       break;
-    case 'w':
-      placeIndex = (placeIndex + 1) % places.length;
-      setMode('throw');
+    case '5':
+      openFilm();
       break;
     case 'b':
-      if (!emblem) return;
       e.preventDefault(); // the letter must not land in the form
       showLogoBrand();
       break;
     case 'u':
-      if (emblem?.hasSamples) emblem.clearSamples();
-      else if (emblem) void demoPhotos?.then((s) => emblem.fill(s));
+      if (emblem.hasSamples) emblem.clearSamples();
+      else void demoPhotos.then((s) => emblem.fill(s));
       break;
     case 'x':
       removeCurrent();
@@ -710,7 +704,7 @@ addEventListener('keyup', (e) => {
   // Power swings up and down while the bar is held, so it can be timed.
   const p = ((performance.now() - charging) / 1100) % 2;
   charging = null;
-  golf?.phone(keyboard, { e: 'swing', power: p > 1 ? 2 - p : p, yaw: keyYaw });
+  golf.phone(keyboard, { e: 'swing', power: p > 1 ? 2 - p : p, yaw: keyYaw });
   keyYaw = 0;
 });
 addEventListener('pointerdown', unlockSound);
@@ -722,7 +716,8 @@ addEventListener('pointermove', (e) => {
   dragged = Math.max(-1, Math.min(1, (e.clientX * stage.renderer.getPixelRatio() - x) / r));
 });
 addEventListener('pointermove', (e) => {
-  if (!helpOff && Math.hypot(e.movementX, e.movementY) > 2) wake();
+  // Also with the help hidden: the buttons and the pointer come back, the list of keys does not.
+  if (Math.hypot(e.movementX, e.movementY) > 2) wake();
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -745,8 +740,8 @@ function draw(): void {
   last = now;
   time += dt;
   throws.update(dt);
-  if (mode !== 'golf' && golf?.playing) golf.play(dt);
-  if (mode === 'mirror' && compare === 'split') glass.split = real.split = dragged ?? Math.sin(time * 0.55) * 0.55;
+  if (mode !== 'golf' && golf.playing) golf.play(dt);
+  if (mode === 'mirror' && compare === 'split') glass.split = dragged ?? Math.sin(time * 0.55) * 0.55;
   stage.render(dt);
   countDown(dt);
   live.film(stage.renderer.domElement, stage.opening);
@@ -778,20 +773,11 @@ ticker.onmessage = () => {
 };
 
 /** For key U, ready before it is pressed. */
-const demoPhotos = emblem ? loadSamples() : null;
-setMode(HOME, true);
-if (hasGlass && !all) {
-  stage.warm(glass);
-  // The places some looks send people to: built now, not when somebody asks for them.
-  for (const w of [(behind.tokyo ??= new Tokyo()), (behind.planet ??= new Planet())]) stage.warm(w);
-}
-if (mosaic) {
-  // Compile every world now, not in front of people.
-  for (const w of [places[1].world, golf!, glass]) stage.warm(w);
-  glass.cam.warm();
-  void loadSamples().then((s) => {
-    mosaic.setSamples(s);
-    stage.warm(mosaic);
-  });
-}
+const demoPhotos = loadSamples();
+setMode('throw', true);
+// Compile every world now, not in front of people, with the places some looks send people to.
+stage.warm(glass);
+for (const w of [(behind.tokyo ??= new Tokyo()), (behind.planet ??= new Planet())]) stage.warm(w);
+stage.warm(golf);
+glass.cam.warm();
 requestAnimationFrame(frame);

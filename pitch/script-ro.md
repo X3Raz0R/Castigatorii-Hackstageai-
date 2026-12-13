@@ -13,16 +13,16 @@ Textul dintre ghilimele se spune. Restul e regie.
 |---|---|---|
 | **Vorbitorul (V)** | telefonul A | Vorbește și aruncă poza. Nimeni altcineva nu vorbește în demo. |
 | **Prietenul (P)** | telefonul B | Stă în cadru pentru poză, arată ecranul B, invită juratul în oglindă. La masă, dă telefonul pentru golf. |
-| **Operatorul (O)** | laptopul legat la ecranul mare | Taste `1` aruncare, `2` Creează-ți momentul, `4` oglinda (`←` `→` alt look, `S` real și schimbat), `3` golf la masă, `X` scoate poza de pe ecran. Are filmarea de rezervă deschisă în alt tab. |
+| **Operatorul (O)** | laptopul legat la ecranul mare | Un singur portal, `http://localhost:5180`. Taste `1` Zidul de poze, `4` oglinda (`←` `→` alt look, `S` real și schimbat), `3` golf la masă, `5` filmul oglinzii cu AI, `X` scoate poza de pe ecran. Când un telefon apasă „Vezi live” pe alt portal, ecranul trece singur pe el. Are filmarea de rezervă deschisă în alt tab. |
 
 Dacă sunteți doi: V preia și telefonul B, pus pe masă, cu ecranul spre juriu.
 
 ### Cu 10 minute înainte
 
 - [ ] Hotspotul laptopului pornit, ambele telefoane conectate la el. Demo-ul nu are nevoie de internet.
-- [ ] Portalul pe ecran complet, modul `1`, se vede Tokyo. Codul QR scanat de ambele telefoane.
+- [ ] Portalul pe ecran complet, modul `1`, se vede Zidul de poze (logo-ul Nibi pe portocaliu). Codul QR scanat de ambele telefoane.
 - [ ] Oglinda, în fereastra demo-ului: tasta `4`, camera permisă în Chrome, laptopul îndreptat spre locul unde stă juratul. Cu `→` ajungeți la Orbita Cola, apoi înapoi la `1`. Modelele se descarcă o dată, cu internet (`npm run models` în `portal/`).
-- [ ] Oglinda realistă (`R`) rămâne oprită pe scenă.
+- [ ] Filmul oglinzii cu AI: tasta `5`, din orice mod. Încercați-l o dată înainte: 24 de secunde, se închide singur și ecranul rămâne unde era.
 - [ ] Ambele telefoane sunt în același grup. Telefonul A are „Pentru” pe grup.
 - [ ] Luminozitate la maximum, notificări oprite, blocarea automată a ecranului la 10 minute.
 - [ ] **Trei aruncări de probă la rând.** Dacă una pică, V folosește de la început aruncarea cu degetul.
@@ -58,7 +58,7 @@ V scoate telefonul și îl ține cu ecranul spre juriu.
 
 1. V arată cu degetul dala din stânga jos: „Aici scrie pentru cine e poza. Acum e pentru gașcă.”
 2. V face poza cu P în cadru, în modul Double: „Prima poză e ce văd eu. A doua sunt eu.”
-3. **V apasă `Aruncă pe portal`.** Abia acum poza pleacă spre grup, iar pe telefonul A se deschide ecranul de aruncare.
+3. **V apasă `Aruncă pe Zidul de poze`.** Abia acum poza pleacă spre grup, iar pe telefonul A se deschide ecranul de aruncare.
 4. P ridică telefonul B, cu poza pe el. V: „Și Ioana o are deja.” *(Spune numele real al colegului.)*
 
 Nu apăsați `Trimite`: închide poza și nu mai aveți de unde arunca.
@@ -77,12 +77,13 @@ Telefonul A e deja pe ecranul de aruncare. V se întoarce cu fața la ecranul ma
 
 Dacă merge bine și e timp: „Mai vreți o dată?” și P aruncă de pe telefonul B.
 
-### 1:50 – 2:15 · Creează-ți momentul
+### 1:50 – 2:15 · Zidul de poze
 
-O apasă `2`.
+Nu se apasă nimic: poza a rămas pe zid. Vorbiți imediat: la 20 de secunde după ultima poză aruncată, pozele se
+desprind și rămâne logo-ul cu „Mulțumim!”. Tasta `U` umple zidul cu poze demo.
 
-> „Poza nu dispare. Rămâne în portal, lângă tot ce au lăsat ceilalți.
-> Uite-ne, aici. Peretele se rearanjează singur, iar ultima poză e mereu cea mai mare.
+> „Poza se lipește pe zid, lângă tot ce au lăsat ceilalți.
+> Uite-ne, aici. Cu fiecare poză, cercul din jurul logo-ului se umple.
 > Aici ajung doar pozele pe care le arunci tu. Albumul grupului rămâne al grupului.”
 
 ### 2:15 – 2:50 · Harta
@@ -93,7 +94,7 @@ V întoarce telefonul A spre juriu și trage de colțul din stânga sus, încet,
 > Suntem în București, deci pozițiile și pozele de pe hartă sunt exemple.
 > Aici îți vezi prietenii. Aici sunt pozele, strânse pe zone și pe ore.”
 
-V atinge Portal Tokyo, apoi `Du-mă acolo`. Se desenează drumul roz.
+V atinge Zidul de poze, apoi `Du-mă acolo`. Se desenează drumul roz.
 
 > „Și ăsta e drumul până acolo, în minute.”
 
@@ -104,6 +105,8 @@ P întreabă un jurat, din timp, dacă vrea să intre în oglindă. Abia apoi O 
 > „Același portal e și oglindă. Ridicați mâna, vă rog.”
 
 Juratul poartă tricoul și prinde doza. O apasă `S`: în stânga e real, în dreapta e schimbat.
+
+Dacă mai sunt 25 de secunde, O apasă `5`: filmul oglinzii cu AI, cu replica de la „Oglinda cu AI”, mai jos.
 
 > „Brandul e inventat. Totul se desenează pe laptopul ăsta, fără internet.”
 
@@ -134,7 +137,7 @@ Stop. Fără „mulțumim pentru atenție, dacă aveți întrebări”.
 | Harta se mișcă greu | V atinge colțul în loc să tragă | nimic, continuă |
 | Camera oglinzii nu pornește | O apasă `V`: pornește o filmare cu oameni | „Asta e o filmare, nu camera. Efectul e calculat acum.” |
 | Oglinda se blochează sau cineva face un gest urât în ea | O apasă `1`; camera se oprește | „Oglinda o arătăm la masă.” |
-| Golful nu răspunde | O revine la `2` | „Trecem mai departe.” |
+| Golful nu răspunde | O revine la `1` | „Trecem mai departe.” |
 | Apare o poză nepotrivită pe portal | O apasă `X` | „Și exact așa o scoate operatorul.” E un avantaj, nu o problemă. |
 | Pică ecranul mare | V întoarce laptopul spre juriu | „Portal de buzunar.” |
 
@@ -171,20 +174,22 @@ Dacă mai are 20 de secunde: oglinda sau golful. Dacă nu: „Vreți s-o scoatem
 | `Spațiu` | 3-2-1 și poză; codul QR stă 45 de secunde | „E a dumneavoastră. Merge pe orice telefon, cât sunteți pe Wi-Fi-ul portalului.” |
 | `N` | Raportul pentru sponsor | „Apariții în oglindă, nu oameni unici. Nu recunoaștem pe nimeni.” |
 | `V` | Filmare cu oameni, când nu e cameră | „Asta e o filmare.” |
+| `5` (sau `R`) | Filmul oglinzii cu AI, 24 de secunde; `5` sau `Esc` îl oprește | „Filmare făcută dinainte, nu live.” |
 
 Poza cu 3-2-1 rămâne pe laptop, în `portal/.data/media`, până o ștergeți voi. `X` nu o șterge.
 
-### Oglinda realistă (tasta `R`): doar dacă a mers la probă cu cheia reală
+### Oglinda cu AI: filmarea side by side, nu live
 
-Camera trece printr-un model video de pe fal.ai: Lucy 2.6 de la Decart, 0,02 $ pe secundă. `E` trece pe Eden Live 5B de la VAST,
-0,0035 $ pe secundă. Are nevoie de internet și de `FAL_KEY` în `.env.local`.
-Se oprește singură când nu e nimeni în față 20 de secunde sau când nu apasă nimeni nimic 10 minute; după pauză, `E` o repornește.
+O apasă `5`, din orice mod (în oglindă și `R` sau butonul „Realist, cu AI”): filmul acoperă ecranul 24 de secunde și se închide singur; `5` sau `Esc` îl oprește mai devreme. Întâi
+camera reală, peste care trece varianta schimbată; apoi cele două alături; apoi varianta schimbată singură. Sunt aceiași oameni, cu tricou,
+coroniță și doză puse de un model video. Pe film scrie „concept” și „Nu rulează live”.
 
-**Starea de azi: legată în cod și testată doar cu un model simulat. Nu a rulat încă cu o cheie reală.** Până atunci nu o arătați și nu spuneți că merge.
+> „Așa arată oglinda cu un model video: aceiași oameni, aceleași mișcări, alt look. Filmarea e făcută dinainte, nu rulează live aici.”
 
-Aici imaginea pleacă de pe laptop. O spuneți **înainte** ca omul să intre în cadru și așteptați un da:
-
-> „În modul ăsta, imaginea dumneavoastră merge pe internet, la un serviciu AI. Sunteți de acord?”
+Dacă întreabă cineva, adevărul e acesta: partea din dreapta e randată offline cu Gemini Omni Flash 1.2 (Google) prin fal.ai, cam un minut
+pentru 8 secunde, 0,08 $ pe secundă. Nu e ieșirea oglinzii din portal. O oglindă live cu AI nu avem: niciun model live
+nu e destul de bun. Oamenii din filmare sunt dintr-un clip de stoc Mixkit, nu din echipă. Fișierul nu e în git
+(`portal/public/film/`); după ce îl copiați pe alt laptop, rulați `npm run build` în `portal/`.
 
 La „Produsul tău” pleacă și ultima poză aruncată pe portal.
 
@@ -210,7 +215,7 @@ Răspuns scurt, 15-20 de secunde. Dacă nu știm, spunem că nu știm.
 „Nu cerem cont, e-mail sau vârstă, doar un nume și, pentru hartă, locația. Pentru festival, regulile de vârstă le stabilim cu organizatorul și cu un jurist: acord, un buton de «scoate poza mea» și timp limitat de păstrare. În România, vârsta de la care îți dai singur acordul pentru servicii online e 16 ani.” *(De verificat cu un jurist înainte de lansare.)*
 
 **Ce faceți cu datele și cu locația?**
-„Nu există cont: un identificator anonim pe telefon și un nume pe care îl scrii tu. În demo, pozele trec printr-un releu de pe laptopul nostru și nu pleacă pe internet. Oglinda nu salvează filmarea, doar poza pe care o ceri; cine privește portalul din aplicație o vede live, în rețeaua locală. Excepția e oglinda realistă: acolo imaginea merge la un serviciu AI, deci cerem acordul înainte. Pentru festival, propunem ștergere automată la finalul sezonului și locație vizibilă doar grupului tău.” *(Ultima frază e propunere, nu ceva construit. Spuneți-o ca atare.)*
+„Nu există cont: un identificator anonim pe telefon și un nume pe care îl scrii tu. În demo, pozele trec printr-un releu de pe laptopul nostru și nu pleacă pe internet. Oglinda nu salvează filmarea, doar poza pe care o ceri; cine privește portalul din aplicație o vede live, în rețeaua locală. Pentru festival, propunem ștergere automată la finalul sezonului și locație vizibilă doar grupului tău.” *(Ultima frază e propunere, nu ceva construit. Spuneți-o ca atare.)*
 
 **Cât costă?**
 „Estimăm 6.000 – 19.000 de euro pentru un weekend, cu ecranul închiriat, și 47.000 – 114.000 pentru un portal cumpărat, cu tot sezonul 2027. Sunt calculate din prețuri publice, nu din oferte. Costul mare e obiectul fizic: ecranul, structura, montajul. Vrem să începem cu un weekend și un singur portal.” *(Calculul și sursele: `docs/PORTAL-COSTS.md`.)*
@@ -222,7 +227,7 @@ Răspuns scurt, 15-20 de secunde. Dacă nu știm, spunem că nu știm.
 „La portal scanezi un cod, iar primul ecran e camera. Nu faci cont. Și motivul îl vezi de la distanță: pozele altora pe un ecran de câțiva metri.” *(Azi e aplicație Android instalată dinainte. Dacă întreabă, spuneți asta.)*
 
 **Merge fără semnal?**
-„Demo-ul rulează complet pe rețeaua locală a laptopului, cu tot cu oglindă, deci da, fără internet. Doar oglinda realistă are nevoie de internet. La festival, fiecare portal ar avea rețeaua lui locală. Nu am testat în condiții reale de festival.”
+„Demo-ul rulează complet pe rețeaua locală a laptopului, cu tot cu oglindă, deci da, fără internet. La festival, fiecare portal ar avea rețeaua lui locală. Nu am testat în condiții reale de festival.”
 
 **Pe iPhone?**
 „Am construit pentru Android, pentru că pe el am testat. Baza e tehnologie web, deci trecerea pe iPhone e posibilă, dar nu am făcut-o.”
@@ -247,9 +252,9 @@ De completat la **feature freeze**, după testul pe telefoane. Nu spuneți „me
 | Oglinda: lookuri, `S`, `B`, `V` | [ ] pe laptop | „Se desenează pe laptop, fără internet. Brandurile sunt inventate.” |
 | Poza 3-2-1 luată prin QR | [ ] | Merge doar în rețeaua portalului. |
 | Raportul pentru sponsor (`N`) | [ ] pe laptop | Cifre pe ecran, de la pornirea paginii; la reîncărcare se pierd. Raportul trimis a doua zi e propunere. |
-| Oglinda realistă (`R`) | **nu: testată doar cu un model simulat** | „E legată în cod, dar nu a rulat încă cu modelul real.” |
+| Oglinda cu AI, filmarea side by side | [ ] | Randată dinainte, din clip de stoc; spuneți că nu e live. |
 | Lumi de sponsor și rame pe pozele aruncate | nu există | „E propunerea pentru pilot.” |
-| Mozaicul | [ ] | Conține și poze de probă, marcate ca atare în cod. |
+| Zidul de poze | [ ] | Conține și poze de probă, marcate ca atare în cod. |
 | Golful | [ ] | „E următorul pas.” |
 | Video live între portaluri | nu există | „Nu e construit.” Oglinda arată doar camera de aici. |
 

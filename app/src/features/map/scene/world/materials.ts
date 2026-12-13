@@ -39,6 +39,10 @@ float festFade(vec2 p) {
   return smoothstep(0.60, 1.0, length(q));
 }
 const vec3 BG = vec3(${BG.r.toFixed(4)}, ${BG.g.toFixed(4)}, ${BG.b.toFixed(4)});
+// Night air: what is far from the eye (in eye heights, so every zoom looks alike) loses
+// contrast into a cool haze. A depth cue, not a fade: it never reaches full strength.
+const vec3 HAZE = vec3(0.085, 0.095, 0.135);
+float hazeK(vec3 p, vec3 eye) { return smoothstep(1.2, 2.4, length(p - eye) / max(eye.z, 1.0)) * 0.32; }
 `;
 
 const BAKE = /* glsl */ `
@@ -82,15 +86,18 @@ varying vec4 vTint;
 varying vec3 vN;
 varying vec3 vP;
 varying vec3 vPool;
+uniform vec3 uEye;
 ${FADE}
 void main() {
   vec3 n = normalize(vN);
-  vec3 sky = mix(vec3(0.17, 0.14, 0.13), vec3(0.40, 0.36, 0.36), n.z * 0.5 + 0.5);
+  // Cool moonlight from above and the north-west, warm lamps from below: the contrast reads as night.
+  vec3 sky = mix(vec3(0.12, 0.12, 0.15), vec3(0.31, 0.33, 0.40), n.z * 0.5 + 0.5);
   float key = max(dot(n, normalize(vec3(-0.62, 0.30, 0.6))), 0.0);
   vec3 lamp = vPool * (0.95 + 0.35 * n.z);
-  float foot = mix(0.62, 1.0, smoothstep(0.0, 2.6, vP.z));
-  vec3 lit = vTint.rgb * (sky + key * vec3(0.34, 0.29, 0.25) + lamp * 1.25) * foot;
+  float foot = mix(0.55, 1.0, smoothstep(0.0, 2.6, vP.z));
+  vec3 lit = vTint.rgb * (sky + key * vec3(0.27, 0.29, 0.36) + lamp * 1.35) * foot;
   vec3 col = mix(lit, vTint.rgb, vTint.a);
+  col = mix(col, HAZE, hazeK(vP, uEye));
   gl_FragColor = vec4(mix(col, BG, festFade(vP.xy)), 1.0);
 }
 `;
@@ -146,6 +153,7 @@ void main() {
 uniform sampler2D uAtlas;
 uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uBack;
 varying vec2 vUv; varying vec4 vTint; varying vec3 vPool; varying vec2 vFoot; varying float vRise; varying vec3 vFrom;
+uniform vec3 uEye;
 ${FADE}
 void main() {
   vec4 t = texture2D(uAtlas, vUv);
@@ -154,10 +162,11 @@ void main() {
   vec2 m = (t.rg * 2.0 - 1.0) * vec2(vTint.a, 1.0);
   vec3 n = normalize(uRight * m.x + uUp * m.y + uBack * sqrt(max(0.05, 1.0 - dot(m, m))));
   float leaf = smoothstep(0.12, 0.85, t.b);
-  vec3 sky = vec3(0.40, 0.36, 0.25) * (0.22 + 0.78 * max(n.z, 0.0));
+  vec3 sky = vec3(0.30, 0.34, 0.36) * (0.22 + 0.78 * max(n.z, 0.0));
   float facing = max(dot(n, normalize(vFrom)), 0.0);
   vec3 lamp = vPool / (1.0 + 0.55 * vPool.r) * (0.7 + 2.0 * facing) * mix(1.1, 0.9, vRise);
   vec3 col = vTint.rgb * (0.16 + 1.35 * leaf) * (sky + lamp * vec3(1.25, 1.0, 0.72));
+  col = mix(col, HAZE, hazeK(vec3(vFoot, 0.0), uEye));
   gl_FragColor = vec4(mix(col, BG, festFade(vFoot)), a);
 }`,
   });
@@ -180,6 +189,7 @@ void main() {
     fragmentShader: /* glsl */ `
 uniform sampler2D uAtlas;
 varying vec2 vUv; varying vec4 vTint; varying vec3 vPool; varying vec2 vFoot; varying float vRise;
+uniform vec3 uEye;
 ${FADE}
 void main() {
   vec4 t = texture2D(uAtlas, vUv);
@@ -187,6 +197,7 @@ void main() {
   if (a < 0.05) discard;
   vec3 cloth = vTint.rgb * t.r * mix(1.0, 0.72, vTint.a) + vec3(0.86, 0.62, 0.47) * t.g + vec3(0.15, 0.14, 0.17) * t.b;
   vec3 col = cloth * (vec3(0.30, 0.27, 0.26) + vPool * vec3(1.15, 0.98, 0.8)) * mix(0.55, 1.2, vRise);
+  col = mix(col, HAZE, hazeK(vec3(vFoot, 0.0), uEye));
   gl_FragColor = vec4(mix(col, BG, festFade(vFoot)), a);
 }`,
   });
@@ -321,9 +332,14 @@ float noise(vec2 p) {
 }
 void main() {
   vec3 g = texture2D(uGround, bakeUv(vP)).rgb;
+  // A touch more contrast: the gaps between lamp pools fall darker, the pools keep their glow.
+  g *= mix(0.78, 1.06, smoothstep(0.12, 0.45, dot(g, vec3(0.333))));
   vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * vP + 700.0;
   float grain = noise(q * 0.45) * 0.4 + noise(q.yx * 1.7 + 3.0) * 0.3 + noise(q.yx * 3.1 + 9.0) * 0.3;
-  gl_FragColor = vec4(g * (0.80 + grain * 0.40), 1.0);
+  // Broad patches (trampled, damp, dry) so no open ground is one even colour; damp leans cool.
+  float patchy = noise(q * 0.06) * 0.65 + noise(q.yx * 0.17 + 5.0) * 0.35;
+  vec3 tone = mix(vec3(0.84, 0.88, 0.94), vec3(1.07, 1.03, 0.97), smoothstep(0.25, 0.75, patchy));
+  gl_FragColor = vec4(g * tone * (0.80 + grain * 0.40), 1.0);
 }`,
     transparent: true,
     depthWrite: false,
@@ -342,8 +358,13 @@ varying vec2 vP;
 void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
 varying vec2 vP;
+uniform vec3 uEye;
 ${FADE}
-void main() { gl_FragColor = vec4(BG, festFade(vP)); }`,
+void main() {
+  float f = festFade(vP), h = hazeK(vec3(vP, 0.0), uEye);
+  float a = 1.0 - (1.0 - f) * (1.0 - h);
+  gl_FragColor = vec4((BG * f + HAZE * h * (1.0 - f)) / max(a, 1e-4), a);
+}`,
     transparent: true,
     depthWrite: false,
     blending: THREE.CustomBlending,
@@ -363,6 +384,7 @@ void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix
     fragmentShader: /* glsl */ `
 uniform float uTime;
 uniform vec3 uEye;
+uniform vec3 uBack;
 uniform sampler2D uLight;
 varying vec2 vP;
 ${FADE}
@@ -392,6 +414,15 @@ void main() {
   col *= 0.86 + 0.34 * chop + 0.13 * swell;
   col += smoothstep(0.64, 0.86, chop) * vec3(0.028, 0.085, 0.092);
 
+  // The moon's path on the water: the moon sits low ahead of the viewer, so its broken
+  // silver band runs straight away from the eye, widening with distance.
+  vec2 ahead = normalize(-uBack.xy + vec2(0.01, 0.0)); // offset: never normalize zero, even in mediump
+  vec2 fromEye = vP - uEye.xy;
+  float far = max(dot(fromEye, ahead), 1.0);
+  float side = dot(fromEye, vec2(-ahead.y, ahead.x)) / (3.0 + far * 0.008);
+  float path = (exp(-side * side * 1.6) + 0.2 * exp(-side * side * 0.04)) * smoothstep(2.0, 30.0, d);
+  col += path * (0.06 + 0.9 * smoothstep(0.5, 0.9, chop * 0.8 + swell * 0.2)) * vec3(0.55, 0.62, 0.72);
+
   // Glints of the lamps on the water near the sand.
   vec2 gp = vec2(c.y * 1.5, d * 3.4 - uTime * 1.3);
   float glint = step(0.95, hash(floor(gp))) * smoothstep(0.2, 0.9, sin(uTime * 1.7 + hash(floor(gp) + 7.0) * 40.0)) * (1.0 - smoothstep(0.0, 0.5, length(fract(gp) - 0.5)));
@@ -408,6 +439,7 @@ void main() {
     foam += (1.0 - smoothstep(0.0, w, abs(d - at - wob))) * smoothstep(0.40, 0.75, lace) * along * (1.0 - smoothstep(7.5, 11.0, at));
   }
   col = mix(col, vec3(0.86, 0.83, 0.77), clamp(foam, 0.0, 1.0) * 0.92);
+  col = mix(col, HAZE, hazeK(vec3(vP, 0.0), uEye));
   gl_FragColor = vec4(mix(col, BG, festFade(vP)), 1.0);
 }`,
   });

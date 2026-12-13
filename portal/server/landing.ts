@@ -3,6 +3,7 @@
  * opens a plain link, and this page hands it over to the app. One small
  * response, no framework: it is read on festival Wi-Fi.
  */
+import { DEMO_GATE_ID } from '../../shared/v2.ts';
 
 export interface Landing {
   kind: 'p' | 'j' | 'u';
@@ -25,13 +26,9 @@ export interface Landing {
 
 /** Gates the wall or the map can point to; any other id gets a page without a name. */
 const GATES: Record<string, { name: string; picture: string; line?: string }> = {
-  'gate-tokyo': { name: 'Tokyo', picture: 'portal-tokyo.webp' },
-  'gate-logo': { name: 'Brand', picture: 'nibiru-planete-seara.webp', line: 'Aruncă o poză: se așază în cerc, lângă logo.' },
+  'gate-logo': { name: 'Zidul de poze', picture: 'nibiru-planete-seara.webp', line: 'Aruncă o poză: se lipește pe zid, în cerc, lângă logo.' },
   'gate-golf': { name: 'Golf', picture: 'nibiru-beer-garden-roata.webp', line: 'Telefonul tău e crosa: ochești, dai drumul și mingea pleacă în portal.' },
-  'gate-boulevard': { name: 'Bulevard', picture: 'alee.webp' },
-  'gate-festival': { name: 'Festival', picture: 'nibiru-central-stage-noapte.webp' },
-  'gate-mirror': { name: 'Oglinda', picture: 'nibiru-space-theater-dans.webp' },
-  'gate-kepra': { name: 'Planeta Kepra', picture: 'planete.webp' },
+  'gate-mirror': { name: 'Oglinda', picture: 'nibiru-space-theater-dans.webp', line: 'Te vezi în ea, dar îmbrăcat altfel. Pozele se aruncă doar pe Zidul de poze.' },
 };
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -59,7 +56,9 @@ export function landingPage(l: Landing): string {
   const gate = Object.hasOwn(GATES, l.id) ? GATES[l.id] : undefined;
   const title =
     l.kind === 'p'
-      ? `Portal ${gate?.name ?? 'Nibi'}`
+      ? l.id === DEMO_GATE_ID && gate
+        ? gate.name
+        : `Portal ${gate?.name ?? 'Nibi'}`
       : l.kind === 'u'
         ? l.person
           ? `Adaugă-l pe ${l.person} ca prieten în Nibi`
@@ -72,11 +71,11 @@ export function landingPage(l: Landing): string {
         ? 'Nibi nu e încă pe telefonul ăsta. Instalează-l, apoi scanează din nou codul.'
         : 'Nibi nu e încă pe telefonul ăsta.'
       : l.kind === 'p'
-        ? (gate?.line ?? 'Fă o poză în Nibi și arunc-o aici, cu un gest.')
+        ? (gate?.line ?? 'Fă o poză în Nibi și arunc-o pe Zidul de poze, cu un gest.')
         : l.kind === 'u'
           ? 'Sunteți prieteni amândoi, pe loc: vă vedeți pe hartă și vă trimiteți poze.'
           : 'Vă vedeți pe hartă și vă trimiteți poze, doar între voi.';
-  const picture = l.kind === 'p' ? (gate?.picture ?? 'portal-tokyo.webp') : 'nibiru-central-stage-noapte.webp';
+  const picture = l.kind === 'p' ? (gate?.picture ?? 'nibiru-planete-seara.webp') : 'nibiru-central-stage-noapte.webp';
   // These two show the ring itself; here only what is in it.
   const zoom = picture.startsWith('portal-') ? ';background-size:150%;background-position:50% 38%' : '';
   // Whoever lacks the app needs the second button first.

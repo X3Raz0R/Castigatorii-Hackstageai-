@@ -68,7 +68,8 @@ export function bakeLight(): Baked {
   const G = canvas(size);
   const { ctx } = G;
   const night = Math.round(NIGHT * 255);
-  ctx.fillStyle = `rgb(${night + 2},${night},${night})`;
+  // Moonlit: unlit ground leans cool, so the warm lamp pools stand out against it.
+  ctx.fillStyle = `rgb(${night - 4},${night},${night + 7})`;
   ctx.fillRect(0, 0, size, size);
 
   // Wear: soft patches, so no clearing is one flat colour.

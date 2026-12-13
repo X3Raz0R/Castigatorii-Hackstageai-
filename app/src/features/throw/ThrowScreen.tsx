@@ -28,7 +28,7 @@ const TROUBLE: Record<Exclude<ThrowTrouble, null>, string> = {
 function statusLine(phase: ThrowPhase, place: string): string {
   if (phase === 'landed') return 'O vezi pe ecranul mare și aici';
   if (phase === 'thrown') return 'Zboară';
-  return phase === 'ready' ? `Portalul ${place} te așteaptă` : 'Pregătesc poza';
+  return phase === 'ready' ? `${place} te așteaptă` : 'Pregătesc poza';
 }
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -43,7 +43,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A photo goes to the portal I am standing at, and to no other. */
+/** A photo goes to the photo wall, and only while I am standing at it. */
 export function ThrowScreen({ shotId }: { shotId: string; gateId: string }) {
   const { close } = useUi.getState();
   const shot = useShots((s) => s.shots.find((x) => x.id === shotId));
@@ -87,7 +87,7 @@ export function ThrowScreen({ shotId }: { shotId: string; gateId: string }) {
   );
 }
 
-/** No portal within reach: how to get to one. The photo waits. */
+/** Not at the photo wall: how to get there. The photo waits. */
 function Approach({ shot }: { shot: Shot }) {
   const denied = useMyLocation((s) => s.denied);
   useEffect(() => {
@@ -109,16 +109,16 @@ function Approach({ shot }: { shot: Shot }) {
         </div>
       </div>
       <div className="th-text">
-        <h1>Apropie-te de un portal</h1>
+        <h1>Apropie-te de Zidul de poze</h1>
         <p>
           {denied
-            ? 'Fără locație nu știu când ești lângă el. Scanează codul de pe portal.'
-            : 'Folosesc locația doar ca să văd lângă care portal ești. Poza așteaptă aici.'}
+            ? 'Fără locație nu știu când ești lângă el. Scanează codul de pe zid.'
+            : 'Pozele se aruncă doar pe Zidul de poze. Folosesc locația doar ca să văd când ești lângă el. Poza așteaptă aici.'}
         </p>
       </div>
       <div className="th-foot th-stack">
         <Button block size="lg" onClick={() => useUi.getState().open({ kind: 'scan' })}>
-          Scanează codul de pe portal
+          Scanează codul de pe zid
         </Button>
         <Button block size="lg" variant="secondary" onClick={showWay}>
           Arată-mi drumul
@@ -201,7 +201,7 @@ function Toss({ shot, gateId, onBusy }: { shot: Shot; gateId: string; onBusy(bus
         <PortalLens gateId={gateId}>{landed ? <ShotImage shot={shot} eager /> : null}</PortalLens>
       </motion.div>
       <p className="th-place" style={{ opacity: landed ? 0 : 1 }}>
-        Portal {place}
+        {place}
       </p>
 
       <div className="th-stage">

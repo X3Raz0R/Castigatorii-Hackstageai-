@@ -184,7 +184,8 @@ const LINKS: { id: string; points: Pt[] }[] = [
   { id: 'alee-colt', points: [[118, 52], [106, 46]] },
   { id: 'alee-arena-nord', points: [[-106, -58], [-97, -67], [-70, -66]] },
   { id: 'alee-kepra', points: [[-182, -32], [-158, -38], [-128, -44], [-120, -20], [-121, 5]] },
-  { id: 'alee-oglinda', points: [[-143, 46], [-139, 22], [-141, 0]] },
+  // Starts at the mirror portal (gates.ts) and leaves it from behind; move the two together.
+  { id: 'alee-oglinda', points: [[-151, 42], [-139, 22], [-141, 0]] },
   { id: 'alee-gard', points: [[-151, 181], [-176, 160], [-197, 146]] },
 ];
 /** Too close to count as two places. */

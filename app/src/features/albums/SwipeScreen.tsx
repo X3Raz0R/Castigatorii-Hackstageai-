@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { targetKey } from '@shared/v2';
 import type { Shot, Target } from '@shared/v2';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import type { MotionValue } from 'motion/react';
-import { Check, ChevronLeft, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { RoundFace, TargetCover } from '@/features/crew/TargetCover';
 import { targetName, useCrew } from '@/state/crew';
 import { useGuest } from '@/state/guest';
@@ -24,7 +24,7 @@ const FLICK_SPEED = 600;
 
 type Dir = 1 | -1;
 
-/** "Nevăzute": my "Doar eu" photos one at a time; right sends to the chosen people, left keeps them mine. */
+/** "Nevăzute": my "Doar eu" photos one at a time; left deletes, right keeps the photo and sends it to whoever is ticked under the deck. */
 export function SwipeScreen() {
   const { close, open, toast } = useUi.getState();
   // Taken once: the deck must not reshuffle while photos leave the folder.
@@ -35,6 +35,14 @@ export function SwipeScreen() {
   });
   const [at, setAt] = useState(0);
   const busy = useRef(false);
+  /** False once the screen is gone: a card still flying out then decides nothing. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const x = useMotionValue(0);
   const w = useViewportWidth();
   const reduced = useReducedMotion();
@@ -42,6 +50,7 @@ export function SwipeScreen() {
 
   const groups = useCrew((s) => s.groups);
   const people = useCrew((s) => s.people);
+  const me = useGuest((s) => s.me);
   const recipients = useMemo<Target[]>(
     () => [
       ...groups.filter((g) => !g.sample).map((g): Target => ({ kind: 'group', id: g.id })),
@@ -67,30 +76,35 @@ export function SwipeScreen() {
 
   const decide = async (dir: Dir, velocity = 0) => {
     if (!shot || busy.current) return;
-    if (dir === 1 && !chosen.length) {
-      haptic('warning');
-      toast('Alege întâi pentru cine', 'warn');
-      void animate(x, 0, tween);
-      return;
-    }
     busy.current = true;
+    // Who it goes to is what was ticked when the card left, not what is ticked when it lands.
     const targets = chosen;
-    const job = dir === 1 ? useShots.getState().sendTo(shot.id, targets) : Promise.resolve(useShots.getState().keep(shot.id));
+    const label = sendLabel;
     await animate(x, dir * w * 1.3, reduced ? reducedTween : { ...spring, velocity });
-    try {
-      await job;
-      if (dir === 1) {
-        haptic('success');
-        // Offline it only waits in the outbox: do not say it arrived.
-        toast(useRelay.getState().status === 'online' ? `Trimisă ${sendLabel}` : `Pleacă ${sendLabel} când ai legătură`, 'ok');
-      } else haptic('light');
-    } catch (err) {
-      console.warn('[nibi] send from Nevăzute failed', err);
-      if (err instanceof MissingMedia) {
-        // The file is gone: it can never be sent, so it must not stay in the folder forever.
-        useShots.getState().keep(shot.id);
-        toast('Poza nu mai e pe telefon. A rămas doar a ta.', 'error');
-      } else toast('Nu am putut trimite poza. O găsești tot în Nevăzute.', 'error'); // a storage hiccup: it stays unseen
+    // Left in the middle of the gesture: the photo stays where it was, above all it is not deleted.
+    if (!here.current) return;
+    if (dir === -1) {
+      useShots.getState().remove(shot.id);
+      haptic('medium');
+      toast('Poză ștearsă');
+    } else {
+      // Kept at once, whatever happens to the copies: it must not show up in the folder again.
+      useShots.getState().keep(shot.id);
+      if (!targets.length) haptic('light');
+      // Not awaited: the next card is ready at once, the copies are written behind it.
+      else
+        useShots
+          .getState()
+          .sendTo(shot.id, targets)
+          .then(() => {
+            haptic('success');
+            // Offline it only waits in the outbox: do not say it arrived.
+            toast(useRelay.getState().status === 'online' ? `Trimisă ${label}` : `Pleacă ${label} când ai legătură`, 'ok');
+          })
+          .catch((err: unknown) => {
+            console.warn('[nibi] send from Nevăzute failed', err);
+            toast(err instanceof MissingMedia ? 'Poza nu mai e pe telefon.' : 'Nu am putut trimite poza. O găsești în Ale mele.', 'error');
+          });
     }
     busy.current = false;
     setAt((i) => i + 1);
@@ -103,7 +117,8 @@ export function SwipeScreen() {
   useEffect(() => {
     if (!onTop) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // A held key must not delete photo after photo.
+      if (e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'ArrowRight') void decideRef.current(1);
       else if (e.key === 'ArrowLeft') void decideRef.current(-1);
       else return;
@@ -112,6 +127,11 @@ export function SwipeScreen() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onTop]);
+
+  /** A held Enter or Space on a focused button must not decide photo after photo. */
+  const once = (e: ReactKeyboardEvent) => {
+    if (e.repeat) e.preventDefault();
+  };
 
   const toggle = (t: Target) => {
     haptic('selection');
@@ -144,6 +164,7 @@ export function SwipeScreen() {
               key={shot.id}
               shot={shot}
               x={x}
+              sending={chosen.length > 0}
               onRelease={(offset, velocity) => {
                 // Grabbed while it was flying out: it is already decided, do not bring it back.
                 if (busy.current) return;
@@ -154,36 +175,47 @@ export function SwipeScreen() {
             />
           </div>
 
-          <section className="sw__for" aria-label="Pentru cine">
-            <p className="t-footnote t-2 sw__label">Pentru cine</p>
-            {recipients.length ? (
-              <div className="sw__row">
-                {recipients.map((t) => (
-                  <Recipient key={targetKey(t)} target={t} on={picked.includes(targetKey(t))} onToggle={() => toggle(t)} />
-                ))}
-                <button type="button" className="sw__who" onClick={() => open({ kind: 'myCode' })}>
-                  <span className="sw__face sw__face--add">
-                    <Plus size={24} strokeWidth={2} />
+          {/* Stays as it was set from one photo to the next; change it whenever. */}
+          <section className="sw__for" aria-label="Cui o trimiți">
+            <p className="t-footnote t-2 sw__label">Cui o trimiți</p>
+            <div className="sw__row">
+              <button
+                type="button"
+                className={cx('sw__who', !chosen.length && 'is-on')}
+                aria-pressed={!chosen.length}
+                onClick={() => {
+                  haptic('selection');
+                  setPicked([]);
+                }}
+              >
+                <span className="sw__face">
+                  <span className="sw__clip">
+                    <RoundFace guest={me} size={55} />
                   </span>
-                  <span className="sw__name t-footnote truncate">Prieten nou</span>
-                </button>
-              </div>
-            ) : (
-              <div className="sw__nobody">
-                <p className="t-callout t-2">Încă nu ai cui trimite.</p>
-                <Button variant="secondary" size="sm" icon={<Plus />} onClick={() => open({ kind: 'myCode' })}>
-                  Prieten nou
-                </Button>
-              </div>
-            )}
+                  {!chosen.length ? (
+                    <span className="sw__check" aria-hidden="true">
+                      <Check size={13} strokeWidth={3} />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="sw__name t-footnote truncate">Doar eu</span>
+              </button>
+              {recipients.map((t) => (
+                <Recipient key={targetKey(t)} target={t} on={picked.includes(targetKey(t))} onToggle={() => toggle(t)} />
+              ))}
+              <button type="button" className="sw__who" onClick={() => open({ kind: 'myCode' })}>
+                <span className="sw__face sw__face--add">
+                  <Plus size={24} strokeWidth={2} />
+                </span>
+                <span className="sw__name t-footnote truncate">Prieten nou</span>
+              </button>
+            </div>
           </section>
 
           <footer className="sw__actions">
-            <Button variant="secondary" size="lg" onClick={() => void decide(-1)}>
-              Doar eu
-            </Button>
-            <Button size="lg" disabled={!chosen.length} onClick={() => void decide(1)}>
-              <span className="truncate">{chosen.length ? `Trimite ${sendLabel}` : 'Trimite'}</span>
+            <Button variant="secondary" size="lg" aria-label="Șterge poza" icon={<ArrowLeft />} iconRight={<Trash2 />} onKeyDown={once} onClick={() => void decide(-1)} />
+            <Button size="lg" iconRight={<ArrowRight />} onKeyDown={once} onClick={() => void decide(1)}>
+              <span className="truncate">{chosen.length ? `Trimite ${sendLabel}` : 'Păstrează'}</span>
             </Button>
           </footer>
         </>
@@ -206,11 +238,14 @@ function Card({
   shot,
   x,
   behind = false,
+  sending = false,
   onRelease,
 }: {
   shot: Shot;
   x: MotionValue<number>;
   behind?: boolean;
+  /** Someone is ticked: a right swipe sends, it does not only keep. */
+  sending?: boolean;
   onRelease?(offset: number, velocity: number): void;
 }) {
   const rotate = useTransform(x, [-200, 0, 200], [-6, 0, 6]);
@@ -244,10 +279,10 @@ function Card({
     >
       {art}
       <motion.span className="sw__stamp sw__stamp--send t-headline" style={{ opacity: send }} aria-hidden="true">
-        Trimite
+        {sending ? 'Trimite' : 'Păstrează'}
       </motion.span>
-      <motion.span className="sw__stamp sw__stamp--keep t-headline" style={{ opacity: keep }} aria-hidden="true">
-        Doar eu
+      <motion.span className="sw__stamp sw__stamp--keep" style={{ opacity: keep }} aria-hidden="true">
+        <Trash2 size={24} strokeWidth={2} />
       </motion.span>
     </motion.div>
   );

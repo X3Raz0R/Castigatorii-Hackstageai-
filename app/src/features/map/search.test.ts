@@ -9,7 +9,7 @@ describe('search', () => {
     const wc = search('', 'wc');
     expect(wc).toHaveLength(3);
     expect(wc.map((h) => h.metres)).toEqual(wc.map((h) => h.metres).sort((a, b) => a - b));
-    expect(search('tokyo', null).map((h) => h.target)).toEqual([{ kind: 'gate', id: 'gate-tokyo' }]);
+    expect(search('oglinda', null).map((h) => h.target)).toEqual([{ kind: 'gate', id: 'gate-mirror' }]);
   });
 
   it('understands the kind of place, not only names', () => {

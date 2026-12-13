@@ -4,7 +4,7 @@
  */
 export { NIBIRU, NIBIRU_CENTER, NIBIRU_ID, OPENING, UNIT_M, venues } from './venues';
 export { stageById, stageFacing, stageFront, stages, stagesOf } from './stages';
-export { gateById, gates, gatesOf } from './gates';
+export { gateById, gateTitle, gates, gatesOf } from './gates';
 export type { PortalGate, PortalWorld } from './gates';
 export { pathLength, routeBetween, walkGraphOf, walkways, walkwaysOf } from './walkways';
 export type { WalkGraph, Walkway } from './walkways';

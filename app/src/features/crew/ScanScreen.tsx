@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { canThrowAt } from '@shared/v2';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { Check } from 'lucide-react';
 import { followLink, parseLink, portalName, reachRelay } from '@/lib/deepLinks';
@@ -15,7 +16,7 @@ import './crew.css';
 
 /** Connected to the relay, yet no word about the group for this long. */
 const ANSWER_MS = 6000;
-/** Long enough to read "Ești la Portal Tokyo". */
+/** Long enough to read "Ești la Portal Golf". */
 const DONE_MS = 1500;
 
 /** Portal, group and friend codes, from the camera or typed. Closes by itself when it worked. */
@@ -47,13 +48,13 @@ export function ScanScreen() {
     setError(why);
   };
 
-  const connect = async (go: Promise<string | null>, title: string) => {
+  const connect = async (go: Promise<string | null>, title: string, body: string) => {
     const problem = await go;
     if (!here.current) return;
     if (problem) return fail(problem);
     haptic('success');
     setBusy('');
-    setDone({ title, body: 'Acum poți arunca poze pe el.' });
+    setDone({ title, body });
   };
 
   const enter = async (link: NibiLink & { kind: 'group' }) => {
@@ -101,7 +102,8 @@ export function ScanScreen() {
     setError('');
     if (link.kind === 'portal') {
       setBusy(`Mă conectez la ${portalName(link.gateId)}`);
-      void connect(followLink(link), `Ești la ${portalName(link.gateId)}`);
+      // Photos go only to the wall; the other portals are played with or looked into.
+      void connect(followLink(link), `Ești la ${portalName(link.gateId)}`, canThrowAt(link.gateId) ? 'Acum poți arunca poze pe el.' : 'Pozele se aruncă pe Zidul de poze.');
     } else if (link.kind === 'friend') {
       setBusy('Adaug prietenul');
       void befriend(link);
@@ -121,7 +123,7 @@ export function ScanScreen() {
       if (!url) return setError('Adresa nu e bună. Exemplu: 192.168.137.1');
       setError('');
       setBusy('Mă conectez la portal');
-      void connect(reachRelay(url), 'Conectat la portal');
+      void connect(reachRelay(url), 'Conectat la portal', 'Acum poți arunca poze pe Zidul de poze.');
     }
   };
 

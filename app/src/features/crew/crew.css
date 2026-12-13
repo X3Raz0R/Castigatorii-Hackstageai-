@@ -342,3 +342,31 @@
   padding-right: 0;
   padding-left: 0;
 }
+
+/* ── a group's emblem: two letters on a hue from its id, with a small "people" mark ── */
+.cw-emblem {
+  position: relative;
+  background: linear-gradient(150deg, hsl(var(--h) 34% 34%), hsl(var(--h) 28% 20%));
+  /* Lifts the letters clear of the mark. */
+  padding-bottom: 16%;
+  letter-spacing: 0.02em;
+}
+
+.cw-emblem__mark {
+  position: absolute;
+  right: 6%;
+  bottom: 6%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(10, 8, 10, 0.55);
+  color: var(--text);
+}
+
+.cw-emblem__mark svg {
+  width: 62%;
+  height: 62%;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EVENING, clockOf, festivalMinute, gateById, onStage, placeById, setsOf, stageById, upcoming } from '@/data';
+import { EVENING, clockOf, festivalMinute, gateById, gateTitle, onStage, placeById, setsOf, stageById, upcoming } from '@/data';
 import type { Place, PortalGate } from '@/data';
 import { ShotGrid } from '@/features/albums/ShotGrid';
 import { useRelay } from '@/lib/relay';
@@ -24,7 +24,7 @@ export function PlaceSheet({ place, id }: { place: 'stage' | 'gate'; id: string 
   const walk = walkTo({ kind: place, id });
   return (
     <Sheet
-      title={gate ? `Portal ${gate.name}` : (stage?.name ?? stand?.name)}
+      title={gate ? gateTitle(gate) : (stage?.name ?? stand?.name)}
       subtitle={walk ? walkLine(walk) : undefined}
       detents={stage ? ['64%', '92%'] : undefined}
       footer={
