@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { People, sights } from '../src/mirror/people.ts';
+import { handsOf, NO_HAND, People, sights, THEIR_HAND } from '../src/mirror/people.ts';
 import type { Body, Face } from '../src/mirror/types.ts';
 
 /** Someone upright in the middle of the picture; `half` and `tilt`: the shoulder line as the camera sees it. */
@@ -147,5 +147,29 @@ describe('who is in the picture', () => {
   it('a child in front of a parent counts when its face is seen', () => {
     const child = at([0.5, 0.6], [0.58, 0.72, 0.42, 0.72], [0.56, 0.95, 0.44, 0.95]);
     expect(sights([front, child], [face(0.5, 0.3, 0.08), face(0.5, 0.6, 0.06)])).toHaveLength(2);
+  });
+});
+
+describe('hands the hand model finds', () => {
+  // Two people a little apart, shoulders 0.5 wide; their guessed hands up beside their heads.
+  const left = { hands: [{ x: -0.8, y: 0.5 }, { x: -0.3, y: 0.5 }], width: 0.5 };
+  const right = { hands: [{ x: 0.3, y: 0.5 }, { x: 0.8, y: 0.5 }], width: 0.5 };
+
+  it('go to the person and side whose guessed hand is nearest', () => {
+    expect(handsOf([{ x: 0.75, y: 0.6 }, { x: -0.25, y: 0.55 }], [left, right])).toEqual([[NO_HAND, 1], [NO_HAND, 0]]);
+  });
+
+  it('two hands both nearest one side go one there and one to the other side', () => {
+    expect(handsOf([{ x: -0.3, y: 0.5 }, { x: -0.35, y: 0.5 }], [left])).toEqual([[1, 0]]);
+  });
+
+  it('a hand far from every guess is nobody\'s', () => {
+    expect(handsOf([{ x: 0, y: -0.5 }], [left, right])).toEqual([[NO_HAND, NO_HAND], [NO_HAND, NO_HAND]]);
+  });
+
+  it('a side whose only near hand went to its other side gets none, not a second product', () => {
+    // Both guesses fell on the one hand the model sees: the other hand is hidden.
+    const both = { hands: [{ x: 0, y: 0.5 }, { x: 0.05, y: 0.5 }], width: 0.5 };
+    expect(handsOf([{ x: 0.06, y: 0.5 }], [both])).toEqual([[THEIR_HAND, 0]]);
   });
 });

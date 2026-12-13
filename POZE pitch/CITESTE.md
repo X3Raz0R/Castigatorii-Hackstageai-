@@ -30,13 +30,13 @@ Construită după capturile de mai sus, deci lipsește din ele. O arătați live
 
 | Tastă | Ce spui |
 |---|---|
-| `4`, apoi `←` `→` | Camera live și nouă lookuri de sponsor inventate, desenate pe laptop, fără internet. |
+| `4`, apoi `←` `→` | Camera live: întâi lookul Coca-Cola (tricou și doză), apoi lookuri de sponsor inventate, desenate pe laptop, fără internet. |
 | `S` | Realul lângă schimbat. |
 | `B` | Scrii un nume, alegi o culoare și îți porți brandul. |
 | `Spațiu` | 3-2-1, iar poza pleacă acasă printr-un cod QR, în rețeaua portalului. |
 | `N` | Raportul pentru sponsor: apariții în oglindă, nu oameni unici. |
 | `V` | Filmare cu oameni, când nu e cameră. Spuneți că e filmare. |
-| `R` | Varianta realistă: camera pleacă la Eden Live 14B de pe fal.ai și se întoarce ca video live, 16 cadre pe secundă, cu vreo secundă întârziere (0,01 $ pe secundă); `E` trece pe FLUX.2 klein (poze, de două ori pe secundă, 0,004 $ pe secundă), apoi pe klein 9B (0,02 $ pe secundă), apoi încearcă Lucy 2.6 (video live), refuzat deocamdată de Decart. Cere internet și `FAL_KEY`. **A rulat cu o cheie reală pe o filmare și pe o cameră simulată, nu cu o cameră reală și un om în față: nu o arătați ca dovedită.** |
+| `5` (în oglindă și `R`) | Filmul oglinzii cu AI: camera reală, apoi aceiași oameni schimbați de un model video, alături. **E o filmare randată dinainte, nu rulează live: spuneți asta.** |
 
 **Cum câștigă bani (estimări):** un sponsor cumpără un look cu 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână sau
 30.000 – 60.000 € pe sezon. Calculul: [`docs/PORTAL-COSTS.md`](../docs/PORTAL-COSTS.md).
@@ -64,5 +64,5 @@ Construită după capturile de mai sus, deci lipsește din ele. O arătați live
 - Foto Wikimedia Commons, CC BY-SA: PinkBeachPlanet, Razvan Socol, Țetcu Mircea Rareș (4.0), IonutDragu (3.0)
 - Hartă: © OpenStreetMap contributors
 - Filmările de test din oglindă: Mixkit, licență gratuită
-- Oglinda: MediaPipe (Google, Apache-2.0); varianta realistă: @fal-ai/client (MIT)
+- Oglinda: MediaPipe (Google, Apache-2.0)
 - Oamenii din selfie, prietenii și peisajele din portaluri sunt generate cu AI

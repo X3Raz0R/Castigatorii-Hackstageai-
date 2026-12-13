@@ -1,4 +1,7 @@
-/** What the mirror does to people, one entry per sponsor idea. All brand names here are invented. */
+/**
+ * What the mirror does to people, one entry per sponsor idea. The brand names are invented, but the first:
+ * the mirror opens with Coca-Cola, which the team has the agreement to show in the demo and the pitch.
+ */
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import type { EffectKind } from './effects.ts';
 import type { WornKind } from './worn.ts';
@@ -220,8 +223,29 @@ const suit = (g: CanvasRenderingContext2D, i: number): void => {
   orbit(g, CHEST_Y - 35, 27, c, '#3a3836', 6);
 };
 
-/** The juror's own brand, typed in front of them. */
-export const custom = { name: 'Brandul tău', color: '#6a3dff', logo: null as ImageBitmap | null };
+/** The brand the mirror opens with; key B types the juror's own over it, in front of them. */
+export const custom = {
+  name: 'Coca-Cola',
+  color: '#e61d2b',
+  logo: null as ImageBitmap | null,
+  /** The logo is a one-colour mark: it is drawn in whatever colour reads on the cloth or the can. */
+  mono: false,
+};
+
+/** The brand's logo, ready to draw on something of the colour `ink` reads on. */
+export function mark(ink: string): CanvasImageSource | null {
+  const { logo } = custom;
+  if (!logo || !custom.mono) return logo;
+  const canvas = document.createElement('canvas');
+  canvas.width = logo.width;
+  canvas.height = logo.height;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(logo, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = ink;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
 
 /** Black or white, whichever reads on it. */
 export function inkOn(hex: string): string {
@@ -236,9 +260,9 @@ const own = (g: CanvasRenderingContext2D, i: number): void => {
   fill(g, flip ? ink : custom.color);
   const front = flip ? custom.color : ink;
   if (custom.logo) {
-    const k = Math.min(270 / custom.logo.width, 230 / custom.logo.height);
+    const k = Math.min(330 / custom.logo.width, 230 / custom.logo.height);
     const [w, h] = [custom.logo.width * k, custom.logo.height * k];
-    g.drawImage(custom.logo, MID - w / 2, CHEST_Y + 20 - h / 2, w, h);
+    g.drawImage(mark(front)!, MID - w / 2, CHEST_Y + 20 - h / 2, w, h);
     return;
   }
   const words = custom.name.trim().split(/\s+/).slice(0, 3);
@@ -247,7 +271,8 @@ const own = (g: CanvasRenderingContext2D, i: number): void => {
 };
 
 export const campaigns: Campaign[] = [
-  // Products first: they look filmed. Then the filters, then the party.
+  // The brand first: a shirt and a can, the look a sponsor pays for. Then the products, which look filmed, the filters, the party.
+  { id: 'brand', title: custom.name, sells: 'Tricou și doză de brand: ridică mâna', heads: 'none', item: 'can', back: 'none', shirts: own, cloth: 1, accent: custom.color },
   { id: 'ochelari', title: 'Lumo, ochelari de soare', sells: 'Ochelari: îi probezi din mers', heads: 'none', wear: 'shades', item: 'none', back: 'none', shirts: null, lookbook: true, cloth: 1, accent: '#ffc27a' },
   { id: 'cola', title: 'Orbita Cola', sells: 'Băuturi: ridică mâna, prinzi doza', heads: 'none', item: 'can', back: 'none', shirts: null, cloth: 1, accent: '#ff6a2b' },
   { id: 'parfum', title: 'Parfum Kepra', sells: 'Parfumuri: ridică mâna, apare sticla', heads: 'none', item: 'perfume', back: 'none', shirts: null, cloth: 1.35, accent: '#e9c48b' },
@@ -266,7 +291,6 @@ export const campaigns: Campaign[] = [
   { id: 'kepra', title: 'Vacanță pe Kepra', sells: 'Turism și telecom', heads: 'helmet', item: 'none', back: 'planet', shirts: suit, cloth: 1, accent: '#ff8a4d' },
   { id: 'tokyo', title: 'Ești în Tokyo', sells: 'Linii aeriene', heads: 'none', item: 'none', back: 'tokyo', shirts: happi, cloth: 1, accent: '#ffb45c' },
   { id: 'tv', title: 'Ești la televizor', sells: 'Televiziuni și streaming', heads: 'tv', item: 'none', back: 'none', shirts: null, cloth: 1, accent: '#8fd6ff' },
-  { id: 'brand', title: 'Brandul tău', sells: 'Scrie un nume, alege o culoare', heads: 'none', item: 'can', back: 'none', shirts: own, cloth: 1, accent: '#6a3dff' },
 ];
 
 const sheets = new Map<string, CanvasTexture>();

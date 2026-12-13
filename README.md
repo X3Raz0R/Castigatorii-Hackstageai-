@@ -32,7 +32,7 @@ Android build and install: [`docs/ANDROID.md`](docs/ANDROID.md).
 
 ## The portal mirror (key `4`)
 
-Live camera, nine sponsor looks with invented brands, drawn on the laptop without internet. `S` real
+Live camera, sponsor looks, drawn on the laptop without internet. `S` real
 beside changed, `B` type your own brand, `Space` a 3-2-1 photo taken home by QR, `N` sponsor report,
 `V` a recorded film when there is no camera.
 
@@ -49,7 +49,7 @@ The file (`portal/public/film/oglinda-ai.mp4`) is not in git; without it the key
 
 - **Built:** camera, throw, photo wall, golf, 3D map, mirror. What ran on a real phone is ticked in
   [`pitch/script-ro.md`](pitch/script-ro.md), section 4.
-- **Simulated:** friends, positions and routes on the map. All mirror brands are invented.
+- **Simulated:** friends, positions and routes on the map. The mirror opens on a Coca-Cola look (shirt and can), shown with the agreement the team has; its other brands are invented.
 - **Not live:** the AI mirror is a film rendered ahead of time.
 - **Not built:** live video between portals, automatic photo filter, sending reports to sponsors.
 

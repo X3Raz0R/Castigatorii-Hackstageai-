@@ -31,6 +31,18 @@ export interface Face {
   late: number;
 }
 
+/** One hand as the hand model reads it. */
+export interface Palm {
+  /** Mean of the wrist and the four knuckles. */
+  x: number;
+  y: number;
+  /** From the wrist to the middle finger's knuckle. */
+  size: number;
+  /** The same way, wrist to knuckle, not scaled. */
+  dx: number;
+  dy: number;
+}
+
 export interface Seen {
   frame: ImageBitmap;
   /** RGBA: clothes, skin, hair, person. Always cut from this very picture. */
@@ -39,12 +51,16 @@ export interface Seen {
   /** The newest known; the same array comes again when nothing newer was read since the last picture. */
   bodies: Body[];
   faces: Face[];
+  /** Same rule as `bodies`; empty when the hand model is missing. */
+  hands: Palm[];
+  /** Seconds between the picture the hands were read from and this one. */
+  handsLate: number;
   /** How long this picture took from camera to mirror. */
   ms: number;
 }
 
 /** Each job has its own worker, so a slow one never holds up the picture. */
-export type Job = 'mask' | 'bodies' | 'faces';
+export type Job = 'mask' | 'bodies' | 'faces' | 'hands';
 
 export type Found =
   | { job: Job; ready: true }
@@ -52,7 +68,8 @@ export type Found =
   /** The mask, then LIGHT x LIGHT grey pixels of the same picture in one channel. */
   | { job: 'mask'; t: number; mask: Uint8Array | null; light: Uint8Array }
   | { job: 'bodies'; t: number; bodies: Body[] }
-  | { job: 'faces'; t: number; faces: Face[] };
+  | { job: 'faces'; t: number; faces: Face[] }
+  | { job: 'hands'; t: number; hands: Palm[] };
 
 /** The people cut-out works at this size. */
 export const MASK = 256;

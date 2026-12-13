@@ -43,7 +43,7 @@ import {
 import type { Material, Texture } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { painted, seeded } from '../worlds/kit.ts';
-import { chest, custom, inkOn } from './campaigns.ts';
+import { chest, custom, inkOn, mark } from './campaigns.ts';
 import type { HeadKind, ItemKind } from './campaigns.ts';
 import type { Head } from './people.ts';
 
@@ -995,8 +995,14 @@ function drawLabel(g: CanvasRenderingContext2D, own: boolean): void {
     g.globalAlpha = 1;
     if (own && custom.logo) {
       const { width, height } = custom.logo;
-      const k = Math.min(250 / width, 330 / height);
-      g.drawImage(custom.logo, 256 - (width * k) / 2, 350 - (height * k) / 2, width * k, height * k);
+      // A wide mark runs up the can, as the name does; a square one stands.
+      const up = width > height * 1.6;
+      const k = up ? Math.min(430 / width, 210 / height) : Math.min(250 / width, 330 / height);
+      g.save();
+      g.translate(256, 350);
+      if (up) g.rotate(-Math.PI / 2);
+      g.drawImage(mark(ink)!, (-width * k) / 2, (-height * k) / 2, width * k, height * k);
+      g.restore();
     } else {
       // The name runs up the can, as large as the can allows.
       g.save();

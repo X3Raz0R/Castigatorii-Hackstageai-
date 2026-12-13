@@ -1,14 +1,15 @@
 /**
- * Finds people in a camera picture, off the page's thread. Started three times,
- * once per job: cut-out, bodies, faces. Bodies and faces run on the processor:
+ * Finds people in a camera picture, off the page's thread. Started four times,
+ * once per job: cut-out, bodies, faces, hands. Bodies, faces and hands run on the processor:
  * on the GPU they queue behind the page's own drawing and take about twice as long.
  */
-import { FaceLandmarker, FilesetResolver, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver, HandLandmarker, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { LIGHT, MASK } from './types.ts';
-import type { Body, Face, Found, Job } from './types.ts';
+import type { Body, Face, Found, Job, Palm } from './types.ts';
 
 const BODIES = 4;
 const FACES = 6;
+const HANDS = 4;
 const post = (m: Found, move: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, move);
 
 type Look = (frame: ImageBitmap, t: number) => Promise<void>;
@@ -32,6 +33,24 @@ async function start(base: string, job: Job): Promise<void> {
         (pts): Body => ({ pose: Float32Array.from(pts.flatMap((p) => [p.x, p.y, p.z, p.visibility ?? 1])), shirtLight: 0.5, late: 0 }),
       );
       post({ job, t, bodies });
+    };
+  } else if (job === 'hands') {
+    const hand = await HandLandmarker.createFromOptions(files, {
+      baseOptions: at('hand_landmarker.task'),
+      runningMode: 'VIDEO',
+      numHands: HANDS,
+      // A raised hand on a dance floor is a blur: at the usual 0.5 most are missed. A wrong one finds no wrist near it.
+      minHandDetectionConfidence: 0.35,
+      minHandPresenceConfidence: 0.35,
+    });
+    look = async (frame, t) => {
+      const hands = hand.detectForVideo(frame, t).landmarks.map((pts): Palm => {
+        // The palm, not the wrist: a thing is held where the fingers close.
+        const palm = [0, 5, 9, 13, 17].map((i) => pts[i]);
+        const [dx, dy] = [pts[9].x - pts[0].x, pts[9].y - pts[0].y];
+        return { x: palm.reduce((s, p) => s + p.x, 0) / 5, y: palm.reduce((s, p) => s + p.y, 0) / 5, size: Math.hypot(dx, dy), dx, dy };
+      });
+      post({ job, t, hands });
     };
   } else if (job === 'faces') {
     const face = await FaceLandmarker.createFromOptions(files, {
@@ -197,7 +216,7 @@ self.onmessage = async ({ data }: MessageEvent<{ base: string; job: Job } | { fr
   } catch (err) {
     console.error('[mirror]', job, err);
     if (job === 'mask') post({ job, t, mask: null, light: new Uint8Array(0) });
-    else post(job === 'bodies' ? { job, t, bodies: [] } : { job, t, faces: [] });
+    else post(job === 'bodies' ? { job, t, bodies: [] } : job === 'hands' ? { job, t, hands: [] } : { job, t, faces: [] });
   }
   frame.close();
 };

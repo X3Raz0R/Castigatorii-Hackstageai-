@@ -108,7 +108,7 @@ Juratul poartă tricoul și prinde doza. O apasă `S`: în stânga e real, în d
 
 Dacă mai sunt 25 de secunde, O apasă `5`: filmul oglinzii cu AI, cu replica de la „Oglinda cu AI”, mai jos.
 
-> „Brandul e inventat. Totul se desenează pe laptopul ăsta, fără internet.”
+> „Tricoul și doza se desenează pe laptopul ăsta, fără internet.”
 
 Golful a trecut la masă. Dacă oglinda nu a mers la probă, jucați golf aici: O apasă `3`, P dă telefonul B, o singură lovitură.
 
@@ -168,7 +168,7 @@ Dacă mai are 20 de secunde: oglinda sau golful. Dacă nu: „Vreți s-o scoatem
 
 | Tastă | Ce face | Ce spune V |
 |---|---|---|
-| `←` `→` | Nouă lookuri: opt branduri și idei inventate, plus „Brandul tău” | „Fiecare e un loc de vândut.” |
+| `←` `→` | Primul look e Coca-Cola, cu tricou și doză; celelalte sunt branduri și idei inventate | „Fiecare e un loc de vândut.” |
 | `S` | Real lângă schimbat | „În stânga, real.” |
 | `B` | Evaluatorul scrie un nume și alege o culoare | „Scrieți un nume inventat. Îl purtați imediat.” |
 | `Spațiu` | 3-2-1 și poză; codul QR stă 45 de secunde | „E a dumneavoastră. Merge pe orice telefon, cât sunteți pe Wi-Fi-ul portalului.” |
@@ -249,7 +249,7 @@ De completat la **feature freeze**, după testul pe telefoane. Nu spuneți „me
 | Poza ajunge pe telefonul B | [ ] | „În rețeaua locală.” |
 | Harta 3D se mișcă fluid | [ ] | Desen propriu, după planul public al locului. |
 | Pozițiile, drumul și pozele de pe hartă | simulate în București | „Suntem în București, deci pe hartă sunt exemple.” |
-| Oglinda: lookuri, `S`, `B`, `V` | [ ] pe laptop | „Se desenează pe laptop, fără internet. Brandurile sunt inventate.” |
+| Oglinda: lookuri, `S`, `B`, `V` | [ ] pe laptop | „Se desenează pe laptop, fără internet. În afară de Coca-Cola, brandurile sunt inventate.” |
 | Poza 3-2-1 luată prin QR | [ ] | Merge doar în rețeaua portalului. |
 | Raportul pentru sponsor (`N`) | [ ] pe laptop | Cifre pe ecran, de la pornirea paginii; la reîncărcare se pierd. Raportul trimis a doua zi e propunere. |
 | Oglinda cu AI, filmarea side by side | [ ] | Randată dinainte, din clip de stoc; spuneți că nu e live. |

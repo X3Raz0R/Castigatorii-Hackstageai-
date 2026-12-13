@@ -290,13 +290,37 @@ brand.addEventListener('input', () => {
   if (file instanceof File && file.size > 0) {
     void createImageBitmap(file).then((b) => {
       custom.logo = b;
+      custom.mono = false;
       draw();
     }, draw);
   } else {
-    custom.logo = null;
+    // The demo's brand keeps its mark; any other name is written out.
+    custom.logo = custom.name === DEMO_BRAND ? demoMark : null;
+    custom.mono = custom.logo !== null;
     draw();
   }
 });
+
+/** The mark of the brand the mirror opens with. Like the film, the file is not in git: without it the name is written out. */
+const DEMO_BRAND = custom.name;
+let demoMark: ImageBitmap | null = null;
+const demoLogo = new Image();
+demoLogo.src = '/film/brand-logo.svg';
+void demoLogo
+  .decode()
+  .then(() => createImageBitmap(demoLogo))
+  .then(
+    (b) => {
+      demoMark = b;
+      // Somebody was quicker and typed their own.
+      if (custom.name !== DEMO_BRAND || custom.logo) return;
+      custom.logo = b;
+      custom.mono = true;
+      glass.rebrand();
+      if (mode === 'mirror') refreshMirror();
+    },
+    () => undefined,
+  );
 brand.addEventListener('submit', (e) => {
   e.preventDefault();
   if (mode !== 'mirror' && !brand.querySelector<HTMLInputElement>('[name=name]')!.value.trim()) {

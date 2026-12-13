@@ -1,13 +1,15 @@
-/** The portal's camera and the three trackers behind it. Pictures stay in memory: nothing is saved or sent. */
+/** The portal's camera and the four trackers behind it. Pictures stay in memory: nothing is saved or sent. */
 import { LIGHT, MASK } from './types.ts';
-import type { Body, Face, Found, Job, Seen } from './types.ts';
+import type { Body, Face, Found, Job, Palm, Seen } from './types.ts';
 
 export type CameraState = 'off' | 'starting' | 'on' | 'missing' | 'refused' | 'broken';
 
 const MAX_SIDE = 1080;
 /** What each tracker gets to look at: more pixels cost time and find nobody new. */
-const SIDE: Record<Job, number> = { mask: MASK, bodies: 640, faces: 720 };
+const SIDE: Record<Job, number> = { mask: MASK, bodies: 640, faces: 720, hands: 640 };
 const JOBS = Object.keys(SIDE) as Job[];
+/** The mirror works without this one: the hands are then guessed from the body. */
+const EXTRA: Job = 'hands';
 /** A tracker that says nothing for this long is dead: start another. */
 const DEAD_MS = 8000;
 /** Its first answer may wait for shaders to compile; starting over then only starts the wait over. */
@@ -58,6 +60,9 @@ export class Camera {
   private making = false;
   private bodies: { t: number; list: Body[] } = { t: 0, list: [] };
   private faces: { t: number; list: Face[] } = { t: 0, list: [] };
+  private hands: { t: number; list: Palm[] } = { t: 0, list: [] };
+  /** The hand model failed to load: not asked again. */
+  private noHands = false;
   private wanted = false;
   private index = 0;
   private lastTime = -1;
@@ -77,7 +82,7 @@ export class Camera {
 
   /** Loads the models before anyone stands in front. */
   warm(): void {
-    for (const job of JOBS) if (!this.trackers.has(job)) this.hire(job);
+    for (const job of JOBS) if (!this.trackers.has(job) && !(job === EXTRA && this.noHands)) this.hire(job);
   }
 
   private hire(job: Job): void {
@@ -88,6 +93,12 @@ export class Camera {
       if ('ready' in data) me.ready = true;
       else if ('error' in data) {
         console.error('[mirror] models', job, data.error);
+        if (job === EXTRA) {
+          worker.terminate();
+          this.trackers.delete(job);
+          this.noHands = true;
+          return;
+        }
         this.set('broken');
       } else {
         me.busySince = 0;
@@ -96,6 +107,7 @@ export class Camera {
           const p = this.line.find((q) => q.t === data.t);
           if (p) p.cut = data;
         } else if (data.job === 'bodies') this.bodies = { t: data.t, list: data.bodies };
+        else if (data.job === 'hands') this.hands = { t: data.t, list: data.hands };
         else this.faces = { t: data.t, list: data.faces };
       }
     };
@@ -113,6 +125,7 @@ export class Camera {
     this.wanted = false;
     this.bodies = { t: 0, list: [] };
     this.faces = { t: 0, list: [] };
+    this.hands = { t: 0, list: [] };
     this.close();
     this.set('off');
   }
@@ -188,7 +201,7 @@ export class Camera {
 
     const v = this.video;
     if (this.making || this.line.length > 1 || this.trackers.get('mask')?.busySince || this.state !== 'on' || !v.videoWidth || v.currentTime === this.lastTime) return;
-    if (!JOBS.every((job) => this.trackers.get(job)?.ready)) return;
+    if (!JOBS.every((job) => job === EXTRA || this.trackers.get(job)?.ready)) return;
     this.lastTime = v.currentTime;
     this.making = true;
     void this.send(now).finally(() => {
@@ -202,7 +215,8 @@ export class Camera {
     const side = Math.min(v.videoWidth, v.videoHeight);
     const out = Math.min(side, MAX_SIDE);
     const frame = await createImageBitmap(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, { resizeWidth: out, resizeHeight: out });
-    const free = JOBS.filter((job) => !this.trackers.get(job)!.busySince);
+    // A tracker still loading, or one that is gone, gets nothing; only the hands can be such.
+    const free = JOBS.filter((job) => this.trackers.get(job)?.ready && !this.trackers.get(job)!.busySince);
     const small = await Promise.all(free.map((job) => createImageBitmap(frame, { resizeWidth: Math.min(out, SIDE[job]), resizeHeight: Math.min(out, SIDE[job]) })));
     if (!this.wanted || !free.includes('mask')) {
       for (const b of [frame, ...small]) b.close();
@@ -228,6 +242,6 @@ export class Camera {
       }
       for (const f of this.faces.list) f.shirtLight = clothLight(mask, light, f.x - f.size * 1.5, f.y + f.size * 1.9, f.x + f.size * 1.5, f.y + f.size * 5) ?? f.shirtLight;
     }
-    this.onSeen({ frame: p.frame, mask, maskSize: MASK, bodies: this.bodies.list, faces: this.faces.list, ms: now - p.t });
+    this.onSeen({ frame: p.frame, mask, maskSize: MASK, bodies: this.bodies.list, faces: this.faces.list, hands: this.hands.list, handsLate: Math.max(0, (p.t - this.hands.t) / 1000), ms: now - p.t });
   }
 }

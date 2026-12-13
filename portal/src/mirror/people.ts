@@ -516,6 +516,27 @@ export class People {
   }
 }
 
+/** No hand of yours: none near. */
+export const NO_HAND = -1;
+/** No hand of yours: one well within reach went to someone nearer, so whatever skin is there is theirs. */
+export const THEIR_HAND = -2;
+
+/**
+ * Gives each hand the hand model found to the person and side whose guessed hand is nearest,
+ * so that the whole comes out best, never further than `reach` shoulder widths.
+ * All in mirror space. Returns, per person, per side: the hand's index, NO_HAND or THEIR_HAND.
+ */
+export function handsOf(found: { x: number; y: number }[], people: { hands: { x: number; y: number }[]; width: number }[], reach = 1): [number, number][] {
+  const sides = people.flatMap((p) => [0, 1].map((i) => ({ at: p.hands[i], far: p.width * reach })));
+  const near = (s: number, h: number): number | null => {
+    const d = Math.hypot(found[h].x - sides[s].at.x, found[h].y - sides[s].at.y);
+    return d < sides[s].far ? d / sides[s].far : null;
+  };
+  const pick = pair(sides.length, found.length, near);
+  const one = (s: number): number => (pick[s] >= 0 ? pick[s] : found.some((_, h) => (near(s, h) ?? 1) < 0.5) ? THEIR_HAND : NO_HAND);
+  return people.map((_, n) => [one(n * 2), one(n * 2 + 1)]);
+}
+
 /**
  * A bent arm holds something up as soon as the hand is at shoulder height; an arm
  * stretched sideways only when it is clearly above. Easier to keep than to start.

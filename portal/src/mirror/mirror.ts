@@ -45,11 +45,11 @@ import { Dust } from './dust.ts';
 import { Effects } from './effects.ts';
 import { makeEyewear } from './eyewear.ts';
 import type { Eyewear } from './eyewear.ts';
-import { MAX_PEOPLE, People } from './people.ts';
+import { Calm, handsOf, MAX_PEOPLE, People, THEIR_HAND } from './people.ts';
 import type { Person } from './people.ts';
 import { makeHead, makeItem, studio, sunlight } from './props.ts';
 import type { HeadProp } from './props.ts';
-import type { Seen } from './types.ts';
+import type { Palm, Seen } from './types.ts';
 import { makeWorn } from './worn.ts';
 import type { Worn, WornKind } from './worn.ts';
 
@@ -60,6 +60,8 @@ const SWITCH_S = 0.85;
 /** First you see yourself as you are. */
 const FIRST_LOOK_S = 0.5;
 const LOOKBOOK_S = 5;
+/** A hand read by the hand model counts for this long; after that the hand is guessed from the body and the skin again. */
+const HAND_FRESH_S = 0.25;
 const WARM = new Color('#ffe9c2');
 const MIST = new Color('#ffeed8');
 
@@ -174,7 +176,7 @@ const picture = /* glsl */ `
   #define HANDS ${MAX_PEOPLE * 2}
   uniform sampler2D frame, fine, cloth, room, shirts, back, old;
   uniform vec4 heads[PEOPLE]; // middle, size, how much of it is there
-  uniform vec4 grips[HANDS]; // the hand, the product's size, how much of it is there
+  uniform vec4 grips[HANDS]; // the product, its size, how much of it is there
   uniform float hasFrame, hasMask, hasShirts, hasOld, silk, backOn, dim, inside, spots, line, scan, look, now;
   uniform vec3 accent, key, roomLight;
   varying vec2 vP;
@@ -484,8 +486,13 @@ export class Mirror implements World {
   private readonly shades = new Map<number, Eyewear>();
   private readonly worn = new Map<string, Worn>();
   private readonly items = new Map<string, Group>();
-  private readonly held = new Map<string, { up: number; since: number; spray: number; lean: number }>();
-  private readonly palms = new Map<string, { x: number; y: number; skin: number }>();
+  private readonly held = new Map<string, { up: number; since: number; spray: number; lean: number; x: number; y: number }>();
+  /** `lean` only when the hand model read this hand. */
+  private readonly palms = new Map<string, { x: number; y: number; skin: number; lean?: number }>();
+  /** Hands the hand model gave to a person and side, from its newest reading. */
+  private tracked = new Map<string, { x: Calm; y: Calm; lean: number; at: number; theirs: boolean }>();
+  private handsRead: Palm[] | null = null;
+  private handsLate = 9;
   private readonly moves = new Map<string, { x: number; y: number; speed: number }>();
   private readonly dust = new Dust();
   private readonly sun = new DirectionalLight('#fff1e0', 2.1);
@@ -667,9 +674,36 @@ export class Mirror implements World {
     const before = new Set(this.people.list.map((p) => p.id));
     const list = this.people.update(seen.bodies, seen.faces, dt);
     for (const p of list) if (!before.has(p.id)) this.tally.people++;
+    this.handsLate = seen.handsLate;
+    if (seen.hands !== this.handsRead) this.read(seen.hands, now / 1000 - seen.handsLate);
     for (const p of list) for (const i of [0, 1]) this.feel(p, i);
     this.tally.seconds += list.length * dt;
     this.onFrame?.(seen.frame);
+  }
+
+  /** Gives each hand the hand model found to its person and side, and follows it calmly from reading to reading. */
+  private read(hands: Palm[], at: number): void {
+    this.handsRead = hands;
+    const found = hands.map((h) => ({ x: 1 - 2 * h.x, y: 1 - 2 * h.y, lean: Math.atan2(-h.dx, -h.dy) }));
+    const people = this.people.list;
+    const who = handsOf(found, people.map((p) => ({ hands: p.hands, width: Math.hypot(...p.side) * 2 })));
+    const was = this.tracked;
+    this.tracked = new Map();
+    people.forEach((p, n) =>
+      who[n].forEach((h, side) => {
+        const key = `${p.slot}${side}`;
+        if (h === THEIR_HAND) this.tracked.set(key, { x: new Calm(), y: new Calm(), lean: 0, at, theirs: true });
+        if (h < 0) return;
+        const old = was.get(key);
+        const g = old && !old.theirs ? old : { x: new Calm(2.4, 12), y: new Calm(2.4, 12), lean: 0, at, theirs: false };
+        const dt = at - g.at;
+        g.x.to(found[h].x, dt);
+        g.y.to(found[h].y, dt);
+        g.lean = found[h].lean;
+        g.at = at;
+        this.tracked.set(key, g);
+      }),
+    );
   }
 
   /**
@@ -682,6 +716,14 @@ export class Mirror implements World {
     const key = `${p.slot}${side}`;
     const spot = this.palms.get(key) ?? { x: h.x, y: h.y, skin: 0 };
     this.palms.set(key, spot);
+    spot.lean = undefined;
+    const g = this.handsLate < HAND_FRESH_S ? this.tracked.get(key) : undefined;
+    if (g && h.up) {
+      // The hand model saw it: no need to look for skin. Or saw it on someone else: then it is not this hand.
+      if (g.theirs) return void (spot.skin = 0);
+      [spot.x, spot.y, spot.skin, spot.lean] = [g.x.ahead(this.handsLate), g.y.ahead(this.handsLate), 1, g.lean];
+      return;
+    }
     if (!h.up || width < 2) return void (spot.skin = 0);
     let [x, y, skin] = [h.x, h.y, 0];
     for (const reach of [p.head.r * 1.1, p.head.r * 0.6]) {
@@ -931,18 +973,24 @@ export class Mirror implements World {
   /** Raise a hand and the product is in it. */
   private hold(p: Person, side: number, c: Campaign, dt: number, used: Set<object>): void {
     const palm = this.palms.get(`${p.slot}${side}`);
-    const h = { ...p.hands[side], ...(palm?.skin ? { x: palm.x, y: palm.y } : {}) };
+    const h = { ...p.hands[side], ...(palm?.skin ? { x: palm.x, y: palm.y } : {}), ...(palm?.lean !== undefined ? { lean: palm.lean } : {}) };
     const key = `${c.item}${p.slot}${side}`;
     let held = this.held.get(key);
     // As tall as it is in life next to this person: a can is 17 cm, a head 24, and a raised hand is nearer.
     const body = (p.head.r * 1.6 + Math.hypot(...p.side) * 1.05) / 2;
     const size0 = Math.max(0.2, Math.min(0.7, body * (c.item === 'perfume' ? 0.85 : 1)));
-    // Two hands together hold one product, not two grown into each other.
-    // The hand that had it first keeps it. Side 0 is already dt older this frame when side 1 asks.
-    const other = this.palms.get(`${p.slot}${1 - side}`)?.skin ? { ...p.hands[1 - side], ...this.palms.get(`${p.slot}${1 - side}`) } : p.hands[1 - side];
-    const theirs = this.held.get(`${c.item}${p.slot}${1 - side}`);
-    const older = theirs && (!held || (side === 1 ? theirs.since - dt >= held.since : theirs.since > held.since));
-    const up = h.up && !!palm && palm.skin > (held ? 0.16 : 0.26) && !(other.up && older && Math.hypot(h.x - other.x, h.y - other.y) < size0 * (held ? 0.6 : 0.8));
+    // Two hands together hold one product, not two grown into each other. The hand that had it first keeps it,
+    // also when the other hand is counted to somebody else: the body model sometimes takes an arm for a person.
+    // Side 0 is already dt older this frame when side 1 asks.
+    const mine = `${c.item}${p.slot}`;
+    const crowded = [...this.held].some(([k, o]) => {
+      if (k === key || !k.startsWith(c.item)) return false;
+      const own = k.startsWith(mine);
+      const older = !held || (k < key ? o.since - dt >= held.since : o.since > held.since);
+      // Two people's hands may come close; only products standing in each other are one too many.
+      return older && Math.hypot(h.x - o.x, h.y - o.y) < size0 * (own ? (held ? 0.8 : 1) : 0.45);
+    });
+    const up = h.up && !!palm && palm.skin > (held ? 0.16 : 0.26) && !crowded;
     // It comes into a hand that has come to rest, not one that flies by.
     const last = this.moves.get(key) ?? { x: h.x, y: h.y, speed: 9 };
     if (dt > 0) last.speed += (Math.hypot(h.x - last.x, h.y - last.y) / dt - last.speed) * (1 - Math.exp(-dt / 0.09));
@@ -954,17 +1002,20 @@ export class Mirror implements World {
     const r = (): number => Math.random() - 0.5;
     const away = h.x > p.head.x ? 1 : -1;
     if (!held) {
-      held = { up: 0, since: 0, spray: 0.35, lean: 0 };
+      held = { up: 0, since: 0, spray: 0.35, lean: 0, x: h.x, y: h.y };
       this.held.set(key, held);
       this.tally.raised++;
       (item.userData.paint as (own: boolean) => void)(c.id === 'brand');
     }
     held.since += dt;
-    // Upright with the arm, but slowly: a wrist that turns must not tip the product over.
-    held.lean += (Math.max(-0.35, Math.min(0.35, h.lean * 0.5)) - held.lean) * (1 - Math.exp(-dt / 0.2));
+    [held.x, held.y] = [h.x, h.y];
+    // Upright with the arm, but slowly: a wrist that turns must not tip the product over. A lean that is no number would stay.
+    const leanTo = Math.max(-0.35, Math.min(0.35, h.lean * 0.5));
+    if (Number.isFinite(leanTo)) held.lean += (leanTo - held.lean) * (1 - Math.exp(-dt / 0.2));
     const lean = held.lean;
-    // Shown to the camera: it stands in front of the hand, its foot a little under the palm, nothing over it.
-    const above = c.item === 'perfume' ? 0.5 : 0.32;
+    // Shown to the camera: it stands in front of the hand, nothing over it. The guessed hand is the fist, so the
+    // product's foot goes a little under it; the hand model's palm is where the fingers close round its middle.
+    const above = palm?.lean !== undefined ? (c.item === 'perfume' ? 0.3 : 0.1) : c.item === 'perfume' ? 0.5 : 0.32;
     const x = h.x + Math.sin(lean) * size0 * above;
     const y = h.y + Math.cos(lean) * size0 * above;
     held.up = up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
@@ -984,7 +1035,8 @@ export class Mirror implements World {
     item.scale.setScalar(size * k);
     const u = this.wall.material.uniforms;
     const slot = p.slot * 2 + side;
-    (u.grips.value as Vector4[])[slot].set(h.x, h.y, size0, Math.min(1, held.up * 1.5));
+    // Its shadow on the person falls under the product, not under the hand.
+    (u.grips.value as Vector4[])[slot].set(x, y, size0, Math.min(1, held.up * 1.5));
     if (!up || held.up < 1 || dt === 0) return;
     const mouth = (item.userData.mouth as number) * size;
     const mx = x + Math.sin(lean) * mouth;

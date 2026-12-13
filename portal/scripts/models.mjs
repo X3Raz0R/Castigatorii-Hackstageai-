@@ -19,6 +19,7 @@ for (const path of [
   'pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
   'pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
   'face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
+  'hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task',
 ]) {
   const name = path.split('/').at(-1);
   if (!(await missing(name))) continue;
@@ -28,8 +29,9 @@ for (const path of [
     await writeFile(new URL(name, out), Buffer.from(await res.arrayBuffer()));
     console.log(`[portal] ${name}`);
   } catch (err) {
-    // Everything but the mirror works without them.
-    console.warn(`[portal] ${name} not downloaded, the mirror stays off:`, err.message);
+    // Everything but the mirror works without them; the mirror itself has a stand-in for two of them.
+    const instead = { 'pose_landmarker_full.task': 'the mirror uses the lite body model', 'hand_landmarker.task': 'the mirror guesses hands from the body' }[name] ?? 'the mirror stays off';
+    console.warn(`[portal] ${name} not downloaded, ${instead}:`, err.message);
   }
 }
 
