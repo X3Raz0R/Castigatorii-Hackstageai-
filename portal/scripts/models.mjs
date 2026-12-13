@@ -17,6 +17,7 @@ for (const name of ['vision_wasm_module_internal.js', 'vision_wasm_module_intern
 for (const path of [
   'image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
   'pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+  'pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
   'face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
 ]) {
   const name = path.split('/').at(-1);

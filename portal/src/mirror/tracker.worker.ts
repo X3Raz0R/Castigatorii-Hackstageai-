@@ -21,12 +21,11 @@ async function start(base: string, job: Job): Promise<void> {
   Object.assign(self, { ModuleFactory: engine });
   const at = (name: string) => ({ modelAssetPath: base + name, delegate: job === 'mask' ? ('GPU' as const) : ('CPU' as const) });
   if (job === 'bodies') {
-    const pose = await PoseLandmarker.createFromOptions(files, {
-      baseOptions: at('pose_landmarker_lite.task'),
-      runningMode: 'VIDEO',
-      numPoses: BODIES,
-      minPoseDetectionConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+    const options = (model: string) => ({ baseOptions: at(model), runningMode: 'VIDEO' as const, numPoses: BODIES, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    // The full model holds hands and elbows better for 7 ms more a picture; without its file the lite one still finds bodies.
+    const pose = await PoseLandmarker.createFromOptions(files, options('pose_landmarker_full.task')).catch((err: unknown) => {
+      console.warn('[mirror] full body model missing, using the lite one:', err);
+      return PoseLandmarker.createFromOptions(files, options('pose_landmarker_lite.task'));
     });
     look = async (frame, t) => {
       const bodies = pose.detectForVideo(frame, t).landmarks.map(

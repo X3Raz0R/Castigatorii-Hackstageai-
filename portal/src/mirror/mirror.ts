@@ -28,7 +28,6 @@ import {
   SrcAlphaFactor,
   Texture,
   UnsignedByteType,
-  Vector2,
   Vector3,
   Vector4,
   WebGLRenderTarget,
@@ -364,34 +363,6 @@ const picture = /* glsl */ `
   }
 `;
 
-/** Fingers that close over the product: the hand's own skin, once more, in front. */
-const fingers = /* glsl */ `
-  #define HANDS ${MAX_PEOPLE * 2}
-  uniform sampler2D frame, fine; uniform vec4 grips[HANDS]; uniform vec3 faces[${MAX_PEOPLE}]; uniform vec3 key; uniform vec2 reach;
-  varying vec2 vP;
-  void main() {
-    float over = 0.0, size = 0.3;
-    for (int i = 0; i < HANDS; i++) {
-      vec4 g = grips[i];
-      if (g.w <= 0.0) continue;
-      vec2 q = (vP - g.xy) / g.z;
-      float k = g.w * smoothstep(1.0, 0.75, length((q + vec2(0.0, 0.02)) / reach));
-      if (k > over) { over = k; size = g.z; }
-    }
-    // A drink near the mouth: the chin is skin too, but it holds nothing.
-    for (int i = 0; i < ${MAX_PEOPLE}; i++) over *= smoothstep(0.75, 0.95, length(vP - faces[i].xy) / max(faces[i].z, 1e-3));
-    if (over <= 0.0) discard;
-    vec2 uv = 0.5 - vP * 0.5;
-    float skin = smoothstep(0.42, 0.6, texture2D(fine, uv).g) * over;
-    // The fingers' own shadow on what they hold.
-    float shadow = smoothstep(0.3, 0.7, texture2D(fine, uv + vec2(-0.02, 0.03) * size).g) * over * 0.4;
-    vec3 c = texture2D(frame, uv).rgb * key;
-    float a = skin + shadow * (1.0 - skin);
-    if (a < 0.004) discard;
-    gl_FragColor = vec4(c * skin / a, a);
-  }
-`;
-
 /** Covers everything left of the split with the untouched picture. */
 const half = /* glsl */ `
   uniform sampler2D frame; uniform float split, hasFrame;
@@ -507,14 +478,13 @@ export class Mirror implements World {
   private readonly mask = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
   private readonly wall: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly half: Mesh<PlaneGeometry, ShaderMaterial>;
-  private readonly fingers: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly steps: Step[];
   private readonly meter: Step;
   private readonly heads = new Map<string, HeadProp>();
   private readonly shades = new Map<number, Eyewear>();
   private readonly worn = new Map<string, Worn>();
   private readonly items = new Map<string, Group>();
-  private readonly held = new Map<string, { up: number; since: number; spray: number }>();
+  private readonly held = new Map<string, { up: number; since: number; spray: number; lean: number }>();
   private readonly palms = new Map<string, { x: number; y: number; skin: number }>();
   private readonly moves = new Map<string, { x: number; y: number; speed: number }>();
   private readonly dust = new Dust();
@@ -610,10 +580,9 @@ export class Mirror implements World {
       m.renderOrder = order;
       return m;
     };
-    this.fingers = over(fingers, { frame: this.frame, fine: { value: fine.out.texture }, grips, key, reach: { value: new Vector2() }, faces: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector3()) } }, 20);
     this.half = over(half, { frame: this.frame, split: number(-2), hasFrame }, 50);
-    for (const m of [this.wall, this.half, this.fingers]) m.frustumCulled = false;
-    this.inner.add(this.wall, this.half, this.fingers, this.dust.points, this.sun, this.sky);
+    for (const m of [this.wall, this.half]) m.frustumCulled = false;
+    this.inner.add(this.wall, this.half, this.dust.points, this.sun, this.sky);
     this.finish = over(finish, { lens: { value: null }, size: number(1024), now: number(0), split: number(-2), veil: { value: new Color() } }, 0);
     this.finish.material.transparent = false;
     this.finish.frustumCulled = false;
@@ -804,8 +773,6 @@ export class Mirror implements World {
     const heads = u.heads.value as Vector4[];
     const grips = u.grips.value as Vector4[];
     for (const list of [bodyB, heads, grips]) for (const v of list) v.w = 0;
-    const faces = this.fingers.material.uniforms.faces.value as Vector3[];
-    for (const f of faces) f.z = 0;
     const used = new Set<object>();
     // Whoever looks larger stands nearer, so two heads side by side never grow into each other.
     let z = 0;
@@ -814,7 +781,6 @@ export class Mirror implements World {
       const here = Math.max(0, 1 - p.missing / 0.45);
       bodyA[p.slot].set(...p.top, ...p.side);
       bodyB[p.slot].set(...p.down, p.light, Math.max(0.001, Math.min(1, p.age * 1.5) * Math.min(1, here * 3)));
-      faces[p.slot].set(p.head.x, p.head.y, p.head.r);
       const head = this.headFor(c.heads, p.slot);
       if (head) {
         used.add(head.root);
@@ -852,8 +818,6 @@ export class Mirror implements World {
       item.visible = used.has(item);
       if (!item.visible) this.held.delete(key);
     }
-    this.fingers.visible = grips.some((g) => g.w > 0);
-    (this.fingers.material.uniforms.reach.value as Vector2).set(...((c.item === 'perfume' ? [0.42, 0.2] : [0.46, 0.36]) as [number, number]));
     this.dust.update(dt);
     if (dt === 0) this.rehearse();
   }
@@ -866,7 +830,7 @@ export class Mirror implements World {
       root.position.set(0, 0, 0.3);
       root.scale.setScalar(0.02);
     }
-    this.half.visible = this.fingers.visible = true;
+    this.half.visible = true;
   }
 
   /** Props and prints take on the light of the room, or of the place people are sent to. */
@@ -988,19 +952,21 @@ export class Mirror implements World {
     if (!held && (!up || last.speed > size0 * 2)) return;
     const item = this.itemFor(c.item, key);
     const r = (): number => Math.random() - 0.5;
-    const lean = Math.max(-0.4, Math.min(0.4, h.lean * 0.55));
     const away = h.x > p.head.x ? 1 : -1;
-    // A can is held round its middle, a bottle by its foot: the fingers must not hide the glass.
-    const above = c.item === 'perfume' ? 0.38 : 0.16;
-    const x = h.x + Math.sin(lean) * size0 * above;
-    const y = h.y + Math.cos(lean) * size0 * above;
     if (!held) {
-      held = { up: 0, since: 0, spray: 0.35 };
+      held = { up: 0, since: 0, spray: 0.35, lean: 0 };
       this.held.set(key, held);
       this.tally.raised++;
       (item.userData.paint as (own: boolean) => void)(c.id === 'brand');
     }
     held.since += dt;
+    // Upright with the arm, but slowly: a wrist that turns must not tip the product over.
+    held.lean += (Math.max(-0.35, Math.min(0.35, h.lean * 0.5)) - held.lean) * (1 - Math.exp(-dt / 0.2));
+    const lean = held.lean;
+    // Shown to the camera: it stands in front of the hand, its foot a little under the palm, nothing over it.
+    const above = c.item === 'perfume' ? 0.5 : 0.32;
+    const x = h.x + Math.sin(lean) * size0 * above;
+    const y = h.y + Math.cos(lean) * size0 * above;
     held.up = up ? Math.min(1, held.up + dt * 2.2) : held.up - dt * 5;
     if (held.up <= 0) {
       this.held.delete(key);
