@@ -292,7 +292,12 @@ brand.addEventListener('input', () => {
       custom.logo = b;
       custom.mono = false;
       draw();
-    }, draw);
+    }, () => {
+      // A file that cannot be read must not leave the last brand's mark under the new name.
+      custom.logo = null;
+      custom.mono = false;
+      draw();
+    });
   } else {
     // The demo's brand keeps its mark; any other name is written out.
     custom.logo = custom.name === DEMO_BRAND ? demoMark : null;

@@ -43,7 +43,7 @@ Grupurile se pierd, iar pozele din aceeași seară rămân împrăștiate prin c
 - **Oglinda.** Camera portalului te arată schimbat, live: lookuri de sponsor (primul e Coca-Cola, celelalte sunt inventate), cu tricou, cap sau fundal nou și
   un produs care apare când ridici mâna. Totul se desenează pe laptop, fără internet. Poți vedea realul lângă schimbat, poți scrie
   propriul brand și, după un 3-2-1, îți iei poza acasă cu un cod QR. Fără cameră, oglinda rulează pe o filmare.
-- **Oglinda cu AI, ca film.** Tasta `5` arată o filmare randată dinainte cu un model video: aceiași oameni, cu aceleași mișcări, în alt look, alături de camera reală. Nu rulează live, iar pe film scrie asta: niciun model live nu e destul de bun azi.
+- **Oglinda cu AI, ca film.** Tasta `5` arată o filmare randată dinainte cu un model video: aceiași oameni, cu aceleași mișcări, în alt look, alături de camera reală. Nu rulează live, și spunem asta când îl arătăm: niciun model live nu e destul de bun azi.
 
 **Pentru festival și sponsori.** Sponsorul cumpără un look în oglindă. Estimările noastre: 1.500 – 3.000 € pe seară, 7.500 – 15.000 € pe săptămână,
 30.000 – 60.000 € pe sezon. Primește cifre, niciodată fețe: apariții în oglindă (nu oameni unici), secunde petrecute și mâini ridicate.

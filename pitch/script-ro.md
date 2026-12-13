@@ -182,7 +182,7 @@ Poza cu 3-2-1 rămâne pe laptop, în `portal/.data/media`, până o ștergeți 
 
 O apasă `5`, din orice mod (în oglindă și `R` sau butonul „Realist, cu AI”): filmul acoperă ecranul 24 de secunde și se închide singur; `5` sau `Esc` îl oprește mai devreme. Întâi
 camera reală, peste care trece varianta schimbată; apoi cele două alături; apoi varianta schimbată singură. Sunt aceiași oameni, cu tricou,
-coroniță și doză puse de un model video. Pe film scrie „concept” și „Nu rulează live”.
+coroniță și doză puse de un model video. Pe film scrie „concept”; că e randat dinainte și nu rulează live spuneți voi, pe scenă.
 
 > „Așa arată oglinda cu un model video: aceiași oameni, aceleași mișcări, alt look. Filmarea e făcută dinainte, nu rulează live aici.”
 
