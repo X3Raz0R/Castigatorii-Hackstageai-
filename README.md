@@ -5,6 +5,9 @@ app and it is already the camera; flick the phone up and the photo lands on the 
 course and a mirror that changes you. One page at `http://localhost:5180` plays all three: keys `1`, `3`, `4`
 switch, and "Vezi live" on a phone puts that phone's portal on the screen.
 
+**Android app:** download `nibi-demo.apk` from [Releases](https://github.com/X3Raz0R/Castigatorii-Hackstageai-/releases/latest) (a debug build; the phone asks
+to allow installing from this source). It needs the portal laptop on the same Wi-Fi to throw photos.
+
 Hackathon build (Android phone + a laptop that plays the portal). **Start with
 [`docs/BRIEF-V2.md`](docs/BRIEF-V2.md)**, the current product.
 
